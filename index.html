@@ -49,6 +49,13 @@
   .info p + p { margin-top: 6px; }
   .aviso { background: var(--amarillo); color: var(--indigo-osc); border-radius: 12px; padding: 12px 14px; margin-top: 14px;
            font-size: 15px; font-weight: 600; }
+  .login { margin-top: 24px; display: flex; flex-direction: column; gap: 12px; }
+  .login input { font: inherit; font-size: 17px; padding: 14px; border: 2px solid var(--lavanda-cl); border-radius: 12px; background: #fff; }
+  .login input:focus { outline: none; border-color: var(--indigo); }
+  .login button, .salir { font: inherit; font-size: 17px; font-weight: 700; padding: 14px; border: 0; border-radius: 12px;
+                          background: var(--indigo-osc); color: var(--amarillo); cursor: pointer; }
+  .login button:disabled { opacity: .7; }
+  .salir { display: block; width: 100%; margin-top: 14px; background: #fff; color: var(--indigo-osc); border: 2px solid var(--lavanda-cl); }
   .pie { text-align: center; color: var(--gris); font-size: 12px; margin: 18px 0 8px; }
   .vacio { text-align: center; padding: 48px 12px; color: var(--gris); font-size: 16px; }
   table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
@@ -87,28 +94,73 @@ function el(tag, cls, texto) {
 }
 function vacio(msg) { app.replaceChildren(el("div", "vacio", msg)); }
 
-function b64url(s) {
-  const b = atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4));
-  return Uint8Array.from(b, c => c.charCodeAt(0));
-}
 function b64(s) { return Uint8Array.from(atob(s), c => c.charCodeAt(0)); }
+function aB64(u8) { return btoa(String.fromCharCode(...u8)); }
+const GUARDADO = "alcanzaaz_sesion";
+function leerSesion() { try { return JSON.parse(localStorage.getItem(GUARDADO)); } catch (e) { return null; } }
+function guardarSesion(s) { try { localStorage.setItem(GUARDADO, JSON.stringify(s)); } catch (e) { /* sin almacenamiento: se pide cada vez */ } }
+function salir() { try { localStorage.removeItem(GUARDADO); } catch (e) { /* nada que borrar */ } login(); }
+
+// la llave sale del usuario y la clave; el archivo se llama con su SHA-256 (igual que el script que publica)
+async function llaveDe(usuario, clave) {
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(clave.toUpperCase()), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", iterations: 310000,
+    salt: new TextEncoder().encode("alcanzaaz:" + usuario.toLowerCase()) }, base, 256);
+  return new Uint8Array(bits);
+}
+
+async function abrir(llave) {
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", llave));
+  const id = Array.from(hash, b => b.toString(16).padStart(2, "0")).join("").slice(0, 32);
+  const r = await fetch("data/" + id + ".json", { cache: "no-store" });
+  if (!r.ok) return null;
+  const sobre = await r.json();
+  const k = await crypto.subtle.importKey("raw", llave, "AES-GCM", false, ["decrypt"]);
+  const plano = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(sobre.n) }, k, b64(sobre.c));
+  return JSON.parse(new TextDecoder().decode(plano));
+}
+
+function mostrar(d) {
+  if (d.tipo === "vendedor") vistaVendedor(d); else vistaEquipo(d);
+  const b = el("button", "salir", "Salir");
+  b.addEventListener("click", salir);
+  app.append(b);
+}
+
+function login(error) {
+  const f = el("form", "login");
+  f.append(el("div", "saludo", "Ingresa a tu avance"), el("div", "sub", "Tu usuario es tu DNI. La clave te la da tu supervisor."));
+  const u = el("input"); u.name = "u"; u.placeholder = "DNI o usuario"; u.autocomplete = "username"; u.required = true;
+  const c = el("input"); c.name = "c"; c.type = "password"; c.placeholder = "Clave (6 caracteres)"; c.autocomplete = "current-password"; c.required = true;
+  const b = el("button", null, "Entrar"); b.type = "submit";
+  f.append(u, c, b);
+  if (error) f.append(el("div", "mensaje alerta", error));
+  f.addEventListener("submit", async ev => {
+    ev.preventDefault();
+    b.disabled = true; b.textContent = "Entrando…";
+    try {
+      const usuario = u.value.trim().replace(/\s+/g, ""), clave = c.value.trim();
+      const llave = await llaveDe(usuario, clave);
+      const d = await abrir(llave);
+      if (!d) return login("Usuario o clave incorrectos. Revisa con tu supervisor.");
+      guardarSesion({ k: aB64(llave) });
+      mostrar(d);
+    } catch (e) {
+      login("No pudimos abrir tu avance. Intenta otra vez.");
+    }
+  });
+  app.replaceChildren(f);
+}
 
 async function cargar() {
-  const clave = new URLSearchParams(location.hash.slice(1)).get("k");
-  if (!clave) return vacio("Abre el link personal que te envió tu supervisor.");
+  const s = leerSesion();
+  if (!s || !s.k) return login();
   try {
-    const llave = b64url(clave);
-    const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", llave));
-    const id = Array.from(hash, b => b.toString(16).padStart(2, "0")).join("").slice(0, 32);
-    const r = await fetch("data/" + id + ".json", { cache: "no-store" });
-    if (!r.ok) return vacio("Este link no es válido. Pídele a tu supervisor tu link actualizado.");
-    const sobre = await r.json();
-    const k = await crypto.subtle.importKey("raw", llave, "AES-GCM", false, ["decrypt"]);
-    const plano = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(sobre.n) }, k, b64(sobre.c));
-    const d = JSON.parse(new TextDecoder().decode(plano));
-    if (d.tipo === "vendedor") vistaVendedor(d); else vistaEquipo(d);
+    const d = await abrir(b64(s.k));
+    if (!d) return salir();
+    mostrar(d);
   } catch (e) {
-    vacio("No pudimos abrir tu avance. Revisa que el link esté completo.");
+    salir();
   }
 }
 
@@ -214,7 +266,6 @@ function vistaEquipo(d) {
 }
 
 cargar();
-window.addEventListener("hashchange", cargar);
 </script>
 </body>
 </html>
