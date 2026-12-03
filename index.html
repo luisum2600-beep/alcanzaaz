@@ -212,18 +212,74 @@
     aside:empty { display: none; }
     .botones-info { display: none !important; }
   }
+
+  header .der { display: flex; align-items: center; gap: 12px; }
+  .salir-top { font: inherit; font-weight: 800; font-size: 13px; padding: 7px 14px; border-radius: 999px; cursor: pointer;
+               background: transparent; color: var(--lavanda-cl); border: 1px solid var(--borde); }
+  .misiones-grid { display: grid; gap: 8px; }
+  /* computadora: todo en una sola pantalla, en tres columnas */
   @media (min-width: 1200px) {
-    .marco { grid-template-columns: minmax(0, 1fr) 420px; padding: 0 28px; }
-    main { max-width: none; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; grid-auto-flow: row dense; }
-    main > * { grid-column: 1 / -1; }
-    main > .bloque { grid-column: auto; }
-    main > .bloque.ancha { grid-column: 1 / -1; }
-    .logros { grid-template-columns: repeat(6, 1fr); }
-    .logro { grid-template-columns: 1fr; text-align: center; justify-items: center; row-gap: 2px; }
-    .logro .ico { grid-row: auto; font-size: 30px; }
-    .hola { font-size: 34px; }
-    .xp { height: 26px; }
-    .barras { height: 150px; }
+    header { padding: 8px 28px; }
+    header img { height: 28px; }
+    .marco { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 400px; gap: 12px; padding: 0 28px; grid-auto-flow: row dense; align-items: start; }
+    main { display: contents; }
+    .bloque { padding: 12px 14px; border-radius: 16px; }
+    .bloque h2 { margin-bottom: 6px; font-size: 12px; }
+    .nota { margin-top: 6px; font-size: 12px; }
+    .jugador { grid-column: 1 / 3; grid-row: 1; padding: 10px 16px; }
+    .hola { font-size: 26px; }
+    .medalla.grande { width: 48px; height: 48px; } .medalla.grande .ico { font-size: 24px; }
+    .aviso { grid-column: 1 / 3; grid-row: 2; padding: 8px 12px; font-size: 13px; }
+    .botones-info { display: none !important; }
+    .xp-bloque { grid-column: 1; }
+    .xp-titulo { font-size: 20px; } .xp-cuenta { font-size: 22px; }
+    .xp { height: 18px; margin-top: 8px; }
+    .xp-nota { margin-top: 6px; font-size: 13px; }
+    .stats { margin-top: 8px; } .stats div { padding: 6px; } .stats b { font-size: 18px; }
+    .premios { grid-column: 2; }
+    .cofre { padding: 8px 6px; } .cofre b { font-size: 18px; }
+    .misiones { grid-column: 1; }
+    .misiones-grid { grid-template-columns: 1fr 1fr; }
+    .mision { margin-top: 0; padding: 10px; } .mision-num { font-size: 22px; }
+    .logros-bloque { grid-column: 2; }
+    .logros { grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 6px; }
+    .logro { grid-template-columns: 1fr; text-align: center; justify-items: center; padding: 6px; row-gap: 0; }
+    .logro .ico { grid-row: auto; font-size: 20px; }
+    .logro b { font-size: 12px; } .logro span { font-size: 11px; }
+    .historial { grid-column: 1; }
+    .barras { height: 90px; }
+    .comparacion { margin-top: 6px; font-size: 13px; }
+    .regla { grid-column: 2; }
+    .regla-txt { font-size: 14px; } .medidor { margin-top: 8px; }
+    .info, .pie { padding: 2px 0; background: none; font-size: 12px; text-align: center; color: var(--tenue); }
+    .info { grid-column: 1; } .pie { grid-column: 2; }
+    .tabla { grid-column: 1 / 3; }
+    .posiciones { max-height: calc(100vh - 330px); overflow-y: auto; }
+    .posicion { padding: 7px 6px; }
+    aside { display: grid; grid-column: 3; grid-row: 1 / span 6; row-gap: 12px; align-content: start; padding: 0 0 16px; }
+    aside .bloque { padding: 12px 14px; }
+    table.mini td { padding: 4px 3px; } table.mini { margin-top: 6px; }
+    .panel-titulo { font-size: 17px; }
+    .nivel { padding: 6px 10px; margin-top: 6px; } .nivel .monto { font-size: 20px; }
+    .nivel .medalla { width: 32px; height: 32px; } .nivel .medalla .ico { font-size: 16px; }
+    .cupon { margin-top: 6px; padding: 6px 10px; }
+  }
+  @media (min-width: 1200px) and (max-height: 820px) {
+    .marco { gap: 8px; }
+    .jugador { padding: 6px 14px; } .hola { font-size: 22px; } .medalla.grande { width: 40px; height: 40px; }
+    .aviso { padding: 5px 10px; font-size: 12px; }
+    .bloque { padding: 9px 12px; }
+    .xp-titulo { font-size: 17px; } .xp-cuenta { font-size: 19px; } .xp { height: 14px; }
+    .stats b, .cofre b { font-size: 16px; } .stats span, .cofre span { font-size: 11px; }
+    .cofre .ico { font-size: 16px; } .cofre small { margin-top: 2px; }
+    .mision { padding: 7px 9px; } .mision-num { font-size: 18px; } .mision-txt { font-size: 12px; margin-top: 3px; }
+    .logro { padding: 4px; } .logro .ico { font-size: 16px; }
+    .barras { height: 64px; } .barras span { font-size: 8px; }
+    .regla-txt { font-size: 13px; }
+    aside { row-gap: 8px; }
+    table.mini td { padding: 2px 3px; } table.mini td small { display: none; }
+    .nivel { padding: 4px 10px; margin-top: 4px; } .nivel .medalla { width: 26px; height: 26px; }
+    .panel-titulo { font-size: 15px; } .etiqueta { margin-top: 4px; padding: 3px 10px; }
   }
   @media (prefers-reduced-motion: reduce) {
     .late::after, .xp > i::after { animation: none; opacity: 0; }
@@ -234,7 +290,7 @@
 <body>
 <header>
   <div class="marca">Alcan<span>ZAAZ</span></div>
-  <img src="logo.png" alt="Zaaz">
+  <div class="der"><button id="salir" class="salir-top" hidden>Salir</button><img src="logo.png" alt="Zaaz"></div>
 </header>
 <div class="marco"><main id="app"><div class="vacio">Cargando tu partida…</div></main><aside id="lado"></aside></div>
 <script src="app.js?v=063f72c682" defer></script>

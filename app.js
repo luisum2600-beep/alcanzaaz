@@ -53,7 +53,7 @@ function aB64(u8) { return btoa(String.fromCharCode(...u8)); }
 const GUARDADO = "alcanzaaz_sesion";
 function leerSesion() { try { return JSON.parse(localStorage.getItem(GUARDADO)); } catch (e) { return null; } }
 function guardarSesion(s) { try { localStorage.setItem(GUARDADO, JSON.stringify(s)); } catch (e) { /* sin almacenamiento: se pide cada vez */ } }
-function salir() { try { localStorage.removeItem(GUARDADO); } catch (e) { /* nada que borrar */ } lado.replaceChildren(); login(); }
+function salir() { try { localStorage.removeItem(GUARDADO); } catch (e) { /* nada que borrar */ } lado.replaceChildren(); document.getElementById("salir").hidden = true; login(); }
 
 // la llave sale del usuario y la clave; el archivo se llama con su SHA-256 (igual que el script que publica)
 async function llaveDe(usuario, clave) {
@@ -211,7 +211,9 @@ function vistaVendedor(d) {
   const m2 = el("div", "mision");
   m2.append(el("div", "mision-cab", "Cada día de venta"), el("div", "mision-num", v.faltan ? v.por_dia.toFixed(1).replace(".", ",") : "Listo"),
     el("div", "mision-txt", v.faltan ? "instalaciones por día para llegar a tu cuota. Quedan " + d.dias_restantes + " días de venta." : "Tu cuota ya está cumplida."));
-  mi.append(m1, m2);
+  const mg = el("div", "misiones-grid");
+  mg.append(m1, m2);
+  mi.append(mg);
   nodos.push(mi);
 
   // logros
@@ -290,7 +292,7 @@ function vistaEquipo(d) {
   xp.append(stats);
   nodos.push(xp);
 
-  const tb = bloque("ancha", "Tabla de posiciones", "trofeo");
+  const tb = bloque("ancha tabla", "Tabla de posiciones", "trofeo");
   const lista = el("div", "posiciones");
   d.vendedores.forEach((v, i) => {
     const f = el("div", "posicion");
@@ -324,9 +326,9 @@ function mostrar(d) {
   }
   app.insertBefore(botones, app.children[1] || null);
   lado.replaceChildren(panelOferta(d), panelNiveles(d, nivel));
-  const s = el("button", "salir ancha", "Salir");
-  s.addEventListener("click", salir);
-  app.append(s);
+  const s = document.getElementById("salir");
+  s.hidden = false;
+  s.onclick = salir;
 }
 
 function panelOferta(d) {
