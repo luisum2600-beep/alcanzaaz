@@ -96,7 +96,7 @@ function login(error) {
   const f = el("form", "login");
   const t = el("div", "login-titulo");
   t.append(icono("trofeo"), el("span", null, "Entra a tu partida"));
-  f.append(t, el("div", "login-sub", "Vendedor: tu DNI. Supervisor: nombre.apellido."));
+  f.append(t, el("div", "login-sub", "Vendedores: tu usuario y tu clave son tu DNI. Supervisores y jefes: nombre.apellido y tu clave."));
   const lu = el("label", "campo"), lc = el("label", "campo");
   const u = el("input"); u.name = "u"; u.placeholder = "DNI o usuario"; u.autocomplete = "username"; u.required = true; u.autocapitalize = "none"; u.spellcheck = false;
   const c = el("input"); c.name = "c"; c.type = "password"; c.placeholder = "Tu clave"; c.autocomplete = "current-password"; c.required = true; c.autocapitalize = "characters";
@@ -108,14 +108,15 @@ function login(error) {
   const b = el("button", "jugar", "Jugar"); b.type = "submit";
   f.append(lu, lc, b);
   if (error) f.append(el("div", "error", error));
-  f.append(el("div", "login-pie", "¿No tienes tu clave? Pídesela a tu supervisor."));
+  f.append(el("div", "login-pie", "¿Problemas para entrar? Avísale a tu supervisor."));
   f.addEventListener("submit", async ev => {
     ev.preventDefault();
     b.disabled = true; b.textContent = "Entrando…";
     try {
       // el DNI vale con o sin ceros a la izquierda (el script publica el número sin ceros)
       const usuario = u.value.trim().replace(/\s+/g, "").replace(/^0+(?=\d)/, "");
-      const llave = await llaveDe(usuario, c.value.trim());
+      const clave = c.value.trim().replace(/\s+/g, "");
+      const llave = await llaveDe(usuario, /^\d+$/.test(clave) ? clave.replace(/^0+(?=\d)/, "") : clave);
       const d = await abrir(llave);
       if (!d) return login("Usuario o clave incorrectos. Revisa con tu supervisor.");
       guardarSesion({ k: aB64(llave) });
