@@ -56,6 +56,23 @@
                           background: var(--indigo-osc); color: var(--amarillo); cursor: pointer; }
   .login button:disabled { opacity: .7; }
   .salir { display: block; width: 100%; margin-top: 14px; background: #fff; color: var(--indigo-osc); border: 2px solid var(--lavanda-cl); }
+  .escenario { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-radius: 12px;
+                background: var(--fondo); margin-top: 8px; }
+  .escenario b { display: block; color: var(--indigo-osc); font-size: 15px; }
+  .escenario span { font-size: 13px; color: var(--gris); }
+  .escenario .monto { font-size: 22px; font-weight: 800; color: var(--indigo-osc); white-space: nowrap; margin-left: 10px; }
+  .escenario.mejor { background: var(--indigo-osc); }
+  .escenario.mejor b, .escenario.mejor .monto { color: var(--amarillo); }
+  .escenario.mejor span { color: var(--lavanda-cl); }
+  .resumen.dos { grid-template-columns: repeat(2, 1fr); }
+  .barras { display: flex; align-items: flex-end; gap: 4px; height: 120px; margin-top: 12px; }
+  .barras .col { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+  .barras i { width: 100%; background: var(--indigo); border-radius: 4px 4px 0 0; min-height: 2px; }
+  .barras .dom i { background: var(--lavanda-cl); }
+  .barras small { font-size: 11px; font-weight: 700; color: var(--indigo-osc); }
+  .barras span { font-size: 9px; color: var(--gris); margin-top: 3px; white-space: nowrap; }
+  .linea.claro { color: var(--gris); margin-top: 14px; font-size: 14px; }
+  .linea.claro b { color: var(--indigo-osc); }
   .pie { text-align: center; color: var(--gris); font-size: 12px; margin: 18px 0 8px; }
   .vacio { text-align: center; padding: 48px 12px; color: var(--gris); font-size: 16px; }
   table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
@@ -173,53 +190,96 @@ function barra(valor, total, marca) {
   return b;
 }
 
+function fila2(izq, der, clase) {
+  const f = el("div", "linea" + (clase ? " " + clase : ""));
+  f.append(el("span", null, izq), el("b", null, der));
+  return f;
+}
+
 function vistaVendedor(d) {
   const v = d.vendedor, R = d.reglas;
   const nodos = [];
   nodos.push(el("div", "saludo", "Hola, " + v.nombre));
   nodos.push(el("div", "sub", "Supervisor: " + v.supervisor + " · " + d.mes));
   const chip = el("div", "chip", "Nivel " + v.nivel + " · ");
-  chip.append(el("b", null, soles(v.unitario)), " por venta extra");
+  chip.append(el("b", null, soles(v.unitario)), " por cada venta sobre tu cuota");
   nodos.push(chip);
   if (d.pendiente) nodos.push(el("div", "aviso", "Tu avance de " + d.mes.toLowerCase() + " se carga apenas llegue el primer reporte de instalaciones. Tu cuota y tu nivel ya están listos."));
 
-  // avance contra la cuota
-  const c1 = el("section", "card");
-  c1.append(el("h2", null, "Tu avance del mes"));
-  const g = el("div", "grande", String(v.instalaciones));
-  g.append(el("small", null, " de " + v.cuota + " de tu cuota"));
-  c1.append(g, barra(v.instalaciones, v.cuota));
-  const falta = v.cuota - v.instalaciones;
-  if (falta > 0) {
-    c1.append(el("div", "mensaje falta", (falta === 1 ? "Te falta 1" : "Te faltan " + falta) + " para llegar a tu cuota"));
-    if (d.dias_restantes > 0) c1.append(el("div", "nota", "Quedan " + d.dias_restantes + " días de venta: unas " +
-      (falta / d.dias_restantes).toFixed(1) + " instalaciones por día."));
+  // 1 · la plata: cuánto le falta para empezar a ganar o cuánto ya gana
+  const h = el("section", "card destacada");
+  if (v.faltan > 0) {
+    h.append(el("h2", null, "Para empezar a ganar"));
+    const g = el("div", "grande", "Te faltan " + v.faltan);
+    h.append(g, el("div", "nota", (v.faltan === 1 ? "instalación" : "instalaciones") + " para llegar a tu cuota de " + v.cuota +
+      ". Desde la venta número " + (v.cuota + 1) + ", cada una te paga " + soles(v.unitario) + "."));
   } else {
-    c1.append(el("div", "mensaje ok", "¡Pasaste tu cuota por " + (v.instalaciones - v.cuota) + "!"));
+    h.append(el("h2", null, "Ya estás ganando"));
+    h.append(el("div", "grande", soles(v.ganado_total)));
+    h.append(el("div", "nota", "Con 2 ventas más llegas a " + soles(v.ganado_total + 2 * v.unitario) + "."));
   }
-  nodos.push(c1);
+  h.append(barra(v.instalaciones, v.cuota));
+  h.append(el("div", "nota", v.instalaciones + " de " + v.cuota + " instalaciones de tu cuota"));
+  nodos.push(h);
 
-  // lo ganado con el acelerador
-  const c2 = el("section", "card destacada");
-  c2.append(el("h2", null, "Lo que llevas ganado con el acelerador"));
-  c2.append(el("div", "grande", soles(v.ganado_total)));
-  const l1 = el("div", "linea"); l1.append(el("span", null, ventas(v.extra) + " sobre tu cuota × " + soles(v.unitario)), el("b", null, soles(v.ganado_acelerador)));
-  const l2 = el("div", "linea"); l2.append(el("span", null, ventas(v.plan99) + " del plan de S/ 99 × " + soles(R.extra_plan99)), el("b", null, soles(v.ganado_plan99)));
-  c2.append(l1, l2);
-  c2.append(el("div", "nota", v.cumple_fiberlux ? "Cumples la condición de " + pct(R.min_fiberlux) + " Fiberlux."
-    : "Se paga si llegas a " + pct(R.min_fiberlux) + " de tu venta en Fiberlux."));
-  nodos.push(c2);
+  // 2 · cuánto puede cobrar: su proyección y una escalera de plata sobre la cuota
+  const e = el("section", "card");
+  e.append(el("h2", null, "¿Cuánto puedes cobrar este mes?"));
+  const cierre = v.escenarios[0].cierre;
+  e.append(el("div", "mensaje " + (cierre > v.cuota ? "ok" : "falta"), "A tu ritmo cierras en " + cierre + " instalaciones" +
+    (cierre > v.cuota ? ": cobras " + soles(v.escenarios[0].ganas) + "." : ": te faltarían " + (v.cuota + 1 - cierre) + " para empezar a ganar.")));
+  const base = Math.max(cierre, v.cuota);
+  const semanas = Math.max(1, Math.round(d.dias_restantes / 6));
+  [base + 2, base + 5, base + 10].forEach((c, i) => {
+    const f = el("div", "escenario" + (i === 2 ? " mejor" : ""));
+    const t = el("div");
+    t.append(el("b", null, "Si cierras en " + c), el("span", null, d.dias_restantes ? "+" + Math.ceil((c - cierre) / semanas) + " ventas por semana sobre tu ritmo" : ""));
+    f.append(t, el("div", "monto", soles((c - v.cuota) * v.unitario)));
+    e.append(f);
+  });
+  e.append(el("div", "nota", "Cada venta sobre tu cuota de " + v.cuota + " te paga " + soles(v.unitario) + ". Tu ritmo de los últimos 14 días: " +
+    v.ritmo.toFixed(1).replace(".", ",") + " por día de venta; quedan " + d.dias_restantes + " días de venta."));
+  nodos.push(e);
 
-  // condición Fiberlux
-  const c3 = el("section", "card");
-  c3.append(el("h2", null, "Condición: al menos " + pct(R.min_fiberlux) + " de tu venta en Fiberlux"));
-  const g3 = el("div", "grande", pct(v.pct_fiberlux));
-  g3.append(el("small", null, " Fiberlux (" + v.fiberlux + " de " + v.instalaciones + ")"));
-  c3.append(g3, barra(v.pct_fiberlux, 1, R.min_fiberlux));
-  if (!v.instalaciones) c3.append(el("div", "nota", "Aún no tienes instalaciones este mes."));
-  else if (v.cumple_fiberlux) c3.append(el("div", "mensaje ok", "Cumples la condición"));
-  else c3.append(el("div", "mensaje alerta", (v.faltan_fiberlux === 1 ? "Te falta 1 instalación" : "Te faltan " + v.faltan_fiberlux + " instalaciones") + " Fiberlux para llegar al " + pct(R.min_fiberlux)));
-  nodos.push(c3);
+  // 3 · la meta de la semana y del día
+  if (v.faltan > 0 && d.dias_restantes > 0) {
+    const m = el("section", "card");
+    m.append(el("h2", null, "Tu meta para llegar a tu cuota"));
+    const r = el("div", "resumen dos");
+    for (const [n, txt] of [[v.meta_semana, "esta semana"], [v.por_dia.toFixed(1).replace(".", ","), "por día de venta"]]) {
+      const c = el("div"); c.append(el("b", null, String(n)), el("span", null, txt)); r.append(c);
+    }
+    m.append(r);
+    nodos.push(m);
+  }
+
+  // 4 · día a día y semana contra semana
+  const s = el("section", "card");
+  s.append(el("h2", null, "Tus últimos 14 días" + (d.pendiente ? " (hasta el " + d.fin_serie + ")" : "")));
+  const max = Math.max(1, ...v.serie.map(x => x.n));
+  const graf = el("div", "barras");
+  for (const x of v.serie) {
+    const col = el("div", "col" + (x.dom ? " dom" : ""));
+    const b = el("i"); b.style.height = (x.n / max * 100) + "%";
+    col.append(el("small", null, x.n ? String(x.n) : ""), b, el("span", null, x.d));
+    graf.append(col);
+  }
+  s.append(graf);
+  const dif = v.sem_act - v.sem_ant;
+  s.append(el("div", "mensaje " + (dif >= 0 ? "ok" : "falta"), "Esta semana " + v.sem_act + ", la pasada " + v.sem_ant + " a la misma altura: " +
+    (dif > 0 ? "vas +" + dif + ". ¡Sigue así!" : dif === 0 ? "vas igual. Una más y la superas." : "vas " + dif + ". Todavía puedes recuperarla.")));
+  nodos.push(s);
+
+  // 5 · lo que hace ganar o perder plata
+  const p = el("section", "card");
+  p.append(el("h2", null, "Cuida tu pago"));
+  if (!v.instalaciones) p.append(el("div", "nota", "Para cobrar el acelerador, al menos " + pct(R.min_fiberlux) + " de tu venta del mes tiene que ser Fiberlux."));
+  else if (v.cumple_fiberlux) p.append(el("div", "mensaje ok", "Vas con " + pct(v.pct_fiberlux) + " Fiberlux: cumples la condición del " + pct(R.min_fiberlux) + "."));
+  else p.append(el("div", "mensaje alerta", "Vas con " + pct(v.pct_fiberlux) + " Fiberlux. " + (v.ganado_total ? "Si no llegas al " + pct(R.min_fiberlux) + ", no cobras tus " + soles(v.ganado_total) + ". " : "") +
+    (v.faltan_fiberlux === 1 ? "Tu próxima venta tiene que ser Fiberlux." : "Tus próximas " + v.faltan_fiberlux + " ventas tienen que ser Fiberlux.")));
+  p.append(barra(v.pct_fiberlux, 1, R.min_fiberlux));
+  p.append(fila2("Plan de S/ 99: cada venta te suma " + soles(R.extra_plan99), v.plan99 ? ventas(v.plan99) + " · " + soles(v.ganado_plan99) : "aún ninguna", "claro"));
+  nodos.push(p);
 
   nodos.push(info(d));
   app.replaceChildren(...nodos);
@@ -237,26 +297,30 @@ function vistaEquipo(d) {
   const nodos = [];
   nodos.push(el("div", "saludo", d.nombre));
   nodos.push(el("div", "sub", d.mes + " · " + d.vendedores.length + " vendedores"));
+  if (d.pendiente) nodos.push(el("div", "aviso", "El avance de " + d.mes.toLowerCase() + " se carga apenas llegue el primer reporte de instalaciones."));
   const t = d.total;
   const res = el("div", "resumen");
-  for (const [n, txt] of [[t.instalaciones + " / " + t.cuota, "instalaciones / cuota"], [pct(t.cuota ? t.instalaciones / t.cuota : 0), "avance"],
-                          [t.cumplen_fiberlux + " / " + d.vendedores.length, "cumplen " + pct(d.reglas.min_fiberlux) + " Fiberlux"]]) {
+  const dif = t.sem_act - t.sem_ant;
+  for (const [n, txt] of [[t.instalaciones + " / " + t.cuota, "instalaciones / cuota"], [t.ganando + " / " + d.vendedores.length, "ya ganan acelerador"],
+                          [(dif >= 0 ? "+" : "") + dif, "esta semana vs la pasada"]]) {
     const c = el("div"); c.append(el("b", null, n), el("span", null, txt)); res.append(c);
   }
-  if (d.pendiente) nodos.push(el("div", "aviso", "El avance de " + d.mes.toLowerCase() + " se carga apenas llegue el primer reporte de instalaciones."));
   const c0 = el("section", "card"); c0.append(el("h2", null, "Resumen"), res, barra(t.instalaciones, t.cuota));
+  c0.append(el("div", "nota", t.cumplen_fiberlux + " de " + d.vendedores.length + " cumplen el " + pct(d.reglas.min_fiberlux) + " Fiberlux."));
   nodos.push(c0);
   const c1 = el("section", "card");
-  c1.append(el("h2", null, "Cada vendedor, de mayor a menor avance"));
+  c1.append(el("h2", null, "A quién acompañar: de mayor a menor avance"));
   const sc = el("div", "tabla-scroll"), tb = el("table");
   const cab = el("tr");
-  for (const h of ["Vendedor", "Inst.", "Cuota", "Avance", "Nivel", "Fiberlux", "Ganado"]) cab.append(el("th", null, h));
+  for (const h of ["Vendedor", "Avance", "Le faltan", "Semana", "Fiberlux", "Ganado"]) cab.append(el("th", null, h));
   tb.append(cab);
   for (const v of d.vendedores) {
     const f = el("tr");
-    f.append(el("td", null, v.nombre), el("td", null, v.instalaciones), el("td", null, v.cuota),
-      el("td", null, pct(v.cuota ? v.instalaciones / v.cuota : 0)), el("td", null, v.nivel),
-      el("td", v.instalaciones ? (v.cumple_fiberlux ? "ok-txt" : "no-txt") : null, v.instalaciones ? pct(v.pct_fiberlux) : "·"),
+    const ds = v.sem_act - v.sem_ant;
+    f.append(el("td", null, v.nombre), el("td", null, v.instalaciones + "/" + v.cuota),
+      el("td", v.faltan ? null : "ok-txt", v.faltan ? String(v.faltan) : "ganando"),
+      el("td", ds >= 0 ? "ok-txt" : "no-txt", (ds > 0 ? "+" : "") + ds),
+      el("td", v.instalaciones ? (v.cumple_fiberlux ? "ok-txt" : "no-txt") : null, v.instalaciones ? pct(v.pct_fiberlux) : "0%"),
       el("td", null, soles(v.ganado_total)));
     tb.append(f);
   }
