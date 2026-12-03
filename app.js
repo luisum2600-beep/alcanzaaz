@@ -1,5 +1,6 @@
 "use strict";
 const app = document.getElementById("app");
+const lado = document.getElementById("lado");
 const soles = v => "S/ " + Math.round(v).toLocaleString("es-PE");
 const pct = v => Math.round(v * 100) + "%";
 const ventas = n => n === 1 ? "1 venta" : n + " ventas";
@@ -17,7 +18,7 @@ function aB64(u8) { return btoa(String.fromCharCode(...u8)); }
 const GUARDADO = "alcanzaaz_sesion";
 function leerSesion() { try { return JSON.parse(localStorage.getItem(GUARDADO)); } catch (e) { return null; } }
 function guardarSesion(s) { try { localStorage.setItem(GUARDADO, JSON.stringify(s)); } catch (e) { /* sin almacenamiento: se pide cada vez */ } }
-function salir() { try { localStorage.removeItem(GUARDADO); } catch (e) { /* nada que borrar */ } login(); }
+function salir() { try { localStorage.removeItem(GUARDADO); } catch (e) { /* nada que borrar */ } lado.replaceChildren(); login(); }
 
 // la llave sale del usuario y la clave; el archivo se llama con su SHA-256 (igual que el script que publica)
 async function llaveDe(usuario, clave) {
@@ -40,9 +41,67 @@ async function abrir(llave) {
 
 function mostrar(d) {
   if (d.tipo === "vendedor") vistaVendedor(d); else vistaEquipo(d);
+  const nivel = d.tipo === "vendedor" ? d.vendedor.nivel : null;
+  // en el celular: dos botones que abren la oferta y los niveles; en la computadora van en la columna derecha
+  const botones = el("div", "botones-info");
+  for (const [txt, fn] of [["Oferta del mes", () => panelOferta(d)], ["Niveles y pagos", () => panelNiveles(d, nivel)]]) {
+    const b = el("button", null, txt);
+    b.addEventListener("click", () => abrirModal(fn()));
+    botones.append(b);
+  }
+  app.insertBefore(botones, app.children[3] || null);  // debajo del saludo, el supervisor y el nivel
+  lado.replaceChildren(panelOferta(d), panelNiveles(d, nivel));
   const b = el("button", "salir", "Salir");
   b.addEventListener("click", salir);
   app.append(b);
+}
+
+function panelOferta(d) {
+  const o = d.oferta, c = el("section", "card panel");
+  c.append(el("h2", null, "Oferta del mes"), el("div", "panel-titulo", o.titulo));
+  const t = el("table", "mini"), cab = el("tr");
+  for (const h of ["Plan", "Precio", "Con 50%", "Meses"]) cab.append(el("th", null, h));
+  t.append(cab);
+  for (const [plan, fp, pp, meses, bono] of o.planes) {
+    const f = el("tr"), celda = el("td");
+    celda.append(el("span", null, plan));
+    if (bono) celda.append(el("small", null, bono));
+    f.append(celda, el("td", null, "S/ " + fp), el("td", "fuerte", "S/ " + pp.toFixed(2)), el("td", null, String(meses)));
+    t.append(f);
+  }
+  c.append(t, el("div", "nota", o.vigencia + ". Siempre dile al cliente la fecha de fin."), el("div", "cupon", "Cupón: " + o.cupon));
+  return c;
+}
+
+function panelNiveles(d, nivel) {
+  const c = el("section", "card panel");
+  c.append(el("h2", null, "Niveles del acelerador"));
+  for (const n of d.niveles) {
+    const f = el("div", "nivel" + (n.nivel === nivel ? " tuyo" : ""));
+    const rango = n.desde && n.hasta ? n.desde + " a " + n.hasta : n.desde ? n.desde + " o más" : "hasta " + n.hasta;
+    const izq = el("div");
+    izq.append(el("b", null, "Nivel " + n.nivel), el("span", null, "cuota de " + rango + (n.nivel === nivel ? " · tú estás aquí" : "")));
+    f.append(izq, el("div", "monto", soles(n.unitario)));
+    c.append(f);
+  }
+  c.append(el("div", "nota", "Pago por cada venta sobre tu cuota. Además, " + soles(d.reglas.extra_plan99) + " por cada plan de S/ 99. Se cobra si al menos " +
+    pct(d.reglas.min_fiberlux) + " de tu venta del mes es Fiberlux."));
+  return c;
+}
+
+function abrirModal(contenido) {
+  const fondo = el("div", "modal");
+  const caja = el("div", "modal-caja");
+  const cerrar = el("button", "cerrar", "Cerrar");
+  const fin = () => { fondo.remove(); document.removeEventListener("keydown", tecla); };
+  const tecla = ev => { if (ev.key === "Escape") fin(); };
+  cerrar.addEventListener("click", fin);
+  fondo.addEventListener("click", ev => { if (ev.target === fondo) fin(); });
+  document.addEventListener("keydown", tecla);
+  caja.append(contenido, cerrar);
+  fondo.append(caja);
+  document.body.append(fondo);
+  cerrar.focus();
 }
 
 function login(error) {
@@ -134,7 +193,7 @@ function vistaVendedor(d) {
   [base + 2, base + 5, base + 10].forEach((c, i) => {
     const f = el("div", "escenario" + (i === 2 ? " mejor" : ""));
     const t = el("div");
-    t.append(el("b", null, "Si cierras en " + c), el("span", null, d.dias_restantes ? "+" + Math.ceil((c - cierre) / semanas) + " ventas por semana sobre tu ritmo" : ""));
+    t.append(el("b", null, "Si cierras en " + c), el("span", null, d.dias_restantes ? "+" + ventas(Math.ceil((c - cierre) / semanas)) + " por semana sobre tu ritmo" : ""));
     f.append(t, el("div", "monto", soles((c - v.cuota) * v.unitario)));
     e.append(f);
   });

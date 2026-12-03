@@ -21,7 +21,37 @@
   header img { height: 34px; }
   header .marca { color: #fff; font-weight: 800; font-size: 22px; letter-spacing: .3px; }
   header .marca span { color: var(--amarillo); }
-  main { max-width: 560px; margin: 0 auto; padding: 16px; }
+  .marco { max-width: 980px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); }
+  main { width: 100%; max-width: 560px; margin: 0 auto; padding: 16px; }
+  aside { display: none; padding: 16px 16px 16px 0; }
+  aside .card:first-child { margin-top: 0; }
+  @media (min-width: 900px) {
+    .marco { grid-template-columns: minmax(0, 560px) 360px; gap: 8px; justify-content: center; }
+    aside { display: block; position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto; }
+    aside:empty { display: none; }
+    .botones-info { display: none !important; }
+  }
+  .botones-info { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+  .botones-info button { font: inherit; font-weight: 700; font-size: 14px; padding: 10px; border-radius: 999px; cursor: pointer;
+                         border: 2px solid var(--indigo-osc); background: #fff; color: var(--indigo-osc); }
+  .panel-titulo { font-size: 18px; font-weight: 800; color: var(--indigo-osc); margin-top: 4px; }
+  table.mini { font-size: 13px; }
+  table.mini td { white-space: nowrap; padding: 6px 3px; }
+  table.mini td:first-child { white-space: normal; }
+  table.mini td small { display: block; font-size: 11px; color: var(--gris); font-weight: 400; }
+  table.mini td.fuerte { font-weight: 800; color: var(--indigo-osc); }
+  .cupon { margin-top: 8px; background: var(--fondo); border-radius: 10px; padding: 8px 10px; font-weight: 700; color: var(--indigo-osc); font-size: 14px; }
+  .nivel { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--fondo); margin-top: 8px; }
+  .nivel b { display: block; color: var(--indigo-osc); }
+  .nivel span { font-size: 13px; color: var(--gris); }
+  .nivel .monto { font-size: 22px; font-weight: 800; color: var(--indigo-osc); }
+  .nivel.tuyo { background: var(--indigo-osc); outline: 3px solid var(--amarillo); }
+  .nivel.tuyo b, .nivel.tuyo .monto { color: var(--amarillo); }
+  .nivel.tuyo span { color: #fff; font-weight: 600; }
+  .modal { position: fixed; inset: 0; background: rgba(46, 42, 98, .55); display: flex; align-items: flex-end; justify-content: center; z-index: 10; }
+  .modal-caja { background: var(--fondo); width: 100%; max-width: 560px; max-height: 88vh; overflow-y: auto; border-radius: 18px 18px 0 0; padding: 8px 16px 16px; }
+  .modal-caja .cerrar { display: block; width: 100%; margin-top: 12px; font: inherit; font-weight: 700; padding: 12px; border: 0; border-radius: 12px;
+                        background: var(--indigo-osc); color: var(--amarillo); cursor: pointer; }
   .saludo { font-size: 22px; font-weight: 700; color: var(--indigo-osc); }
   .sub { color: var(--gris); font-size: 14px; margin-top: 2px; }
   .chip { display: inline-block; margin-top: 10px; background: var(--indigo-osc); color: #fff; border-radius: 999px;
@@ -96,7 +126,7 @@
   <div class="marca">Alcan<span>ZAAZ</span></div>
   <img src="logo.png" alt="Zaaz">
 </header>
-<main id="app"><div class="vacio">Cargando tu avance…</div></main>
+<div class="marco"><main id="app"><div class="vacio">Cargando tu avance…</div></main><aside id="lado"></aside></div>
 <script src="app.js" defer></script>
 </body>
 </html>
