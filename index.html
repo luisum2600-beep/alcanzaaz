@@ -31,6 +31,23 @@
     aside:empty { display: none; }
     .botones-info { display: none !important; }
   }
+  @media (min-width: 1200px) {
+    .marco { max-width: 1760px; grid-template-columns: minmax(0, 1fr) 420px; gap: 12px; padding: 0 24px; }
+    main { max-width: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; row-gap: 16px;
+           grid-auto-flow: row dense; align-content: start; padding-top: 20px; }
+    main > * { grid-column: 1 / -1; }
+    main > .card { grid-column: auto; margin-top: 0; }
+    main > .card.ancha { grid-column: 1 / -1; }
+    main > .card.destacada { display: flex; flex-direction: column; justify-content: center; }
+    main > .card.destacada .grande { font-size: 64px; }
+    main > .saludo { font-size: 28px; }
+    main > .chip, main > .sub, main > .aviso, main > .info { margin-top: 0; }
+    main > .chip { justify-self: start; }
+    aside { padding-top: 20px; }
+    .barras { height: 170px; }
+    .barras span { font-size: 11px; }
+    .grande { font-size: 52px; }
+  }
   .botones-info { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
   .botones-info button { font: inherit; font-weight: 700; font-size: 14px; padding: 10px; border-radius: 999px; cursor: pointer;
                          border: 2px solid var(--indigo-osc); background: #fff; color: var(--indigo-osc); }

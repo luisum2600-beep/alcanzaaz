@@ -214,7 +214,7 @@ function vistaVendedor(d) {
   }
 
   // 4 · día a día y semana contra semana
-  const s = el("section", "card");
+  const s = el("section", "card ancha");
   s.append(el("h2", null, "Tus últimos 14 días" + (d.pendiente ? " (hasta el " + d.fin_serie + ")" : "")));
   const max = Math.max(1, ...v.serie.map(x => x.n));
   const graf = el("div", "barras");
@@ -265,10 +265,10 @@ function vistaEquipo(d) {
                           [(dif >= 0 ? "+" : "") + dif, "esta semana vs la pasada"]]) {
     const c = el("div"); c.append(el("b", null, n), el("span", null, txt)); res.append(c);
   }
-  const c0 = el("section", "card"); c0.append(el("h2", null, "Resumen"), res, barra(t.instalaciones, t.cuota));
+  const c0 = el("section", "card ancha"); c0.append(el("h2", null, "Resumen"), res, barra(t.instalaciones, t.cuota));
   c0.append(el("div", "nota", t.cumplen_fiberlux + " de " + d.vendedores.length + " cumplen el " + pct(d.reglas.min_fiberlux) + " Fiberlux."));
   nodos.push(c0);
-  const c1 = el("section", "card");
+  const c1 = el("section", "card ancha");
   c1.append(el("h2", null, "A quién acompañar: de mayor a menor avance"));
   const sc = el("div", "tabla-scroll"), tb = el("table");
   const cab = el("tr");
