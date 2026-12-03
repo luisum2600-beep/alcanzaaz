@@ -113,7 +113,9 @@ function login(error) {
     ev.preventDefault();
     b.disabled = true; b.textContent = "Entrando…";
     try {
-      const llave = await llaveDe(u.value.trim().replace(/\s+/g, ""), c.value.trim());
+      // el DNI vale con o sin ceros a la izquierda (el script publica el número sin ceros)
+      const usuario = u.value.trim().replace(/\s+/g, "").replace(/^0+(?=\d)/, "");
+      const llave = await llaveDe(usuario, c.value.trim());
       const d = await abrir(llave);
       if (!d) return login("Usuario o clave incorrectos. Revisa con tu supervisor.");
       guardarSesion({ k: aB64(llave) });
@@ -190,7 +192,7 @@ function vistaVendedor(d) {
   quien.append(el("div", "hola", "Hola, " + v.nombre), el("div", "sub", "Equipo de " + v.supervisor + " · " + d.mes));
   const nivel = el("div", "nivel-ficha");
   const tn = el("div");
-  tn.append(el("b", null, "Nivel " + v.nivel + " · " + nombreMedalla), el("span", null, soles(v.unitario) + " por cada venta sobre tu cuota"));
+  tn.append(el("b", null, nombreNivel(d.canal, v.nivel)), el("span", null, soles(v.unitario) + " por cada venta sobre tu cuota"));
   nivel.append(medalla(v.nivel, true), tn);
   jug.append(quien, proximoNivel(d, v), nivel);
   nodos.push(jug);
@@ -331,11 +333,13 @@ function chipSemana(act, ant) {
 
 function mezclaNiveles(vendedores) {
   const caja = el("div", "mezcla");
-  for (const n of [1, 2, 3, 4]) {
-    const k = vendedores.filter(v => v.nivel === n).length;
+  const soloVert = vendedores.length && vendedores.every(esVert);
+  const lista = soloVert ? vendedores : vendedores.filter(v => !esVert(v));
+  for (const n of soloVert ? [1, 2] : [1, 2, 3, 4]) {
+    const k = lista.filter(v => v.nivel === n).length;
     const m = el("div", "mezcla-item");
     const t = el("div");
-    t.append(el("b", null, String(k)), el("span", null, MEDALLA[n][0]));
+    t.append(el("b", null, String(k)), el("span", null, soloVert ? "Grupo " + n : MEDALLA[n][0]));
     m.append(medalla(n), t);
     caja.append(m);
   }
@@ -377,7 +381,7 @@ function filaJugador(v, i, d, conSup) {
   const quien = el("div", "quien-fila");
   const tx = el("div");
   tx.append(el("b", null, v.nombre),
-    el("small", null, (conSup ? v.supervisor + " · " : "") + "Nivel " + v.nivel + " · " + soles(v.unitario) + " por venta"));
+    el("small", null, (conSup ? v.supervisor + " · " : "") + (esVert(v) ? "Grupo " : "Nivel ") + v.nivel + " · " + soles(v.unitario) + " por venta"));
   quien.append(el("div", "avatar " + MEDALLA[v.nivel][1], iniciales(v.nombre)), tx);
   const prog = el("div", "progreso");
   const cab = el("div", "progreso-cab");
@@ -505,13 +509,15 @@ function mostrar(d) {
   const nivel = d.tipo === "vendedor" ? d.vendedor.nivel : null;
   // en el celular: dos botones que abren la oferta y los niveles; en la computadora van en la columna derecha
   const botones = el("div", "botones-info ancha");
-  for (const [txt, fn] of [["Power-up del mes", () => panelOferta(d)], ["Tabla de niveles", () => panelNiveles(d, nivel)]]) {
+  const opciones = (d.oferta ? [["Power-up del mes", () => panelOferta(d)]] : []).concat([["Tabla de niveles", () => panelNiveles(d, nivel)]]);
+  for (const [txt, fn] of opciones) {
     const b = el("button", "late", txt);
     b.addEventListener("click", () => abrirModal(fn()));
     botones.append(b);
   }
   app.insertBefore(botones, app.children[1] || null);
-  lado.replaceChildren(panelOferta(d), panelNiveles(d, nivel));
+  lado.replaceChildren(...(d.oferta ? [panelOferta(d)] : []), panelNiveles(d, nivel));
+  if (d.canal === "Verticales") { aMeta(app); aMeta(lado); }
   const s = document.getElementById("salir");
   s.hidden = false;
   s.onclick = salir;
@@ -541,7 +547,8 @@ function panelNiveles(d, nivel) {
     const rango = n.desde && n.hasta ? n.desde + " a " + n.hasta : n.desde ? n.desde + " o más" : "hasta " + n.hasta;
     const izq = el("div", "nivel-izq");
     const txt = el("div");
-    txt.append(el("b", null, "Nivel " + n.nivel + " · " + MEDALLA[n.nivel][0]), el("span", null, "cuota de " + rango + (n.nivel === nivel ? " · tú estás aquí" : "")));
+    txt.append(el("b", null, nombreNivel(d.canal, n.nivel)),
+      el("span", null, (d.canal === "Verticales" ? "meta de " + n.meta + " instalaciones" : "cuota de " + rango) + (n.nivel === nivel ? " · tú estás aquí" : "")));
     izq.append(medalla(n.nivel), txt);
     f.append(izq, el("div", "monto", soles(n.unitario)));
     c.append(f);
@@ -581,10 +588,10 @@ function proximoNivel(d, v) {
   const tx = el("div", "sube-txt");
   const linea = el("div");
   if (falta) {
-    linea.append(el("b", null, "Próximo nivel: " + MEDALLA[sig.nivel][0]), document.createTextNode(" · con " + sig.desde +
+    linea.append(el("b", null, "Próximo nivel: " + nombreCorto(d.canal, sig.nivel)), document.createTextNode(" · con " + sig.desde +
       " instalaciones este mes podrías subir de nivel. Te faltan " + falta + "."));
   } else {
-    linea.append(el("b", null, "¡Ya alcanzas el nivel " + MEDALLA[sig.nivel][0] + "!"), document.createTextNode(" Con " + v.instalaciones +
+    linea.append(el("b", null, "¡Ya alcanzas el nivel " + nombreCorto(d.canal, sig.nivel) + "!"), document.createTextNode(" Con " + v.instalaciones +
       " instalaciones este mes podrías subir de nivel."));
   }
   tx.append(linea, barraXP(v.instalaciones, sig.desde, falta ? "fino" : "lleno fino"));
@@ -877,6 +884,23 @@ function vistaConsultas(d, p, alActualizar) {
     caja.append(card);
   }
   return caja;
+}
+
+// ------------------------------------------------------------------------------------- canales: Campo (niveles y cuota) y Verticales (grupos y meta)
+const esVert = x => !!x && x.canal === "Verticales";
+const nombreNivel = (canal, n) => canal === "Verticales" ? "Grupo " + n : "Nivel " + n + " · " + MEDALLA[n][0];
+const nombreCorto = (canal, n) => canal === "Verticales" ? "Grupo " + n : MEDALLA[n][0];
+
+// En Verticales los textos hablan de meta y grupo: se cambian las palabras en los nodos de texto ya pintados.
+function aMeta(raiz) {
+  const cambios = [[/\bcuotas\b/g, "metas"], [/\bcuota\b/g, "meta"], [/\bCuota\b/g, "Meta"], [/\bniveles\b/g, "grupos"],
+                   [/\bnivel\b/g, "grupo"], [/\bNivel\b/g, "Grupo"]];
+  const w = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT);
+  for (let n = w.nextNode(); n; n = w.nextNode()) {
+    let t = n.nodeValue;
+    for (const [r, x] of cambios) t = t.replace(r, x);
+    if (t !== n.nodeValue) n.nodeValue = t;
+  }
 }
 
 cargar();
