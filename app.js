@@ -91,7 +91,7 @@ function login(error) {
     m.append(medalla(n, true), el("span", null, MEDALLA[n][0]));
     meds.append(m);
   }
-  hero.append(meds, el("div", "entrada-nota", "Sube de nivel y cobra más por cada venta sobre tu cuota."));
+  hero.append(meds);
 
   const f = el("form", "login");
   const t = el("div", "login-titulo");
@@ -619,7 +619,7 @@ function bloqueVentas(d, v) {
   const caja = el("div", "ventas-caja");
   const t = el("table", "tabla-simple");
   const cab = el("tr");
-  for (const [h, c] of [["Fecha", "c"], ["Hora", "c"], ["Código de venta", "c"], ["Plan", ""], ["Red", "c"], ["ARPU", "c"], ["ARPU con dscto.", "c"], ["Bono plan S/ 99", "c"]]) {
+  for (const [h, c] of [["Fecha", "c"], ["Hora", "c"], ["Código de venta", "c"], ["Plan", ""], ["Red", "c"], ["ARPU", "c"], ["Bono plan S/ 99", "c"]]) {
     cab.append(el("th", c || null, h));
   }
   const thead = el("thead"); thead.append(cab);
@@ -627,19 +627,19 @@ function bloqueVentas(d, v) {
   for (const x of lista) {
     const f = el("tr");
     f.append(el("td", "c", x.fecha), el("td", "c", x.hora || "—"), el("td", "c mono", x.codigo), el("td", null, x.plan || "—"),
-      el("td", "c", x.red), el("td", "c", fmtSoles1(x.arpu)), el("td", "c fuerte", fmtSoles1(x.arpu_dscto)),
+      el("td", "c", x.red), el("td", "c fuerte", fmtSoles1(x.arpu)),
       el("td", "c " + (x.plan99 ? "ok" : "tenue"), x.plan99 ? "+ " + soles(d.reglas.extra_plan99) : "—"));
     if (x.plan99) f.classList.add("plan99");
     tbody.append(f);
   }
   t.append(thead, tbody);
-  const conPrecio = lista.filter(x => x.arpu !== null && x.arpu_dscto !== null);
+  const conPrecio = lista.filter(x => x.arpu !== null && x.arpu !== undefined);
   const prom = k => conPrecio.length ? conPrecio.reduce((a, x) => a + x[k], 0) / conPrecio.length : null;
   const n99 = lista.filter(x => x.plan99).length;
   const bono = el("div", "bono99");
   bono.append(el("b", null, "Plan de S/ 99 (1000 Mbps): "), document.createTextNode(n99 + (n99 === 1 ? " venta" : " ventas") + " × " +
     soles(d.reglas.extra_plan99) + " = "), el("b", null, soles(n99 * d.reglas.extra_plan99) + " extra"));
-  caja.append(bono, t, el("div", "nota", "Todo por fecha de instalación. ARPU promedio: " + fmtSoles1(prom("arpu")) + " · con descuento: " + fmtSoles1(prom("arpu_dscto")) + "."));
+  caja.append(bono, t, el("div", "nota", "Todo por fecha de instalación. ARPU de lista promedio: " + fmtSoles1(prom("arpu")) + "."));
   det.append(caja);
   return det;
 }

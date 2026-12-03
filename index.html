@@ -232,7 +232,7 @@
     .kpis { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
   }
   .tabla h2 { flex-wrap: wrap; }
-  .pestanas { margin-left: auto; display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px; background: rgba(255, 255, 255, .07); }
+  .pestanas { margin-left: auto; display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 3px; border-radius: 18px; background: rgba(255, 255, 255, .07); max-width: 100%; }
   .pestanas button { font: inherit; font-size: 13px; font-weight: 800; padding: 6px 14px; border: 0; border-radius: 999px;
                      background: transparent; color: var(--lavanda-cl); cursor: pointer; }
   .pestanas button.activa { background: var(--amarillo); color: var(--noche); }
@@ -480,7 +480,7 @@
     .marco:has(.misiones) { align-items: stretch; height: calc(100vh - 68px); padding-bottom: 10px;
                             grid-template-rows: auto auto repeat(3, minmax(auto, 1fr)) auto auto; }
     .marco:has(.misiones):has(.ventas-det[open]) { height: auto; min-height: calc(100vh - 68px); }
-    .marco:has(.misiones) .ventas-det { grid-row: 6; grid-column: 1 / 3; }
+    .marco:has(.misiones) .ventas-det { grid-row: 6; grid-column: 1 / 3; padding-top: 8px; padding-bottom: 8px; }
     .marco:has(.misiones) aside { grid-row: 1 / 6; grid-template-rows: auto 1fr; padding-bottom: 0; }
     .marco:has(.misiones) aside > .bloque:last-child { display: flex; flex-direction: column; justify-content: space-between; }
     .marco:has(.misiones) .xp-bloque, .marco:has(.misiones) .premios { grid-row: 3; }
@@ -512,7 +512,7 @@
     .marco:has(.tabla) .info, .marco:has(.tabla) .pie { grid-row: 5; }
   }
   /* pantallas altas: cifras más grandes para que el aire no sobre */
-  @media (min-width: 1200px) and (min-height: 860px) {
+  @media (min-width: 1200px) and (min-height: 900px) {
     .marco:has(.misiones) .xp-titulo { font-size: 24px; } .marco:has(.misiones) .xp-cuenta { font-size: 28px; }
     .marco:has(.misiones) .xp-bloque > .xp { height: 22px; }
     .marco:has(.misiones) .xp-nota, .marco:has(.misiones) .mision-txt { font-size: 14px; }
@@ -552,6 +552,6 @@
   <div class="der"><button id="salir" class="salir-top" hidden>Salir</button></div>
 </header>
 <div class="marco"><main id="app"><div class="vacio">Cargando tu partida…</div></main><aside id="lado"></aside></div>
-<script src="app.js?v=37b2934272" defer></script>
+<script src="app.js?v=10b62da728" defer></script>
 </body>
 </html>
