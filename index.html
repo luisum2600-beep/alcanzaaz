@@ -24,7 +24,8 @@
                      radial-gradient(900px 500px at 100% 0%, #2B2770 0%, transparent 55%), var(--noche);
          background-attachment: fixed; }
   header { padding: 14px 20px; display: flex; align-items: center; justify-content: space-between; }
-  header img { height: 34px; }
+  header .logo-app { height: 42px; width: auto; display: block; }
+  body.en-login header .logo-app { height: 54px; }
   .marca { font-weight: 900; font-style: italic; font-size: 24px; letter-spacing: .5px; }
   .marca span { color: var(--amarillo); }
 
@@ -287,7 +288,7 @@
   body.en-login .marco { display: block; max-width: 1180px; padding: 0 20px; }
   body.en-login main { display: block; max-width: none; padding: 0; }
   body.en-login aside { display: none; }
-  .entrada { min-height: calc(100vh - 72px); display: grid; align-content: center; gap: 28px; padding: 12px 0 32px; }
+  .entrada { min-height: calc(100vh - 110px); display: grid; align-content: center; gap: 28px; padding: 12px 0 32px; }
   .entrada-kicker { justify-self: start; display: inline-block; font-size: 13px; font-weight: 800; color: var(--amarillo);
                     border: 1px solid rgba(248, 195, 44, .5); border-radius: 999px; padding: 5px 12px; background: rgba(248, 195, 44, .08); }
   .entrada-hero { display: grid; gap: 14px; justify-items: start; }
@@ -344,7 +345,8 @@
   /* computadora: todo en una sola pantalla, en tres columnas */
   @media (min-width: 1200px) {
     header { padding: 8px 28px; }
-    header img { height: 28px; }
+    header .logo-app { height: 52px; }
+    body.en-login header .logo-app { height: 76px; }
     .marco { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 400px; gap: 12px; padding: 0 28px; grid-auto-flow: row dense; align-items: start; }
     main { display: contents; }
     .bloque { padding: 12px 14px; border-radius: 16px; }
@@ -390,7 +392,7 @@
   }
   /* vendedor en computadora: cada fila con la misma altura y la pantalla llena */
   @media (min-width: 1200px) {
-    .marco:has(.misiones) { align-items: stretch; height: calc(100vh - 52px); padding-bottom: 10px;
+    .marco:has(.misiones) { align-items: stretch; height: calc(100vh - 68px); padding-bottom: 10px;
                             grid-template-rows: auto auto repeat(3, minmax(auto, 1fr)) auto; }
     .marco:has(.misiones) aside { grid-row: 1 / 6; grid-template-rows: auto 1fr; padding-bottom: 0; }
     .marco:has(.misiones) aside > .bloque:last-child { display: flex; flex-direction: column; justify-content: space-between; }
@@ -414,7 +416,7 @@
   /* supervisor en computadora: el avance del equipo a todo el ancho, sin huecos */
   @media (min-width: 1200px) {
     .marco:has(.tabla) .xp-bloque { grid-column: 1 / 3; }
-    .marco:has(.tabla) { height: calc(100vh - 52px); padding-bottom: 10px; align-items: stretch;
+    .marco:has(.tabla) { height: calc(100vh - 68px); padding-bottom: 10px; align-items: stretch;
                          grid-template-rows: auto auto auto minmax(0, 1fr) auto; }
     .marco:has(.tabla) aside { grid-row: 1 / 5; align-self: start; }
     .marco:has(.tabla) .xp-bloque { grid-row: 3; }
@@ -459,8 +461,8 @@
 </head>
 <body>
 <header>
-  <div class="marca">Alcan<span>ZAAZ</span></div>
-  <div class="der"><button id="salir" class="salir-top" hidden>Salir</button><img src="logo.png" alt="Zaaz"></div>
+  <img class="logo-app" src="logo-alcanzaaz.png" alt="AlcanZAAZ" width="780" height="160">
+  <div class="der"><button id="salir" class="salir-top" hidden>Salir</button></div>
 </header>
 <div class="marco"><main id="app"><div class="vacio">Cargando tu partida…</div></main><aside id="lado"></aside></div>
 <script src="app.js?v=17f94177f6" defer></script>
