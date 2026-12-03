@@ -47,6 +47,8 @@
   .destacada .nota { color: var(--lavanda-cl); }
   .info { background: var(--lavanda-cl); color: var(--indigo-osc); border-radius: 12px; padding: 12px 14px; margin-top: 14px; font-size: 14px; }
   .info p + p { margin-top: 6px; }
+  .aviso { background: var(--amarillo); color: var(--indigo-osc); border-radius: 12px; padding: 12px 14px; margin-top: 14px;
+           font-size: 15px; font-weight: 600; }
   .pie { text-align: center; color: var(--gris); font-size: 12px; margin: 18px 0 8px; }
   .vacio { text-align: center; padding: 48px 12px; color: var(--gris); font-size: 16px; }
   table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
@@ -127,6 +129,7 @@ function vistaVendedor(d) {
   const chip = el("div", "chip", "Nivel " + v.nivel + " · ");
   chip.append(el("b", null, soles(v.unitario)), " por venta extra");
   nodos.push(chip);
+  if (d.pendiente) nodos.push(el("div", "aviso", "Tu avance de " + d.mes.toLowerCase() + " se carga apenas llegue el primer reporte de instalaciones. Tu cuota y tu nivel ya están listos."));
 
   // avance contra la cuota
   const c1 = el("section", "card");
@@ -158,7 +161,7 @@ function vistaVendedor(d) {
   // condición Fiberlux
   const c3 = el("section", "card");
   c3.append(el("h2", null, "Condición: al menos " + pct(R.min_fiberlux) + " de tu venta en Fiberlux"));
-  const g3 = el("div", "grande", v.instalaciones ? pct(v.pct_fiberlux) : "·");
+  const g3 = el("div", "grande", pct(v.pct_fiberlux));
   g3.append(el("small", null, " Fiberlux (" + v.fiberlux + " de " + v.instalaciones + ")"));
   c3.append(g3, barra(v.pct_fiberlux, 1, R.min_fiberlux));
   if (!v.instalaciones) c3.append(el("div", "nota", "Aún no tienes instalaciones este mes."));
@@ -174,7 +177,7 @@ function info(d) {
   const i = el("div", "info");
   for (const t of d.avisos) i.append(el("p", null, t));
   const caja = document.createDocumentFragment();
-  caja.append(i, el("div", "pie", "Instalaciones por fecha de instalación, actualizado al " + d.actualizado + "."));
+  caja.append(i, el("div", "pie", d.pendiente ? "Aún sin instalaciones del mes cargadas." : "Instalaciones por fecha de instalación, actualizado al " + d.actualizado + "."));
   return caja;
 }
 
@@ -188,6 +191,7 @@ function vistaEquipo(d) {
                           [t.cumplen_fiberlux + " / " + d.vendedores.length, "cumplen " + pct(d.reglas.min_fiberlux) + " Fiberlux"]]) {
     const c = el("div"); c.append(el("b", null, n), el("span", null, txt)); res.append(c);
   }
+  if (d.pendiente) nodos.push(el("div", "aviso", "El avance de " + d.mes.toLowerCase() + " se carga apenas llegue el primer reporte de instalaciones."));
   const c0 = el("section", "card"); c0.append(el("h2", null, "Resumen"), res, barra(t.instalaciones, t.cuota));
   nodos.push(c0);
   const c1 = el("section", "card");
