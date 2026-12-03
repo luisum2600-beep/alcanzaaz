@@ -341,7 +341,7 @@ function panelOferta(d) {
     const f = el("tr"), celda = el("td");
     celda.append(el("span", null, plan));
     if (bono) celda.append(el("small", null, bono));
-    f.append(celda, el("td", null, "S/ " + fp), el("td", "fuerte", "S/ " + pp.toFixed(2)), el("td", null, String(meses)));
+    f.append(celda, el("td", null, "S/ " + Number(fp).toFixed(1)), el("td", "fuerte", "S/ " + Number(pp).toFixed(1)), el("td", null, String(meses)));
     t.append(f);
   }
   c.append(t, el("div", "nota", o.vigencia + ". Siempre dile al cliente la fecha de fin."), el("div", "cupon", "Cupón: " + o.cupon));
