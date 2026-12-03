@@ -15,6 +15,9 @@ function el(tag, cls, texto) {
 
 // íconos de Material Icons (Apache 2.0) como SVG en línea
 const ICONOS = {
+  chat: "M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-2 12H6v-2h12v2zm0-3H6V9h12v2zm0-3H6V6h12v2z",
+  recibo: "M18 17H6v-2h12v2zm0-4H6v-2h12v2zm0-4H6V7h12v2zM3 22l1.5-1.5L6 22l1.5-1.5L9 22l1.5-1.5L12 22l1.5-1.5L15 22l1.5-1.5L18 22l1.5-1.5L21 22V2l-1.5 1.5L18 2l-1.5 1.5L15 2l-1.5 1.5L12 2l-1.5 1.5L9 2 7.5 3.5 6 2 4.5 3.5 3 2v20z",
+  personas: "M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z",
   trofeo: "M19 5h-2V3H7v2H5c-1.1 0-2 .9-2 2v1c0 2.55 1.92 4.63 4.39 4.94.63 1.5 1.98 2.63 3.61 2.96V19H7v2h10v-2h-4v-3.1c1.63-.33 2.98-1.46 3.61-2.96C19.08 12.63 21 10.55 21 8V7c0-1.1-.9-2-2-2zM5 8V7h2v3.82C5.84 10.4 5 9.3 5 8zm14 0c0 1.3-.84 2.4-2 2.82V7h2v1z",
   candado: "M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zM9 6c0-1.66 1.34-3 3-3s3 1.34 3 3v2H9V6z",
   estrella: "M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z",
@@ -53,7 +56,7 @@ function aB64(u8) { return btoa(String.fromCharCode(...u8)); }
 const GUARDADO = "alcanzaaz_sesion";
 function leerSesion() { try { return JSON.parse(localStorage.getItem(GUARDADO)); } catch (e) { return null; } }
 function guardarSesion(s) { try { localStorage.setItem(GUARDADO, JSON.stringify(s)); } catch (e) { /* sin almacenamiento: se pide cada vez */ } }
-function salir() { try { localStorage.removeItem(GUARDADO); } catch (e) { /* nada que borrar */ } lado.replaceChildren(); document.getElementById("salir").hidden = true; login(); }
+function salir() { try { localStorage.removeItem(GUARDADO); } catch (e) { /* nada que borrar */ } lado.replaceChildren(); document.getElementById("salir").hidden = true; const bz = document.getElementById("buzon-btn"); if (bz) bz.remove(); panelCache = null; login(); }
 
 // la llave sale del usuario y la clave; el archivo se llama con su SHA-256 (igual que el script que publica)
 async function llaveDe(usuario, clave) {
@@ -189,7 +192,7 @@ function vistaVendedor(d) {
   const tn = el("div");
   tn.append(el("b", null, "Nivel " + v.nivel + " · " + nombreMedalla), el("span", null, soles(v.unitario) + " por cada venta sobre tu cuota"));
   nivel.append(medalla(v.nivel, true), tn);
-  jug.append(quien, nivel);
+  jug.append(quien, proximoNivel(d, v), nivel);
   nodos.push(jug);
   if (d.pendiente) nodos.push(el("div", "aviso ancha", "Tu avance de " + d.mes.toLowerCase() + " se carga apenas llegue el primer reporte de instalaciones. Tu cuota y tu nivel ya están listos."));
 
@@ -282,6 +285,7 @@ function vistaVendedor(d) {
   re.append(el("div", "regla-txt", txt), medidor,
     el("div", "nota", "Bonus: cada plan de S/ 99 te suma " + soles(R.extra_plan99) + ". Llevas " + ventas(v.plan99) + " (" + soles(v.ganado_plan99) + ")."));
   nodos.push(re);
+  nodos.push(bloqueVentas(d, v));
 
   nodos.push(pie(d));
   app.replaceChildren(...nodos);
@@ -382,22 +386,9 @@ function filaJugador(v, i, d, conSup) {
   const datos = el("div", "datos");
   if (!d.pendiente) datos.append(chipSemana(v.sem_act, v.sem_ant));
   datos.append(v.instalaciones ? chip("Fiberlux " + pct(v.pct_fiberlux), v.cumple_fiberlux ? "bien" : "mal") : chip("Fiberlux —"));
+  if (v.plan99) datos.append(chip("S/ 99: " + v.plan99, "oro"));
   f.append(quien, prog, datos, el("div", "monto-fila", soles(v.ganado_total)));
   return f;
-}
-
-function listaJugadores(d, filtro) {
-  const conSup = d.alcance && d.alcance !== "supervisor";
-  let vs = d.vendedores.filter(v => !filtro || v.supervisor === filtro);
-  if (d.pendiente) vs = [...vs].sort((a, b) => a.nivel - b.nivel || b.cuota - a.cuota);
-  const caja = el("div", "jugadores");
-  const cab = el("div", "jugador-cab");
-  for (const [t, c] of [["#", "rank"], ["Vendedor", ""], ["Instalaciones vs cuota", ""], [d.pendiente ? "Fiberlux" : "Semana y Fiberlux", "c"], ["Ganado", "c"]]) {
-    cab.append(el("div", c || null, t));
-  }
-  caja.append(cab);
-  vs.forEach((v, i) => caja.append(filaJugador(v, i, d, conSup)));
-  return caja;
 }
 
 // tarjetas de jefes o supervisores: avance hacia la cuota, quiénes cobran, Fiberlux y semana; al hacer clic se baja un nivel
@@ -442,23 +433,37 @@ function vistaEquipo(d) {
   const h2 = tb.querySelector("h2");
   const caja = el("div", "posiciones");
   if (d.supervisores && d.supervisores.length) {
-    // gerencia baja de jefe a supervisor a vendedor; el jefe, de supervisor a vendedor
+    // gerencia baja de jefe a supervisor a vendedor y ve la adherencia y las consultas; el jefe, de supervisor a vendedor
     const conJefes = d.jefes && d.jefes.length;
     const pest = el("div", "pestanas");
     const filtroChip = el("button", "filtro-chip");
     filtroChip.type = "button";
     filtroChip.hidden = true;
-    let actual = conJefes ? "jefe" : "supervisor";
+    const orden = el("select", "orden-sel");
+    orden.title = "Ordenar";
+    for (const [k, txt] of [["avance", "Ordenar: avance"], ["instalaciones", "Ordenar: instalaciones"], ["ganado", "Ordenar: ganado"], ["nombre", "Ordenar: nombre"]]) {
+      const o = el("option", null, txt); o.value = k; orden.append(o);
+    }
+    let actual = conJefes ? "jefe" : "supervisor", filtroActual = null;
     const pintar = (clave, filtro) => {
-      actual = clave;
+      actual = clave; filtroActual = filtro || null;
+      orden.hidden = !(clave === "jefe" || clave === "supervisor");
       let vista;
       if (clave === "jefe") {
-        vista = tarjetasGrupo(d, d.jefes, s => s.jefe, s => s.supervisores + " supervisores · " + s.vendedores + " vendedores",
+        vista = tarjetasGrupo(d, ordenarGrupos(d.jefes, orden.value), s => s.jefe, s => s.supervisores + " supervisores · " + s.vendedores + " vendedores",
           "Ver sus supervisores", nombre => pintar("supervisor", nombre));
       } else if (clave === "supervisor") {
-        const lista = d.supervisores.filter(s => !filtro || s.jefe === filtro);
+        const lista = ordenarGrupos(d.supervisores.filter(s => !filtro || s.jefe === filtro), orden.value);
         vista = tarjetasGrupo(d, lista, s => s.supervisor, s => (conJefes && !filtro ? "Jefatura de " + s.jefe + " · " : "") + s.vendedores + " vendedores",
           "Ver su equipo", nombre => pintar("vendedor", nombre));
+      } else if (clave === "adherencia" || clave === "consultas") {
+        vista = el("div", "vacio", "Cargando…");
+        const pedir = forzar => leerPanel(d, forzar).then(p => {
+          if (actual !== clave) return;
+          caja.replaceChildren(!p ? el("div", "vacio", "No pudimos cargar la información. Intenta en un momento.")
+            : clave === "adherencia" ? vistaAdherencia(d, p, () => pedir(true)) : vistaConsultas(d, p, () => pedir(true)));
+        });
+        pedir(false);
       } else {
         vista = listaJugadores(d, filtro);
       }
@@ -469,7 +474,9 @@ function vistaEquipo(d) {
       filtroChip.textContent = filtro ? (clave === "supervisor" ? "Jefatura de " : "Equipo de ") + filtro + "  ✕" : "";
     };
     filtroChip.addEventListener("click", () => pintar(actual));
-    const opciones = (conJefes ? [["jefe", "Por jefe"]] : []).concat([["supervisor", "Por supervisor"], ["vendedor", "Por vendedor"]]);
+    orden.addEventListener("change", () => pintar(actual, filtroActual));
+    const opciones = (conJefes ? [["jefe", "Por jefe"]] : []).concat([["supervisor", "Por supervisor"], ["vendedor", "Por vendedor"]])
+      .concat(d.lector ? [["adherencia", "Adherencia"], ["consultas", "Consultas"]] : []);
     for (const [k, txt] of opciones) {
       const b = el("button", null, txt);
       b.type = "button";
@@ -477,7 +484,7 @@ function vistaEquipo(d) {
       b.addEventListener("click", () => pintar(k));
       pest.append(b);
     }
-    h2.append(filtroChip, pest);
+    h2.append(filtroChip, orden, pest);
     tb.append(caja);
     pintar(actual);
   } else {
@@ -492,6 +499,8 @@ function vistaEquipo(d) {
 // ------------------------------------------------------------------------------------- oferta y niveles
 function mostrar(d) {
   document.body.classList.remove("en-login");
+  registrarIngreso(d);
+  botonBuzon(d);
   if (d.tipo === "vendedor") vistaVendedor(d); else vistaEquipo(d);
   const nivel = d.tipo === "vendedor" ? d.vendedor.nivel : null;
   // en el celular: dos botones que abren la oferta y los niveles; en la computadora van en la columna derecha
@@ -555,6 +564,319 @@ function abrirModal(contenido) {
   fondo.append(caja);
   document.body.append(fondo);
   cerrar.focus();
+}
+
+// ------------------------------------------------------------------------------------- próximo nivel (subida potencial)
+// El nivel del mes sale de la cuota y no cambia el unitario de este mes; esto solo muestra cuánto vender para poder subir.
+function proximoNivel(d, v) {
+  const caja = el("div", "sube-nivel");
+  if (v.nivel <= 1) {
+    caja.classList.add("tope");
+    caja.append(icono("estrella"), el("span", null, "Estás en el nivel más alto. ¡Defiéndelo!"));
+    return caja;
+  }
+  const sig = (d.niveles || []).find(n => n.nivel === v.nivel - 1);
+  if (!sig || !sig.desde) return caja;
+  const falta = Math.max(0, sig.desde - v.instalaciones);
+  const tx = el("div", "sube-txt");
+  const linea = el("div");
+  if (falta) {
+    linea.append(el("b", null, "Próximo nivel: " + MEDALLA[sig.nivel][0]), document.createTextNode(" · con " + sig.desde +
+      " instalaciones este mes podrías subir de nivel. Te faltan " + falta + "."));
+  } else {
+    linea.append(el("b", null, "¡Ya alcanzas el nivel " + MEDALLA[sig.nivel][0] + "!"), document.createTextNode(" Con " + v.instalaciones +
+      " instalaciones este mes podrías subir de nivel."));
+  }
+  tx.append(linea, barraXP(v.instalaciones, sig.desde, falta ? "fino" : "lleno fino"));
+  caja.append(medalla(sig.nivel), tx);
+  return caja;
+}
+
+// ------------------------------------------------------------------------------------- detalle de ventas instaladas
+const fmtSoles1 = x => (x === null || x === undefined) ? "—" : "S/ " + Number(x).toFixed(1);
+
+function bloqueVentas(d, v) {
+  const lista = v.ventas || [];
+  const det = el("details", "bloque ancha ventas-det");
+  const sum = el("summary");
+  const tit = el("span", "ventas-tit");
+  tit.append(icono("recibo"), el("span", null, "Mis ventas instaladas en " + d.mes.split(" ")[0].toLowerCase()));
+  sum.append(tit, el("span", "chip " + (lista.length ? "bien" : ""), lista.length + (lista.length === 1 ? " instalación" : " instalaciones")),
+    el("span", "ventas-ver", lista.length ? "Ver detalle" : "Aún sin instalaciones"));
+  det.append(sum);
+  if (!lista.length) {
+    det.append(el("div", "nota", "Aquí verás cada instalación del mes con su fecha, hora, código, plan y precio, apenas llegue el primer reporte."));
+    return det;
+  }
+  const caja = el("div", "ventas-caja");
+  const t = el("table", "tabla-simple");
+  const cab = el("tr");
+  for (const [h, c] of [["Fecha", "c"], ["Hora", "c"], ["Código de venta", "c"], ["Plan", ""], ["Red", "c"], ["ARPU", "c"], ["ARPU con dscto.", "c"], ["Bono plan S/ 99", "c"]]) {
+    cab.append(el("th", c || null, h));
+  }
+  const thead = el("thead"); thead.append(cab);
+  const tbody = el("tbody");
+  for (const x of lista) {
+    const f = el("tr");
+    f.append(el("td", "c", x.fecha), el("td", "c", x.hora || "—"), el("td", "c mono", x.codigo), el("td", null, x.plan || "—"),
+      el("td", "c", x.red), el("td", "c", fmtSoles1(x.arpu)), el("td", "c fuerte", fmtSoles1(x.arpu_dscto)),
+      el("td", "c " + (x.plan99 ? "ok" : "tenue"), x.plan99 ? "+ " + soles(d.reglas.extra_plan99) : "—"));
+    if (x.plan99) f.classList.add("plan99");
+    tbody.append(f);
+  }
+  t.append(thead, tbody);
+  const conPrecio = lista.filter(x => x.arpu !== null && x.arpu_dscto !== null);
+  const prom = k => conPrecio.length ? conPrecio.reduce((a, x) => a + x[k], 0) / conPrecio.length : null;
+  const n99 = lista.filter(x => x.plan99).length;
+  const bono = el("div", "bono99");
+  bono.append(el("b", null, "Plan de S/ 99 (1000 Mbps): "), document.createTextNode(n99 + (n99 === 1 ? " venta" : " ventas") + " × " +
+    soles(d.reglas.extra_plan99) + " = "), el("b", null, soles(n99 * d.reglas.extra_plan99) + " extra"));
+  caja.append(bono, t, el("div", "nota", "Todo por fecha de instalación. ARPU promedio: " + fmtSoles1(prom("arpu")) + " · con descuento: " + fmtSoles1(prom("arpu_dscto")) + "."));
+  det.append(caja);
+  return det;
+}
+
+// ------------------------------------------------------------------------------------- orden de la tabla de vendedores
+const ORDENES = {
+  nombre: v => v.nombre.toLowerCase(),
+  avance: v => v.cuota ? v.instalaciones / v.cuota : 0,
+  semana: v => v.sem_act,
+  fiberlux: v => v.instalaciones ? v.pct_fiberlux : -1,
+  ganado: v => v.ganado_total,
+};
+
+function listaJugadores(d, filtro) {
+  const conSup = d.alcance && d.alcance !== "supervisor";
+  let base = d.vendedores.map((v, i) => [v, i]).filter(([v]) => !filtro || v.supervisor === filtro);
+  if (d.pendiente) base = [...base].sort(([a], [b]) => a.nivel - b.nivel || b.cuota - a.cuota);
+  const estado = { clave: null, asc: false };
+  const caja = el("div", "jugadores");
+  const cab = el("div", "jugador-cab");
+  const botones = [];
+  const boton = (txt, clave) => {
+    const b = el("button", "orden", txt);
+    b.type = "button";
+    b.dataset.k = clave;
+    b.title = "Ordenar por " + txt.toLowerCase();
+    b.addEventListener("click", () => {
+      if (estado.clave === clave) estado.asc = !estado.asc; else { estado.clave = clave; estado.asc = clave === "nombre"; }
+      pintar();
+    });
+    botones.push(b);
+    return b;
+  };
+  const datos = el("div", "c");
+  if (!d.pendiente) datos.append(boton("Semana", "semana"), document.createTextNode(" · "));
+  datos.append(boton("Fiberlux", "fiberlux"));
+  const ganado = el("div", "c"); ganado.append(boton("Ganado", "ganado"));
+  const vend = el("div"); vend.append(boton("Vendedor", "nombre"));
+  const av = el("div"); av.append(boton("Instalaciones vs cuota", "avance"));
+  const rank = el("div", "rank"); rank.append(boton("#", "rank"));
+  cab.append(rank, vend, av, datos, ganado);
+  const filas = el("div", "jugadores-filas");
+  const pintar = () => {
+    let orden = base;
+    if (estado.clave && estado.clave !== "rank") {
+      const f = ORDENES[estado.clave];
+      orden = [...base].sort(([a], [b]) => {
+        const x = f(a), y = f(b);
+        return (x < y ? -1 : x > y ? 1 : 0) * (estado.asc ? 1 : -1);
+      });
+    } else if (estado.clave === "rank" && estado.asc === true) {
+      orden = [...base].reverse();
+    }
+    filas.replaceChildren(...orden.map(([v, i]) => filaJugador(v, d.pendiente ? base.findIndex(([w]) => w === v) : i, d, conSup)));
+    for (const b of botones) {
+      b.classList.toggle("activo", b.dataset.k === estado.clave);
+      b.dataset.dir = b.dataset.k === estado.clave ? (estado.asc ? "▲" : "▼") : "";
+    }
+  };
+  caja.append(cab, filas);
+  pintar();
+  return caja;
+}
+
+function ordenarGrupos(lista, clave) {
+  const f = {
+    avance: s => s.cuota ? s.instalaciones / s.cuota : 0, instalaciones: s => s.instalaciones, ganado: s => s.ganado,
+    nombre: s => (s.supervisor || s.jefe || "").toLowerCase(),
+  }[clave];
+  if (!f) return lista;
+  return [...lista].sort((a, b) => { const x = f(a), y = f(b); return clave === "nombre" ? (x < y ? -1 : x > y ? 1 : 0) : y - x; });
+}
+
+// ------------------------------------------------------------------------------------- buzón y adherencia (Supabase)
+// Si Supabase no responde en 6 segundos, se abandona sin molestar: el tablero nunca depende de esto.
+async function llamarBuzon(d, fn, cuerpo) {
+  if (!d.buzon) return null;
+  const ctl = new AbortController();
+  const reloj = setTimeout(() => ctl.abort(), 6000);
+  try {
+    const r = await fetch(d.buzon.url + "/rest/v1/rpc/" + fn, {
+      method: "POST", headers: { apikey: d.buzon.llave, "Content-Type": "application/json" },
+      body: JSON.stringify(cuerpo), signal: ctl.signal,
+    });
+    if (!r.ok) return null;
+    const txt = await r.text();
+    return txt ? JSON.parse(txt) : true;
+  } catch (e) {
+    return null;
+  } finally {
+    clearTimeout(reloj);
+  }
+}
+
+const esCelular = () => window.matchMedia("(max-width: 700px)").matches || /Mobi|Android|iPhone/i.test(navigator.userAgent);
+
+function registrarIngreso(d) {
+  if (!d.yo) return;
+  llamarBuzon(d, "registrar_ingreso", { p_usuario: d.yo.usuario, p_firma: d.yo.firma, p_dispositivo: esCelular() ? "celular" : "computadora" });
+}
+
+const TEMAS = [["cuota", "Mi cuota o mi nivel"], ["pago", "Mi pago o el acelerador"], ["instalacion", "Una venta o instalación"],
+               ["web", "La web AlcanZAAZ"], ["otro", "Otro tema"]];
+
+function botonBuzon(d) {
+  const viejo = document.getElementById("buzon-btn");
+  if (viejo) viejo.remove();
+  if (!d.yo || !d.buzon || d.lector) return;
+  const b = el("button", "buzon-btn");
+  b.id = "buzon-btn";
+  b.type = "button";
+  b.append(icono("chat"), el("span", null, "¿Tienes una duda?"));
+  b.addEventListener("click", () => abrirModal(formularioBuzon(d)));
+  const der = document.querySelector("header .der");
+  if (der) der.prepend(b); else document.body.append(b);
+}
+
+function formularioBuzon(d) {
+  const f = el("form", "buzon-form");
+  const tit = el("div", "panel-titulo"); tit.textContent = "Buzón de consultas";
+  f.append(tit, el("div", "nota", "Escríbenos tu duda. Llega al área comercial con tu nombre y tu equipo."));
+  const temas = el("div", "temas");
+  let tema = "cuota";
+  for (const [k, txt] of TEMAS) {
+    const b = el("button", "tema" + (k === tema ? " activo" : ""), txt);
+    b.type = "button";
+    b.addEventListener("click", () => { tema = k; for (const x of temas.children) x.classList.toggle("activo", x === b); });
+    temas.append(b);
+  }
+  const txt = el("textarea");
+  txt.maxLength = 1000; txt.rows = 5; txt.placeholder = "Cuéntanos tu duda…"; txt.required = true;
+  const cuenta = el("div", "cuenta", "0 / 1000");
+  txt.addEventListener("input", () => { cuenta.textContent = txt.value.length + " / 1000"; });
+  const enviar = el("button", "jugar", "Enviar consulta"); enviar.type = "submit";
+  const msj = el("div", "buzon-msj");
+  f.append(temas, txt, cuenta, enviar, msj);
+  f.addEventListener("submit", async ev => {
+    ev.preventDefault();
+    const m = txt.value.trim();
+    if (m.length < 3) { msj.className = "buzon-msj mal"; msj.textContent = "Escribe un poco más para entender tu duda."; return; }
+    enviar.disabled = true; enviar.textContent = "Enviando…";
+    const r = await llamarBuzon(d, "enviar_consulta", { p_usuario: d.yo.usuario, p_firma: d.yo.firma, p_tema: tema, p_mensaje: m });
+    enviar.disabled = false; enviar.textContent = "Enviar consulta";
+    if (r === "ok") { msj.className = "buzon-msj ok"; msj.textContent = "¡Listo! Tu consulta llegó. Te responderán por tu supervisor o el área comercial."; txt.value = ""; cuenta.textContent = "0 / 1000"; }
+    else if (r === "limite") { msj.className = "buzon-msj mal"; msj.textContent = "Ya enviaste 10 consultas hoy. Mañana puedes enviar más."; }
+    else { msj.className = "buzon-msj mal"; msj.textContent = "No pudimos enviarla. Revisa tu conexión e intenta otra vez."; }
+  });
+  return f;
+}
+
+let panelCache = null;
+async function leerPanel(d, forzar) {
+  if (!panelCache || forzar) panelCache = await llamarBuzon(d, "leer_panel", { p_token: d.lector });
+  return panelCache;
+}
+
+const fmtFecha = iso => iso ? new Date(iso).toLocaleString("es-PE", { timeZone: "America/Lima", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—";
+
+function tablaSimple(cabeceras, filas) {
+  const t = el("table", "tabla-simple");
+  const thead = el("thead"), tr = el("tr");
+  for (const [h, c] of cabeceras) tr.append(el("th", c || null, h));
+  thead.append(tr);
+  const tbody = el("tbody");
+  for (const f of filas) tbody.append(f);
+  t.append(thead, tbody);
+  return t;
+}
+
+function td(contenido, cls) {
+  const c = el("td", cls || null);
+  if (contenido instanceof Node) c.append(contenido); else c.textContent = String(contenido);
+  return c;
+}
+
+function vistaAdherencia(d, p, alActualizar) {
+  const ing = new Map((p.ingresos || []).map(x => [x.usuario, x]));
+  const dir = d.directorio || [];
+  const vend = dir.filter(x => x.tipo === "Vendedor"), sups = dir.filter(x => x.tipo === "Supervisor"), jefes = dir.filter(x => x.tipo === "Jefe");
+  const entro = x => ing.has(x.usuario);
+  const semana = x => (ing.get(x.usuario) || {}).semana > 0;
+  const caja = el("div", "adherencia");
+  const top = el("div", "adh-top");
+  const kpis = el("div", "kpis");
+  for (const [ico, num, lbl] of [["personas", vend.filter(entro).length + " de " + vend.length, "vendedores ya entraron"],
+                                 ["sube", vend.filter(semana).length + " de " + vend.length, "entraron en los últimos 7 días"],
+                                 ["escudo", sups.filter(entro).length + " de " + sups.length, "supervisores entraron"],
+                                 ["trofeo", jefes.filter(entro).length + " de " + jefes.length, "jefes entraron"]]) {
+    const k = el("div", "kpi"), ic = el("div", "kpi-ico"), tx = el("div");
+    ic.append(icono(ico)); tx.append(el("b", null, num), el("span", null, lbl)); k.append(ic, tx); kpis.append(k);
+  }
+  const act = el("button", "orden refrescar", "Actualizar"); act.type = "button"; act.addEventListener("click", alActualizar);
+  top.append(kpis, act);
+  caja.append(top);
+
+  // por supervisor: de menor a mayor adherencia, para saber a quién empujar
+  const grupos = new Map();
+  for (const v of vend) { if (!grupos.has(v.supervisor)) grupos.set(v.supervisor, []); grupos.get(v.supervisor).push(v); }
+  const filasSup = [...grupos.entries()].map(([sup, vs]) => {
+    const k = vs.filter(entro).length, s = sups.find(x => x.supervisor === sup);
+    return { sup, jefe: vs[0].jefe, n: vs.length, k, pct: vs.length ? k / vs.length : 0, s };
+  }).sort((a, b) => a.pct - b.pct || b.n - a.n).map(g => {
+    const f = el("tr");
+    const barra = el("div", "avance"); barra.append(el("span", null, g.k + " de " + g.n + " · " + pct(g.pct)), barraXP(g.k, g.n, g.k === g.n ? "lleno fino" : "fino"));
+    const suEntro = g.s && entro(g.s);
+    f.append(td(g.sup), td(g.jefe, "tenue"), td(barra), td(String(g.n - g.k), "c " + (g.n - g.k ? "mal" : "ok")),
+      td(suEntro ? "Sí · " + fmtFecha(ing.get(g.s.usuario).ultimo) : "Aún no", "c " + (suEntro ? "ok" : "mal")));
+    return f;
+  });
+  caja.append(el("h3", "adh-sub", "Por supervisor"), tablaSimple([["Supervisor"], ["Jefe"], ["Vendedores que entraron", "c"], ["Nunca entraron", "c"], ["¿Entró el supervisor?", "c"]], filasSup));
+
+  // vendedores: primero los que nunca entraron
+  const filasV = [...vend].sort((a, b) => (entro(a) - entro(b)) || a.supervisor.localeCompare(b.supervisor) || a.nombre.localeCompare(b.nombre)).map(v => {
+    const x = ing.get(v.usuario);
+    const f = el("tr", x ? null : "nunca");
+    f.append(td(v.nombre), td(v.supervisor, "tenue"), td(x ? String(x.veces) : "0", "c"), td(x ? String(x.semana) : "0", "c"),
+      td(x ? fmtFecha(x.ultimo) : "Nunca entró", "c " + (x ? "" : "mal")), td(x ? (x.dispositivo === "celular" ? "Celular" : "Computadora") : "—", "c tenue"));
+    return f;
+  });
+  caja.append(el("h3", "adh-sub", "Vendedores"), tablaSimple([["Vendedor"], ["Supervisor"], ["Ingresos", "c"], ["Últimos 7 días", "c"], ["Último ingreso", "c"], ["Equipo", "c"]], filasV));
+  caja.append(el("div", "nota", "Un ingreso cuenta una vez cada 20 minutos. Hora de Lima."));
+  return caja;
+}
+
+function vistaConsultas(d, p, alActualizar) {
+  const dir = new Map((d.directorio || []).map(x => [x.usuario, x]));
+  const temas = Object.fromEntries(TEMAS);
+  const lista = (p.consultas || []).filter(c => dir.has(c.usuario));
+  const caja = el("div", "consultas");
+  const top = el("div", "adh-top");
+  top.append(el("div", "nota", lista.length ? lista.length + (lista.length === 1 ? " consulta" : " consultas") + ", de la más reciente a la más antigua." : "Aún no hay consultas."));
+  const act = el("button", "orden refrescar", "Actualizar"); act.type = "button"; act.addEventListener("click", alActualizar);
+  top.append(act);
+  caja.append(top);
+  for (const c of lista) {
+    const q = dir.get(c.usuario);
+    const card = el("div", "consulta");
+    const cab = el("div", "consulta-cab");
+    const quien = el("div");
+    quien.append(el("b", null, q.nombre), el("small", null, q.tipo + (q.tipo === "Vendedor" ? " · equipo de " + q.supervisor : q.tipo === "Supervisor" ? " · jefatura de " + q.jefe : "")));
+    cab.append(quien, chip(temas[c.tema] || c.tema), el("span", "consulta-fecha", fmtFecha(c.creado)));
+    card.append(cab, el("p", "consulta-txt", c.mensaje));
+    caja.append(card);
+  }
+  return caja;
 }
 
 cargar();

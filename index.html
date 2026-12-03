@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src 'self' https://oflrcpxbobhjrdlivudf.supabase.co; img-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; base-uri 'none'; form-action 'none'">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#1B1846">
@@ -284,6 +284,91 @@
     .jugador-fila .datos { grid-area: d; justify-content: flex-start; } .jugador-fila .monto-fila { grid-area: p; }
     .pestanas, .filtro-chip { margin: 6px 0 0; }
   }
+  /* próximo nivel (subida potencial) */
+  .sube-nivel { display: flex; align-items: center; gap: 10px; padding: 7px 14px 7px 8px; border-radius: 14px; flex: 1 1 260px; max-width: 520px;
+                background: rgba(255, 255, 255, .06); border: 1px dashed rgba(248, 195, 44, .45); }
+  .sube-nivel:empty { display: none; }
+  .sube-nivel .medalla { width: 34px; height: 34px; }
+  .sube-txt { flex: 1; min-width: 0; font-size: 12px; color: var(--lavanda-cl); }
+  .sube-txt b { color: var(--amarillo); }
+  .sube-txt .xp { margin-top: 5px; }
+  .sube-nivel.tope { color: var(--amarillo); font-weight: 800; font-size: 13px; }
+  .sube-nivel.tope .ico { font-size: 20px; }
+  /* ventas instaladas */
+  .ventas-det summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .ventas-det summary::-webkit-details-marker { display: none; }
+  .ventas-tit { display: flex; align-items: center; gap: 8px; font-weight: 800; color: var(--amarillo); font-size: 14px; }
+  .ventas-tit .ico { font-size: 18px; }
+  .ventas-ver { margin-left: auto; font-size: 13px; font-weight: 800; color: var(--lavanda-cl); }
+  .ventas-ver::after { content: " ▾"; }
+  .ventas-det[open] .ventas-ver::after { content: " ▴"; }
+  .ventas-caja { margin-top: 10px; overflow-x: auto; }
+  .ventas-caja .tabla-simple { min-width: 680px; } .ventas-caja .tabla-simple td { white-space: nowrap; }
+  .bono99 { display: inline-block; margin-bottom: 8px; padding: 6px 12px; border-radius: 12px; font-size: 13px;
+            background: rgba(248, 195, 44, .12); border: 1px solid rgba(248, 195, 44, .45); color: var(--lavanda-cl); }
+  .bono99 b { color: var(--amarillo); }
+  .tabla-simple tr.plan99 td { background: rgba(248, 195, 44, .06); }
+  .chip.oro { background: rgba(248, 195, 44, .16); color: var(--amarillo); }
+  /* tablas simples (ventas y adherencia) */
+  .tabla-simple { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .tabla-simple th { position: sticky; top: 0; background: #25215A; font-size: 12px; font-weight: 800; color: var(--tenue); text-align: left;
+                     padding: 7px 10px; border-bottom: 1px solid var(--borde); white-space: nowrap; }
+  .tabla-simple th.c, .tabla-simple td.c { text-align: center; }
+  .tabla-simple td { padding: 7px 10px; border-bottom: 1px solid var(--borde); }
+  .tabla-simple tbody tr:hover td { background: rgba(255, 255, 255, .04); }
+  .tabla-simple .mono { font-variant-numeric: tabular-nums; letter-spacing: .3px; }
+  .tabla-simple .fuerte { font-weight: 800; color: var(--amarillo); }
+  .tabla-simple .ok { color: var(--verde); font-weight: 700; } .tabla-simple .mal { color: var(--rojo); font-weight: 700; }
+  .tabla-simple .tenue { color: var(--tenue); }
+  .tabla-simple tr.nunca td:first-child { color: var(--rojo); font-weight: 800; }
+  .tabla-simple .avance { min-width: 160px; }
+  .tabla-simple .avance span { display: block; text-align: center; font-weight: 800; font-size: 12px; }
+  /* orden de columnas */
+  button.orden { font: inherit; font-size: inherit; font-weight: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+  button.orden:hover, button.orden.activo { color: var(--amarillo); }
+  button.orden.activo::after { content: " " attr(data-dir); }
+  button.orden:focus-visible { outline: 2px solid var(--blanco); outline-offset: 2px; border-radius: 4px; }
+  .orden-sel { margin-left: 12px; font: inherit; font-size: 12px; font-weight: 800; padding: 5px 8px; border-radius: 999px; cursor: pointer;
+               background: rgba(255, 255, 255, .07); color: var(--lavanda-cl); border: 1px solid var(--borde); }
+  .orden-sel[hidden] { display: none; }
+  .refrescar { padding: 6px 14px !important; border-radius: 999px !important; border: 1px solid var(--borde) !important; font-size: 12px !important; }
+  /* adherencia y consultas */
+  .adh-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+  .adh-top .kpis { flex: 1; }
+  .adh-sub { font-size: 13px; font-weight: 800; color: var(--amarillo); margin: 14px 0 6px; }
+  .consulta { padding: 12px 14px; border-radius: 14px; background: rgba(255, 255, 255, .05); border: 1px solid var(--borde); margin-top: 8px; }
+  .consulta-cab { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .consulta-cab b { display: block; font-weight: 800; } .consulta-cab small { font-size: 12px; color: var(--tenue); }
+  .consulta-fecha { margin-left: auto; font-size: 12px; color: var(--tenue); }
+  .consulta-txt { margin-top: 8px; font-size: 14px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+  /* buzón */
+  .buzon-btn { position: fixed; right: 18px; bottom: 18px; z-index: 5; display: flex; align-items: center; gap: 8px; font: inherit; font-weight: 900;
+               font-style: italic; font-size: 15px; padding: 12px 18px; border: 0; border-radius: 999px; cursor: pointer;
+               background: var(--amarillo); color: var(--noche); box-shadow: 0 10px 30px rgba(0, 0, 0, .35), 0 0 0 4px rgba(248, 195, 44, .18); }
+  .buzon-btn .ico { font-size: 20px; }
+  .buzon-btn:hover { transform: translateY(-2px); }
+  .buzon-btn:focus-visible { outline: 3px solid var(--blanco); outline-offset: 2px; }
+  body.en-login .buzon-btn { display: none; }
+  .buzon-form { display: grid; gap: 10px; }
+  .temas { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tema { font: inherit; font-size: 13px; font-weight: 800; padding: 7px 12px; border-radius: 999px; cursor: pointer;
+          background: rgba(255, 255, 255, .07); color: var(--lavanda-cl); border: 1px solid var(--borde); }
+  .tema.activo { background: var(--amarillo); color: var(--noche); border-color: var(--amarillo); }
+  .buzon-form textarea { font: inherit; font-size: 15px; padding: 12px; border-radius: 14px; border: 2px solid var(--borde);
+                         background: rgba(255, 255, 255, .06); color: var(--blanco); resize: vertical; }
+  .buzon-form textarea:focus { outline: none; border-color: var(--amarillo); }
+  .buzon-form .cuenta { font-size: 12px; color: var(--tenue); text-align: right; margin-top: -6px; }
+  .buzon-form .jugar { font: inherit; font-size: 17px; font-weight: 900; font-style: italic; padding: 13px; border: 0; border-radius: 14px; cursor: pointer;
+                       background: var(--amarillo); color: var(--noche); }
+  .buzon-msj { font-size: 14px; font-weight: 700; } .buzon-msj.ok { color: var(--verde); } .buzon-msj.mal { color: #FFB3A9; }
+  @media (min-width: 701px) {
+    .buzon-btn { position: static; padding: 8px 16px; font-size: 13px; box-shadow: 0 0 0 3px rgba(248, 195, 44, .18); }
+    .buzon-btn .ico { font-size: 17px; }
+  }
+  @media (max-width: 700px) {
+    .buzon-btn span { display: none; } .buzon-btn { padding: 14px; }
+    main { padding-bottom: 80px; }
+  }
   /* portada de ingreso: a pantalla completa, sin la grilla del tablero */
   body.en-login .marco { display: block; max-width: 1180px; padding: 0 20px; }
   body.en-login main { display: block; max-width: none; padding: 0; }
@@ -393,13 +478,15 @@
   /* vendedor en computadora: cada fila con la misma altura y la pantalla llena */
   @media (min-width: 1200px) {
     .marco:has(.misiones) { align-items: stretch; height: calc(100vh - 68px); padding-bottom: 10px;
-                            grid-template-rows: auto auto repeat(3, minmax(auto, 1fr)) auto; }
+                            grid-template-rows: auto auto repeat(3, minmax(auto, 1fr)) auto auto; }
+    .marco:has(.misiones):has(.ventas-det[open]) { height: auto; min-height: calc(100vh - 68px); }
+    .marco:has(.misiones) .ventas-det { grid-row: 6; grid-column: 1 / 3; }
     .marco:has(.misiones) aside { grid-row: 1 / 6; grid-template-rows: auto 1fr; padding-bottom: 0; }
     .marco:has(.misiones) aside > .bloque:last-child { display: flex; flex-direction: column; justify-content: space-between; }
     .marco:has(.misiones) .xp-bloque, .marco:has(.misiones) .premios { grid-row: 3; }
     .marco:has(.misiones) .misiones, .marco:has(.misiones) .logros-bloque { grid-row: 4; }
     .marco:has(.misiones) .historial, .marco:has(.misiones) .regla { grid-row: 5; }
-    .marco:has(.misiones) .info, .marco:has(.misiones) .pie { grid-row: 6; }
+    .marco:has(.misiones) .info, .marco:has(.misiones) .pie { grid-row: 7; }
     .marco:has(.misiones) :is(.xp-bloque, .premios, .misiones, .logros-bloque, .historial, .regla) { display: flex; flex-direction: column; }
     .marco:has(.misiones) .xp-bloque { justify-content: space-between; }
     .marco:has(.misiones) .cofres { flex: 1; }
@@ -465,6 +552,6 @@
   <div class="der"><button id="salir" class="salir-top" hidden>Salir</button></div>
 </header>
 <div class="marco"><main id="app"><div class="vacio">Cargando tu partida…</div></main><aside id="lado"></aside></div>
-<script src="app.js?v=17f94177f6" defer></script>
+<script src="app.js?v=8c83874f27" defer></script>
 </body>
 </html>
