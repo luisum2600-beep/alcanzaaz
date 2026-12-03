@@ -79,7 +79,6 @@ function login(error) {
   const portada = el("section", "entrada");
 
   const hero = el("div", "entrada-hero");
-  hero.append(el("div", "entrada-kicker", "Fuerza de ventas de Campo"));
   const h1 = el("h1", "entrada-titulo");
   h1.append(document.createTextNode("Cada venta te acerca a "), el("span", null, "tu premio"), document.createTextNode("."));
   hero.append(h1, el("p", "entrada-texto", "Mira tu avance del mes, cuánto te falta para tu cuota y cuánto vas ganando con el acelerador."));
