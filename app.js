@@ -75,15 +75,38 @@ async function abrir(llave) {
 }
 
 function login(error) {
+  document.body.classList.add("en-login");
+  const portada = el("section", "entrada");
+
+  const hero = el("div", "entrada-hero");
+  hero.append(el("div", "entrada-kicker", "Fuerza de ventas de Campo"));
+  const h1 = el("h1", "entrada-titulo");
+  h1.append(document.createTextNode("Cada venta te acerca a "), el("span", null, "tu premio"), document.createTextNode("."));
+  hero.append(h1, el("p", "entrada-texto", "Mira tu avance del mes, cuánto te falta para tu cuota y cuánto vas ganando con el acelerador."));
+  const meds = el("div", "entrada-medallas");
+  for (const n of [1, 2, 3, 4]) {
+    const m = el("div", "entrada-medalla");
+    m.append(medalla(n, true), el("span", null, MEDALLA[n][0]));
+    meds.append(m);
+  }
+  hero.append(meds, el("div", "entrada-nota", "Sube de nivel y cobra más por cada venta sobre tu cuota."));
+
   const f = el("form", "login");
   const t = el("div", "login-titulo");
   t.append(icono("trofeo"), el("span", null, "Entra a tu partida"));
-  f.append(t, el("div", "login-sub", "Tu usuario es tu DNI. La clave te la da tu supervisor."));
-  const u = el("input"); u.name = "u"; u.placeholder = "DNI o usuario"; u.autocomplete = "username"; u.required = true;
-  const c = el("input"); c.name = "c"; c.type = "password"; c.placeholder = "Clave"; c.autocomplete = "current-password"; c.required = true;
-  const b = el("button", null, "Jugar"); b.type = "submit";
-  f.append(u, c, b);
+  f.append(t, el("div", "login-sub", "Vendedor: tu DNI. Supervisor: nombre.apellido."));
+  const lu = el("label", "campo"), lc = el("label", "campo");
+  const u = el("input"); u.name = "u"; u.placeholder = "DNI o usuario"; u.autocomplete = "username"; u.required = true; u.autocapitalize = "none"; u.spellcheck = false;
+  const c = el("input"); c.name = "c"; c.type = "password"; c.placeholder = "Tu clave"; c.autocomplete = "current-password"; c.required = true; c.autocapitalize = "characters";
+  const ver = el("button", "ver", "Ver"); ver.type = "button";
+  ver.addEventListener("click", () => { const oculto = c.type === "password"; c.type = oculto ? "text" : "password"; ver.textContent = oculto ? "Ocultar" : "Ver"; });
+  const caja = el("div", "clave-caja"); caja.append(c, ver);
+  lu.append(el("span", null, "Usuario"), u);
+  lc.append(el("span", null, "Clave"), caja);
+  const b = el("button", "jugar", "Jugar"); b.type = "submit";
+  f.append(lu, lc, b);
   if (error) f.append(el("div", "error", error));
+  f.append(el("div", "login-pie", "¿No tienes tu clave? Pídesela a tu supervisor."));
   f.addEventListener("submit", async ev => {
     ev.preventDefault();
     b.disabled = true; b.textContent = "Entrando…";
@@ -97,7 +120,9 @@ function login(error) {
       login("No pudimos abrir tu partida. Intenta otra vez.");
     }
   });
-  app.replaceChildren(f);
+  portada.append(hero, f);
+  app.replaceChildren(portada);
+  u.focus();
 }
 
 async function cargar() {
@@ -271,43 +296,117 @@ function pie(d) {
 }
 
 // ------------------------------------------------------------------------------------- vista del supervisor y gerencia
+function celda(contenido, cls) {
+  const td = el("td", cls || null);
+  if (contenido instanceof Node) td.append(contenido); else td.textContent = String(contenido);
+  return td;
+}
+
+function tablaPosiciones(cabeceras, filas) {
+  const t = el("table", "posiciones-tabla");
+  const thead = el("thead"), tr = el("tr");
+  for (const [txt, cls] of cabeceras) tr.append(el("th", cls || null, txt));
+  thead.append(tr);
+  const tbody = el("tbody");
+  for (const f of filas) tbody.append(f);
+  t.append(thead, tbody);
+  return t;
+}
+
+function avanceCelda(hechas, cuota) {
+  const c = el("div", "avance");
+  c.append(el("span", null, hechas + " de " + cuota), barraXP(hechas, cuota, hechas > cuota ? "lleno fino" : "fino"));
+  return c;
+}
+
+function semana(act, ant) {
+  return celda(String(act), "num " + (act > ant ? "ok" : act < ant ? "mal" : ""));
+}
+
+function filasVendedores(d) {
+  const conSup = d.alcance && d.alcance !== "supervisor";
+  return d.vendedores.map((v, i) => {
+    const f = el("tr");
+    const quien = el("div", "quien-fila");
+    const txt = el("div");
+    txt.append(el("b", null, v.nombre));
+    if (conSup) txt.append(el("small", null, v.supervisor));
+    quien.append(medalla(v.nivel), txt);
+    const fx = v.instalaciones ? pct(v.pct_fiberlux) : "—";
+    f.append(celda(String(i + 1), "pos-n"), celda(quien), celda(avanceCelda(v.instalaciones, v.cuota)),
+      celda(v.faltan ? String(v.faltan) : "Cumplida", "num " + (v.faltan ? "" : "ok")),
+      semana(v.sem_act, v.sem_ant), celda(String(v.sem_ant), "num tenue"),
+      celda(fx, "num " + (v.instalaciones ? (v.cumple_fiberlux ? "ok" : "mal") : "tenue")),
+      celda(soles(v.ganado_total), "plata"));
+    return f;
+  });
+}
+
+function filasSupervisores(d) {
+  return d.supervisores.map((s, i) => {
+    const f = el("tr");
+    const quien = el("div", "quien-fila");
+    const txt = el("div"); txt.append(el("b", null, s.supervisor), el("small", null, s.vendedores + " vendedores"));
+    quien.append(txt);
+    f.append(celda(String(i + 1), "pos-n"), celda(quien), celda(avanceCelda(s.instalaciones, s.cuota)),
+      celda(s.ganando + " de " + s.vendedores, "num " + (s.ganando ? "ok" : "")),
+      celda(s.cumplen_fiberlux + " de " + s.vendedores, "num"),
+      semana(s.sem_act, s.sem_ant), celda(String(s.sem_ant), "num tenue"), celda(soles(s.ganado), "plata"));
+    return f;
+  });
+}
+
+const CAB_VENDEDOR = [["#", "c"], ["Vendedor"], ["Instalaciones vs cuota", "c"], ["Le faltan", "c"], ["Esta semana", "c"],
+                      ["Semana pasada", "c"], ["% Fiberlux (mín. 80%)", "c"], ["Ganado", "c"]];
+const CAB_SUPERVISOR = [["#", "c"], ["Supervisor"], ["Instalaciones vs cuota", "c"], ["Ya cobran acelerador", "c"],
+                        ["Cumplen 80% Fiberlux", "c"], ["Esta semana", "c"], ["Semana pasada", "c"], ["Ganado", "c"]];
+
 function vistaEquipo(d) {
   const nodos = [];
   const cab = bloque("jugador ancha");
   const quien = el("div", "quien");
-  quien.append(el("div", "hola", d.nombre), el("div", "sub", d.mes + " · " + d.vendedores.length + " vendedores"));
+  const sub = d.mes + " · " + (d.supervisores && d.supervisores.length ? d.supervisores.length + " supervisores · " : "") + d.vendedores.length + " vendedores";
+  quien.append(el("div", "hola", d.nombre), el("div", "sub", sub));
   cab.append(quien);
   nodos.push(cab);
   if (d.pendiente) nodos.push(el("div", "aviso ancha", "El avance de " + d.mes.toLowerCase() + " se carga apenas llegue el primer reporte de instalaciones."));
-  const t = d.total, dif = t.sem_act - t.sem_ant;
+
+  const t = d.total, dif = t.sem_act - t.sem_ant, n = d.vendedores.length;
+  const ganado = d.vendedores.reduce((a, v) => a + v.ganado_total, 0);
   const xp = bloque("ancha xp-bloque");
   const fila = el("div", "xp-cab");
-  fila.append(el("div", "xp-titulo", "Avance del equipo"), el("div", "xp-cuenta", t.instalaciones + " / " + t.cuota));
-  xp.append(fila, barraXP(t.instalaciones, t.cuota));
-  const stats = el("div", "stats");
-  for (const [n, txt] of [[t.ganando + " / " + d.vendedores.length, "ya cobran acelerador"], [t.cumplen_fiberlux + " / " + d.vendedores.length, "cumplen " + pct(d.reglas.min_fiberlux) + " Fiberlux"],
-                          [(dif >= 0 ? "+" : "") + dif, "esta semana vs la pasada"]]) {
-    const s = el("div"); s.append(el("b", null, String(n)), el("span", null, txt)); stats.append(s);
+  fila.append(el("div", "xp-titulo", "Avance del equipo"), el("div", "xp-cuenta", t.instalaciones + " de " + t.cuota));
+  xp.append(fila, barraXP(t.instalaciones, t.cuota), el("div", "xp-nota", "Instalaciones del mes frente a la cuota del equipo."));
+  const stats = el("div", "stats cuatro");
+  for (const [num, txt] of [[t.ganando + " de " + n, "ya cobran acelerador"], [t.cumplen_fiberlux + " de " + n, "cumplen el " + pct(d.reglas.min_fiberlux) + " Fiberlux"],
+                            [(dif > 0 ? "+" : "") + dif, "instalaciones esta semana vs la pasada"], [soles(ganado), "acelerador ganado"]]) {
+    const s = el("div"); s.append(el("b", null, String(num)), el("span", null, txt)); stats.append(s);
   }
   xp.append(stats);
   nodos.push(xp);
 
   const tb = bloque("ancha tabla", "Tabla de posiciones", "trofeo");
-  const lista = el("div", "posiciones");
-  d.vendedores.forEach((v, i) => {
-    const f = el("div", "posicion");
-    const ds = v.sem_act - v.sem_ant;
-    const nombre = el("div", "pos-nombre");
-    nombre.append(el("b", null, v.nombre), barraXP(v.instalaciones, v.cuota, v.instalaciones > v.cuota ? "lleno fino" : "fino"));
-    f.append(el("div", "pos-n", String(i + 1)), medalla(v.nivel), nombre,
-      el("div", "pos-dato", v.instalaciones + "/" + v.cuota),
-      el("div", "pos-dato " + (v.faltan ? "" : "ok"), v.faltan ? "faltan " + v.faltan : "ganando"),
-      el("div", "pos-dato " + (ds >= 0 ? "ok" : "mal"), (ds > 0 ? "+" : "") + ds + " sem."),
-      el("div", "pos-dato " + (v.instalaciones ? (v.cumple_fiberlux ? "ok" : "mal") : ""), pct(v.pct_fiberlux) + " Fx"),
-      el("div", "pos-plata", soles(v.ganado_total)));
-    lista.append(f);
-  });
-  tb.append(lista);
+  const caja = el("div", "posiciones");
+  const vistas = { vendedor: () => tablaPosiciones(CAB_VENDEDOR, filasVendedores(d)) };
+  if (d.supervisores && d.supervisores.length) {
+    vistas.supervisor = () => tablaPosiciones(CAB_SUPERVISOR, filasSupervisores(d));
+    const pest = el("div", "pestanas");
+    const pintar = clave => {
+      caja.replaceChildren(vistas[clave]());
+      for (const b of pest.children) b.classList.toggle("activa", b.dataset.k === clave);
+    };
+    for (const [k, txt] of [["supervisor", "Por supervisor"], ["vendedor", "Por vendedor"]]) {
+      const b = el("button", null, txt); b.type = "button"; b.dataset.k = k;
+      b.addEventListener("click", () => pintar(k));
+      pest.append(b);
+    }
+    tb.querySelector("h2").append(pest);
+    tb.append(caja);
+    pintar("supervisor");
+  } else {
+    caja.append(vistas.vendedor());
+    tb.append(caja);
+  }
   nodos.push(tb);
   nodos.push(pie(d));
   app.replaceChildren(...nodos);
@@ -315,6 +414,7 @@ function vistaEquipo(d) {
 
 // ------------------------------------------------------------------------------------- oferta y niveles
 function mostrar(d) {
+  document.body.classList.remove("en-login");
   if (d.tipo === "vendedor") vistaVendedor(d); else vistaEquipo(d);
   const nivel = d.tipo === "vendedor" ? d.vendedor.nivel : null;
   // en el celular: dos botones que abren la oferta y los niveles; en la computadora van en la columna derecha

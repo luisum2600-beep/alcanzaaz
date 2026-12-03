@@ -203,6 +203,88 @@
                   background: var(--amarillo); color: var(--noche); }
   .login button:disabled { opacity: .7; }
   .error { color: #FFB3A9; font-weight: 700; font-size: 14px; }
+  /* tabla de posiciones (supervisor, jefe y gerencia) */
+  .stats.cuatro { grid-template-columns: repeat(2, 1fr); }
+  @media (min-width: 700px) { .stats.cuatro { grid-template-columns: repeat(4, 1fr); } }
+  .tabla h2 { flex-wrap: wrap; }
+  .pestanas { margin-left: auto; display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px; background: rgba(255, 255, 255, .07); }
+  .pestanas button { font: inherit; font-size: 13px; font-weight: 800; letter-spacing: 0; padding: 6px 14px; border: 0; border-radius: 999px;
+                     background: transparent; color: var(--lavanda-cl); cursor: pointer; }
+  .pestanas button.activa { background: var(--amarillo); color: var(--noche); }
+  .pestanas button:focus-visible { outline: 2px solid var(--blanco); outline-offset: 2px; }
+  main > *, .tabla { min-width: 0; }
+  .posiciones { overflow: auto; }
+  .posiciones-tabla { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .posiciones-tabla th { position: sticky; top: 0; z-index: 1; background: #26225C; font-size: 12px; font-weight: 800; color: var(--tenue);
+                         text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--borde); white-space: nowrap; }
+  .posiciones-tabla th.c { text-align: center; }
+  .posiciones-tabla td { padding: 9px 10px; border-bottom: 1px solid var(--borde); vertical-align: middle; }
+  .posiciones-tabla tbody tr:hover td { background: rgba(255, 255, 255, .04); }
+  .posiciones-tabla .pos-n { width: 36px; text-align: center; font-weight: 900; font-style: italic; font-size: 17px; color: var(--lavanda); }
+  .posiciones-tabla tr:nth-child(1) .pos-n { color: var(--oro); } .posiciones-tabla tr:nth-child(2) .pos-n { color: var(--plata); }
+  .posiciones-tabla tr:nth-child(3) .pos-n { color: var(--bronce); }
+  .quien-fila { display: flex; align-items: center; gap: 10px; min-width: 170px; }
+  .quien-fila .medalla { width: 32px; height: 32px; } .quien-fila .medalla .ico { font-size: 16px; }
+  .quien-fila .medalla b { width: 15px; height: 15px; font-size: 9px; }
+  .quien-fila b { display: block; font-weight: 800; }
+  .quien-fila small { display: block; font-size: 12px; color: var(--tenue); }
+  .avance { min-width: 150px; }
+  .avance span { display: block; text-align: center; font-weight: 800; font-size: 13px; }
+  .avance .xp { margin-top: 4px; }
+  .posiciones-tabla .num { text-align: center; font-weight: 700; white-space: nowrap; }
+  .posiciones-tabla .ok { color: var(--verde); } .posiciones-tabla .mal { color: var(--rojo); } .posiciones-tabla .tenue { color: var(--tenue); font-weight: 500; }
+  .posiciones-tabla .plata { text-align: center; font-weight: 900; color: var(--amarillo); white-space: nowrap; }
+  @media (max-width: 700px) {
+    .posiciones-tabla th:nth-child(5), .posiciones-tabla td:nth-child(5), .posiciones-tabla th:nth-child(6), .posiciones-tabla td:nth-child(6),
+    .posiciones-tabla th:nth-child(7), .posiciones-tabla td:nth-child(7) { display: none; }
+    .posiciones-tabla td, .posiciones-tabla th { padding: 8px 5px; }
+    .quien-fila { min-width: 0; } .quien-fila .medalla { display: none; } .avance { min-width: 90px; }
+    .pestanas { margin: 6px 0 0; }
+  }
+  /* portada de ingreso: a pantalla completa, sin la grilla del tablero */
+  body.en-login .marco { display: block; max-width: 1180px; padding: 0 20px; }
+  body.en-login main { display: block; max-width: none; padding: 0; }
+  body.en-login aside { display: none; }
+  .entrada { min-height: calc(100vh - 72px); display: grid; align-content: center; gap: 28px; padding: 12px 0 32px; }
+  .entrada-kicker { justify-self: start; display: inline-block; font-size: 13px; font-weight: 800; color: var(--amarillo);
+                    border: 1px solid rgba(248, 195, 44, .5); border-radius: 999px; padding: 5px 12px; background: rgba(248, 195, 44, .08); }
+  .entrada-hero { display: grid; gap: 14px; justify-items: start; }
+  .entrada-titulo { font-size: 36px; font-weight: 900; font-style: italic; line-height: 1.02; letter-spacing: -.5px; }
+  .entrada-titulo span { color: var(--amarillo); }
+  .entrada-texto { font-size: 16px; color: var(--lavanda-cl); max-width: 520px; line-height: 1.4; }
+  .entrada-medallas { display: flex; gap: 18px; margin-top: 6px; }
+  .entrada-medalla { display: grid; justify-items: center; gap: 6px; font-size: 13px; font-weight: 800; color: var(--tenue); }
+  .entrada-medalla .medalla { animation: flotar 3.2s ease-in-out infinite; }
+  .entrada-medalla:nth-child(2) .medalla { animation-delay: .4s; } .entrada-medalla:nth-child(3) .medalla { animation-delay: .8s; }
+  .entrada-medalla:nth-child(4) .medalla { animation-delay: 1.2s; }
+  @keyframes flotar { 50% { transform: translateY(-6px); } }
+  .entrada-nota { font-size: 14px; color: var(--tenue); }
+  .entrada .login { margin: 0; max-width: none; position: relative; background: linear-gradient(160deg, rgba(68, 63, 143, .55), rgba(30, 27, 75, .85));
+                    border: 1px solid rgba(248, 195, 44, .45); border-radius: 24px; padding: 26px 24px;
+                    box-shadow: 0 30px 80px rgba(0, 0, 0, .35), 0 0 0 6px rgba(248, 195, 44, .05); gap: 14px; }
+  .entrada .login-titulo { font-size: 26px; }
+  .entrada .login-sub { margin-bottom: 2px; }
+  .campo { display: grid; gap: 6px; }
+  .campo > span { font-size: 13px; font-weight: 800; color: var(--lavanda-cl); }
+  .campo input { width: 100%; }
+  .clave-caja { position: relative; }
+  .clave-caja input { padding-right: 86px; }
+  .login .ver { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); font-size: 13px; font-style: normal; font-weight: 800;
+                padding: 7px 12px; border-radius: 10px; background: rgba(255, 255, 255, .1); color: var(--lavanda-cl); }
+  .login .ver:hover { background: rgba(255, 255, 255, .18); }
+  .login .jugar { margin-top: 4px; font-size: 20px; padding: 15px; box-shadow: 0 10px 30px rgba(248, 195, 44, .25); transition: transform .15s ease, box-shadow .15s ease; }
+  .login .jugar:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 14px 36px rgba(248, 195, 44, .35); }
+  .login .jugar:focus-visible, .login .ver:focus-visible { outline: 3px solid var(--blanco); outline-offset: 2px; }
+  .login-pie { font-size: 13px; color: var(--tenue); text-align: center; }
+  @media (min-width: 900px) {
+    .entrada { grid-template-columns: minmax(0, 1fr) 430px; align-items: center; gap: 72px; }
+    .entrada-titulo { font-size: 60px; }
+    .entrada-texto { font-size: 19px; }
+    .entrada-medallas { gap: 26px; }
+    .entrada .medalla.grande { width: 72px; height: 72px; } .entrada .medalla.grande .ico { font-size: 34px; }
+    .entrada .login { padding: 34px 32px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .entrada-medalla .medalla { animation: none; } }
   .vacio { text-align: center; padding: 48px 12px; color: var(--tenue); }
 
   /* computadora: tablero a todo el ancho */
@@ -339,6 +421,6 @@
   <div class="der"><button id="salir" class="salir-top" hidden>Salir</button><img src="logo.png" alt="Zaaz"></div>
 </header>
 <div class="marco"><main id="app"><div class="vacio">Cargando tu partida…</div></main><aside id="lado"></aside></div>
-<script src="app.js?v=2c6dbf0c1c" defer></script>
+<script src="app.js?v=c65288983d" defer></script>
 </body>
 </html>
