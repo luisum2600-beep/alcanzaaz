@@ -179,7 +179,11 @@ function vistaVendedor(d) {
     h.append(el("div", "nota", "Con 2 ventas más llegas a " + soles(v.ganado_total + 2 * v.unitario) + "."));
   }
   h.append(barra(v.instalaciones, v.cuota));
-  h.append(el("div", "nota", v.instalaciones + " de " + v.cuota + " instalaciones de tu cuota"));
+  const datos = el("div", "resumen");
+  for (const [n, txt] of [[v.instalaciones, "instalaciones"], [v.cuota, "tu cuota"], [soles(v.ganado_total), "ganado"]]) {
+    const c = el("div"); c.append(el("b", null, String(n)), el("span", null, txt)); datos.append(c);
+  }
+  h.append(datos);
   nodos.push(h);
 
   // 2 · cuánto puede cobrar: su proyección y una escalera de plata sobre la cuota
