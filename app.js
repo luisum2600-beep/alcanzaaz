@@ -401,14 +401,15 @@ function listaJugadores(d, filtro) {
   return caja;
 }
 
-function tarjetasSupervisores(d, alElegir) {
+// tarjetas de jefes o supervisores: avance hacia la cuota, quiénes cobran, Fiberlux y semana; al hacer clic se baja un nivel
+function tarjetasGrupo(d, lista, nombreDe, subDe, verTxt, alElegir) {
   const g = el("div", "sup-grid");
-  d.supervisores.forEach((s, i) => {
+  lista.forEach((s, i) => {
     const c = el("button", "sup-card");
     c.type = "button";
     const cab = el("div", "sup-cab");
     const tx = el("div");
-    tx.append(el("b", null, s.supervisor), el("small", null, s.vendedores + " vendedores"));
+    tx.append(el("b", null, nombreDe(s)), el("small", null, subDe(s)));
     cab.append(el("div", "rank", s.instalaciones ? String(i + 1) : "·"), tx, el("div", "monto-fila", soles(s.ganado)));
     const prog = el("div", "progreso");
     const pc = el("div", "progreso-cab");
@@ -418,8 +419,8 @@ function tarjetasSupervisores(d, alElegir) {
     datos.append(chip(s.ganando + " de " + s.vendedores + " cobran", s.ganando ? "bien" : ""),
       chip("Fiberlux " + (d.pendiente ? "—" : s.cumplen_fiberlux + " de " + s.vendedores)));
     if (!d.pendiente) datos.append(chipSemana(s.sem_act, s.sem_ant));
-    c.append(cab, prog, datos, el("div", "sup-ver", "Ver su equipo"));
-    c.addEventListener("click", () => alElegir(s.supervisor));
+    c.append(cab, prog, datos, el("div", "sup-ver", verTxt));
+    c.addEventListener("click", () => alElegir(nombreDe(s)));
     g.append(c);
   });
   return g;
@@ -442,19 +443,35 @@ function vistaEquipo(d) {
   const h2 = tb.querySelector("h2");
   const caja = el("div", "posiciones");
   if (d.supervisores && d.supervisores.length) {
+    // gerencia baja de jefe a supervisor a vendedor; el jefe, de supervisor a vendedor
+    const conJefes = d.jefes && d.jefes.length;
     const pest = el("div", "pestanas");
     const filtroChip = el("button", "filtro-chip");
     filtroChip.type = "button";
     filtroChip.hidden = true;
+    let actual = conJefes ? "jefe" : "supervisor";
     const pintar = (clave, filtro) => {
-      caja.replaceChildren(clave === "supervisor" ? tarjetasSupervisores(d, nombre => pintar("vendedor", nombre)) : listaJugadores(d, filtro));
+      actual = clave;
+      let vista;
+      if (clave === "jefe") {
+        vista = tarjetasGrupo(d, d.jefes, s => s.jefe, s => s.supervisores + " supervisores · " + s.vendedores + " vendedores",
+          "Ver sus supervisores", nombre => pintar("supervisor", nombre));
+      } else if (clave === "supervisor") {
+        const lista = d.supervisores.filter(s => !filtro || s.jefe === filtro);
+        vista = tarjetasGrupo(d, lista, s => s.supervisor, s => (conJefes && !filtro ? "Jefatura de " + s.jefe + " · " : "") + s.vendedores + " vendedores",
+          "Ver su equipo", nombre => pintar("vendedor", nombre));
+      } else {
+        vista = listaJugadores(d, filtro);
+      }
+      caja.replaceChildren(vista);
       caja.scrollTop = 0;
       for (const b of pest.children) b.classList.toggle("activa", b.dataset.k === clave);
       filtroChip.hidden = !filtro;
-      filtroChip.textContent = filtro ? "Equipo de " + filtro + "  ✕" : "";
+      filtroChip.textContent = filtro ? (clave === "supervisor" ? "Jefatura de " : "Equipo de ") + filtro + "  ✕" : "";
     };
-    filtroChip.addEventListener("click", () => pintar("vendedor"));
-    for (const [k, txt] of [["supervisor", "Por supervisor"], ["vendedor", "Por vendedor"]]) {
+    filtroChip.addEventListener("click", () => pintar(actual));
+    const opciones = (conJefes ? [["jefe", "Por jefe"]] : []).concat([["supervisor", "Por supervisor"], ["vendedor", "Por vendedor"]]);
+    for (const [k, txt] of opciones) {
       const b = el("button", null, txt);
       b.type = "button";
       b.dataset.k = k;
@@ -463,7 +480,7 @@ function vistaEquipo(d) {
     }
     h2.append(filtroChip, pest);
     tb.append(caja);
-    pintar("supervisor");
+    pintar(actual);
   } else {
     caja.append(listaJugadores(d));
     tb.append(caja);
