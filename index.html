@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>AlcanZAAZ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --indigo: #443F8F; --indigo-osc: #2E2A62; --lavanda: #8F8BC9; --lavanda-cl: #D3D1EE;
+    --amarillo: #F8C32C; --dorado: #B88A0B; --fondo: #F4F4F8; --texto: #1A1A2E; --gris: #55576A;
+    --verde: #1F9D55; --rojo: #C2410C; --logo: #403B8F;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "Barlow", system-ui, sans-serif; background: var(--fondo); color: var(--texto); }
+  header { background: var(--logo); padding: 14px 16px; display: flex; align-items: center; justify-content: space-between; }
+  header img { height: 34px; }
+  header .marca { color: #fff; font-weight: 800; font-size: 22px; letter-spacing: .3px; }
+  header .marca span { color: var(--amarillo); }
+  main { max-width: 560px; margin: 0 auto; padding: 16px; }
+  .saludo { font-size: 22px; font-weight: 700; color: var(--indigo-osc); }
+  .sub { color: var(--gris); font-size: 14px; margin-top: 2px; }
+  .chip { display: inline-block; margin-top: 10px; background: var(--indigo-osc); color: #fff; border-radius: 999px;
+          padding: 6px 14px; font-weight: 700; font-size: 14px; }
+  .chip b { color: var(--amarillo); }
+  .card { background: #fff; border-radius: 16px; padding: 18px; margin-top: 14px; box-shadow: 0 1px 3px rgba(46,42,98,.08); }
+  .card h2 { font-size: 13px; text-transform: none; color: var(--gris); font-weight: 600; letter-spacing: .2px; }
+  .grande { font-size: 44px; font-weight: 800; color: var(--indigo-osc); line-height: 1.05; margin-top: 4px; }
+  .grande small { font-size: 18px; font-weight: 600; color: var(--gris); }
+  .barra { position: relative; height: 14px; background: var(--lavanda-cl); border-radius: 999px; margin-top: 12px; overflow: visible; }
+  .barra > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; background: var(--indigo); }
+  .barra > i.ok { background: var(--verde); }
+  .barra .meta { position: absolute; top: -5px; bottom: -5px; width: 3px; background: var(--indigo-osc); border-radius: 2px; }
+  .mensaje { margin-top: 10px; font-size: 16px; font-weight: 600; }
+  .mensaje.ok { color: var(--verde); }
+  .mensaje.falta { color: var(--indigo); }
+  .mensaje.alerta { color: var(--rojo); }
+  .destacada { background: var(--indigo-osc); color: #fff; border: 2px solid var(--amarillo); }
+  .destacada h2 { color: var(--lavanda-cl); }
+  .destacada .grande { color: var(--amarillo); }
+  .linea { display: flex; justify-content: space-between; font-size: 15px; margin-top: 8px; color: var(--lavanda-cl); }
+  .linea b { color: #fff; }
+  .nota { font-size: 13px; color: var(--gris); margin-top: 8px; }
+  .destacada .nota { color: var(--lavanda-cl); }
+  .info { background: var(--lavanda-cl); color: var(--indigo-osc); border-radius: 12px; padding: 12px 14px; margin-top: 14px; font-size: 14px; }
+  .info p + p { margin-top: 6px; }
+  .pie { text-align: center; color: var(--gris); font-size: 12px; margin: 18px 0 8px; }
+  .vacio { text-align: center; padding: 48px 12px; color: var(--gris); font-size: 16px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+  th { text-align: center; font-size: 11px; color: #fff; background: var(--indigo-osc); padding: 7px 3px; font-weight: 600; }
+  th:first-child { text-align: left; padding-left: 8px; }
+  td { padding: 8px 3px; text-align: center; border-bottom: 1px solid var(--fondo); white-space: nowrap; }
+  td:first-child { text-align: left; padding-left: 8px; font-weight: 600; color: var(--indigo-osc); white-space: normal; }
+  tr.tot td { background: var(--lavanda-cl); font-weight: 700; }
+  .ok-txt { color: var(--verde); font-weight: 700; }
+  .no-txt { color: var(--rojo); font-weight: 700; }
+  .resumen { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+  .resumen div { background: var(--fondo); border-radius: 12px; padding: 10px; text-align: center; }
+  .resumen b { display: block; font-size: 24px; color: var(--indigo-osc); }
+  .resumen span { font-size: 12px; color: var(--gris); }
+  .tabla-scroll { overflow-x: auto; }
+</style>
+</head>
+<body>
+<header>
+  <div class="marca">Alcan<span>ZAAZ</span></div>
+  <img src="logo.png" alt="Zaaz">
+</header>
+<main id="app"><div class="vacio">Cargando tu avance…</div></main>
+<script>
+"use strict";
+const app = document.getElementById("app");
+const soles = v => "S/ " + Math.round(v).toLocaleString("es-PE");
+const pct = v => Math.round(v * 100) + "%";
+const ventas = n => n === 1 ? "1 venta" : n + " ventas";
+
+function el(tag, cls, texto) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (texto !== undefined && texto !== null) e.textContent = texto;
+  return e;
+}
+function vacio(msg) { app.replaceChildren(el("div", "vacio", msg)); }
+
+function b64url(s) {
+  const b = atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4));
+  return Uint8Array.from(b, c => c.charCodeAt(0));
+}
+function b64(s) { return Uint8Array.from(atob(s), c => c.charCodeAt(0)); }
+
+async function cargar() {
+  const clave = new URLSearchParams(location.hash.slice(1)).get("k");
+  if (!clave) return vacio("Abre el link personal que te envió tu supervisor.");
+  try {
+    const llave = b64url(clave);
+    const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", llave));
+    const id = Array.from(hash, b => b.toString(16).padStart(2, "0")).join("").slice(0, 32);
+    const r = await fetch("data/" + id + ".json", { cache: "no-store" });
+    if (!r.ok) return vacio("Este link no es válido. Pídele a tu supervisor tu link actualizado.");
+    const sobre = await r.json();
+    const k = await crypto.subtle.importKey("raw", llave, "AES-GCM", false, ["decrypt"]);
+    const plano = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(sobre.n) }, k, b64(sobre.c));
+    const d = JSON.parse(new TextDecoder().decode(plano));
+    if (d.tipo === "vendedor") vistaVendedor(d); else vistaEquipo(d);
+  } catch (e) {
+    vacio("No pudimos abrir tu avance. Revisa que el link esté completo.");
+  }
+}
+
+function barra(valor, total, marca) {
+  const b = el("div", "barra");
+  const i = el("i", valor >= total ? "ok" : "");
+  i.style.width = Math.min(100, total ? valor / total * 100 : 0) + "%";
+  b.append(i);
+  if (marca !== undefined) { const m = el("div", "meta"); m.style.left = "calc(" + marca * 100 + "% - 1px)"; b.append(m); }
+  return b;
+}
+
+function vistaVendedor(d) {
+  const v = d.vendedor, R = d.reglas;
+  const nodos = [];
+  nodos.push(el("div", "saludo", "Hola, " + v.nombre));
+  nodos.push(el("div", "sub", "Supervisor: " + v.supervisor + " · " + d.mes));
+  const chip = el("div", "chip", "Nivel " + v.nivel + " · ");
+  chip.append(el("b", null, soles(v.unitario)), " por venta extra");
+  nodos.push(chip);
+
+  // avance contra la cuota
+  const c1 = el("section", "card");
+  c1.append(el("h2", null, "Tu avance del mes"));
+  const g = el("div", "grande", String(v.instalaciones));
+  g.append(el("small", null, " de " + v.cuota + " de tu cuota"));
+  c1.append(g, barra(v.instalaciones, v.cuota));
+  const falta = v.cuota - v.instalaciones;
+  if (falta > 0) {
+    c1.append(el("div", "mensaje falta", (falta === 1 ? "Te falta 1" : "Te faltan " + falta) + " para llegar a tu cuota"));
+    if (d.dias_restantes > 0) c1.append(el("div", "nota", "Quedan " + d.dias_restantes + " días de venta: unas " +
+      (falta / d.dias_restantes).toFixed(1) + " instalaciones por día."));
+  } else {
+    c1.append(el("div", "mensaje ok", "¡Pasaste tu cuota por " + (v.instalaciones - v.cuota) + "!"));
+  }
+  nodos.push(c1);
+
+  // lo ganado con el acelerador
+  const c2 = el("section", "card destacada");
+  c2.append(el("h2", null, "Lo que llevas ganado con el acelerador"));
+  c2.append(el("div", "grande", soles(v.ganado_total)));
+  const l1 = el("div", "linea"); l1.append(el("span", null, ventas(v.extra) + " sobre tu cuota × " + soles(v.unitario)), el("b", null, soles(v.ganado_acelerador)));
+  const l2 = el("div", "linea"); l2.append(el("span", null, ventas(v.plan99) + " del plan de S/ 99 × " + soles(R.extra_plan99)), el("b", null, soles(v.ganado_plan99)));
+  c2.append(l1, l2);
+  c2.append(el("div", "nota", v.cumple_fiberlux ? "Cumples la condición de " + pct(R.min_fiberlux) + " Fiberlux."
+    : "Se paga si llegas a " + pct(R.min_fiberlux) + " de tu venta en Fiberlux."));
+  nodos.push(c2);
+
+  // condición Fiberlux
+  const c3 = el("section", "card");
+  c3.append(el("h2", null, "Condición: al menos " + pct(R.min_fiberlux) + " de tu venta en Fiberlux"));
+  const g3 = el("div", "grande", v.instalaciones ? pct(v.pct_fiberlux) : "·");
+  g3.append(el("small", null, " Fiberlux (" + v.fiberlux + " de " + v.instalaciones + ")"));
+  c3.append(g3, barra(v.pct_fiberlux, 1, R.min_fiberlux));
+  if (!v.instalaciones) c3.append(el("div", "nota", "Aún no tienes instalaciones este mes."));
+  else if (v.cumple_fiberlux) c3.append(el("div", "mensaje ok", "Cumples la condición"));
+  else c3.append(el("div", "mensaje alerta", (v.faltan_fiberlux === 1 ? "Te falta 1 instalación" : "Te faltan " + v.faltan_fiberlux + " instalaciones") + " Fiberlux para llegar al " + pct(R.min_fiberlux)));
+  nodos.push(c3);
+
+  nodos.push(info(d));
+  app.replaceChildren(...nodos);
+}
+
+function info(d) {
+  const i = el("div", "info");
+  for (const t of d.avisos) i.append(el("p", null, t));
+  const caja = document.createDocumentFragment();
+  caja.append(i, el("div", "pie", "Instalaciones por fecha de instalación, actualizado al " + d.actualizado + "."));
+  return caja;
+}
+
+function vistaEquipo(d) {
+  const nodos = [];
+  nodos.push(el("div", "saludo", d.nombre));
+  nodos.push(el("div", "sub", d.mes + " · " + d.vendedores.length + " vendedores"));
+  const t = d.total;
+  const res = el("div", "resumen");
+  for (const [n, txt] of [[t.instalaciones + " / " + t.cuota, "instalaciones / cuota"], [pct(t.cuota ? t.instalaciones / t.cuota : 0), "avance"],
+                          [t.cumplen_fiberlux + " / " + d.vendedores.length, "cumplen " + pct(d.reglas.min_fiberlux) + " Fiberlux"]]) {
+    const c = el("div"); c.append(el("b", null, n), el("span", null, txt)); res.append(c);
+  }
+  const c0 = el("section", "card"); c0.append(el("h2", null, "Resumen"), res, barra(t.instalaciones, t.cuota));
+  nodos.push(c0);
+  const c1 = el("section", "card");
+  c1.append(el("h2", null, "Cada vendedor, de mayor a menor avance"));
+  const sc = el("div", "tabla-scroll"), tb = el("table");
+  const cab = el("tr");
+  for (const h of ["Vendedor", "Inst.", "Cuota", "Avance", "Nivel", "Fiberlux", "Ganado"]) cab.append(el("th", null, h));
+  tb.append(cab);
+  for (const v of d.vendedores) {
+    const f = el("tr");
+    f.append(el("td", null, v.nombre), el("td", null, v.instalaciones), el("td", null, v.cuota),
+      el("td", null, pct(v.cuota ? v.instalaciones / v.cuota : 0)), el("td", null, v.nivel),
+      el("td", v.instalaciones ? (v.cumple_fiberlux ? "ok-txt" : "no-txt") : null, v.instalaciones ? pct(v.pct_fiberlux) : "·"),
+      el("td", null, soles(v.ganado_total)));
+    tb.append(f);
+  }
+  sc.append(tb); c1.append(sc); nodos.push(c1);
+  nodos.push(info(d));
+  app.replaceChildren(...nodos);
+}
+
+cargar();
+window.addEventListener("hashchange", cargar);
+</script>
+</body>
+</html>
