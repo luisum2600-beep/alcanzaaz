@@ -45,7 +45,7 @@ function mostrar(d) {
   // en el celular: dos botones que abren la oferta y los niveles; en la computadora van en la columna derecha
   const botones = el("div", "botones-info");
   for (const [txt, fn] of [["Oferta del mes", () => panelOferta(d)], ["Niveles y pagos", () => panelNiveles(d, nivel)]]) {
-    const b = el("button", null, txt);
+    const b = el("button", "late", txt);
     b.addEventListener("click", () => abrirModal(fn()));
     botones.append(b);
   }
@@ -58,7 +58,7 @@ function mostrar(d) {
 
 function panelOferta(d) {
   const o = d.oferta, c = el("section", "card panel");
-  c.append(el("h2", null, "Oferta del mes"), el("div", "panel-titulo", o.titulo));
+  c.append(el("h2", null, "Oferta del mes"), el("div", "panel-titulo", o.titulo), el("div", "etiqueta late", "Vence: " + o.vigencia.toLowerCase().replace("hasta el ", "")));
   const t = el("table", "mini"), cab = el("tr");
   for (const h of ["Plan", "Precio", "Con 50%", "Meses"]) cab.append(el("th", null, h));
   t.append(cab);
@@ -77,7 +77,7 @@ function panelNiveles(d, nivel) {
   const c = el("section", "card panel");
   c.append(el("h2", null, "Niveles del acelerador"));
   for (const n of d.niveles) {
-    const f = el("div", "nivel" + (n.nivel === nivel ? " tuyo" : ""));
+    const f = el("div", "nivel" + (n.nivel === nivel ? " tuyo late" : ""));
     const rango = n.desde && n.hasta ? n.desde + " a " + n.hasta : n.desde ? n.desde + " o más" : "hasta " + n.hasta;
     const izq = el("div");
     izq.append(el("b", null, "Nivel " + n.nivel), el("span", null, "cuota de " + rango + (n.nivel === nivel ? " · tú estás aquí" : "")));
@@ -206,10 +206,15 @@ function vistaVendedor(d) {
     const m = el("section", "card");
     m.append(el("h2", null, "Tu meta para llegar a tu cuota"));
     const r = el("div", "resumen dos");
-    for (const [n, txt] of [[v.meta_semana, "esta semana"], [v.por_dia.toFixed(1).replace(".", ","), "por día de venta"]]) {
+    for (const [n, txt] of [[v.meta_semana, "te faltan esta semana"], [v.por_dia.toFixed(1).replace(".", ","), "por día de venta"]]) {
       const c = el("div"); c.append(el("b", null, String(n)), el("span", null, txt)); r.append(c);
     }
     m.append(r);
+    // la semana en curso: lo que lleva frente a lo que necesita hasta el sábado
+    const objetivo = v.sem_act + v.meta_semana;
+    m.append(el("div", "nota", "Llevas " + v.sem_act + " de " + objetivo + " esta semana" +
+      (v.meta_semana ? ": te " + (v.meta_semana === 1 ? "falta 1" : "faltan " + v.meta_semana) + " hasta el sábado." : ". ¡Semana cumplida!")));
+    m.append(barra(v.sem_act, Math.max(1, objetivo)));
     nodos.push(m);
   }
 

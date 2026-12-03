@@ -27,7 +27,7 @@
   aside .card:first-child { margin-top: 0; }
   @media (min-width: 900px) {
     .marco { grid-template-columns: minmax(0, 560px) 360px; gap: 8px; justify-content: center; }
-    aside { display: block; position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto; }
+    aside { display: block; align-self: start; }
     aside:empty { display: none; }
     .botones-info { display: none !important; }
   }
@@ -48,6 +48,13 @@
     .barras span { font-size: 11px; }
     .grande { font-size: 52px; }
   }
+  .etiqueta { display: inline-block; margin-top: 8px; background: var(--amarillo); color: var(--indigo-osc); font-weight: 800; font-size: 13px;
+              padding: 5px 12px; border-radius: 999px; }
+  .late { position: relative; }
+  .late::after { content: ""; position: absolute; inset: -4px; border-radius: inherit; border: 3px solid var(--amarillo);
+                 animation: latido 1.8s ease-out infinite; pointer-events: none; }
+  @keyframes latido { 0% { transform: scale(.98); opacity: .9; } 70% { transform: scale(1.05); opacity: 0; } 100% { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .late::after { animation: none; opacity: .6; } }
   .botones-info { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
   .botones-info button { font: inherit; font-weight: 700; font-size: 14px; padding: 10px; border-radius: 999px; cursor: pointer;
                          border: 2px solid var(--indigo-osc); background: #fff; color: var(--indigo-osc); }
@@ -144,6 +151,6 @@
   <img src="logo.png" alt="Zaaz">
 </header>
 <div class="marco"><main id="app"><div class="vacio">Cargando tu avance…</div></main><aside id="lado"></aside></div>
-<script src="app.js" defer></script>
+<script src="app.js?v=cd5ffd48c4" defer></script>
 </body>
 </html>
