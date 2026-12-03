@@ -56,7 +56,7 @@ function aB64(u8) { return btoa(String.fromCharCode(...u8)); }
 const GUARDADO = "alcanzaaz_sesion";
 function leerSesion() { try { return JSON.parse(localStorage.getItem(GUARDADO)); } catch (e) { return null; } }
 function guardarSesion(s) { try { localStorage.setItem(GUARDADO, JSON.stringify(s)); } catch (e) { /* sin almacenamiento: se pide cada vez */ } }
-function salir() { try { localStorage.removeItem(GUARDADO); } catch (e) { /* nada que borrar */ } lado.replaceChildren(); document.getElementById("salir").hidden = true; const bz = document.getElementById("buzon-btn"); if (bz) bz.remove(); panelCache = null; login(); }
+function salir() { try { localStorage.removeItem(GUARDADO); } catch (e) { /* nada que borrar */ } lado.replaceChildren(); document.getElementById("salir").hidden = true; const ac = document.getElementById("actualizado"); if (ac) ac.remove(); const bz = document.getElementById("buzon-btn"); if (bz) bz.remove(); panelCache = null; login(); }
 
 // la llave sale del usuario y la clave; el archivo se llama con su SHA-256 (igual que el script que publica)
 async function llaveDe(usuario, clave) {
@@ -96,10 +96,10 @@ function login(error) {
   const f = el("form", "login");
   const t = el("div", "login-titulo");
   t.append(icono("trofeo"), el("span", null, "Entra a tu partida"));
-  f.append(t, el("div", "login-sub", "Vendedores: tu usuario y tu clave son tu DNI. Supervisores y jefes: nombre.apellido y tu clave."));
+  f.append(t, el("div", "login-sub", "Tu usuario y tu clave son tu DNI."));
   const lu = el("label", "campo"), lc = el("label", "campo");
-  const u = el("input"); u.name = "u"; u.placeholder = "DNI o usuario"; u.autocomplete = "username"; u.required = true; u.autocapitalize = "none"; u.spellcheck = false;
-  const c = el("input"); c.name = "c"; c.type = "password"; c.placeholder = "Tu clave"; c.autocomplete = "current-password"; c.required = true; c.autocapitalize = "characters";
+  const u = el("input"); u.name = "u"; u.placeholder = "Tu DNI"; u.autocomplete = "username"; u.required = true; u.autocapitalize = "none"; u.spellcheck = false;
+  const c = el("input"); c.name = "c"; c.type = "password"; c.placeholder = "Tu DNI"; c.autocomplete = "current-password"; c.required = true; c.autocapitalize = "characters";
   const ver = el("button", "ver", "Ver"); ver.type = "button";
   ver.addEventListener("click", () => { const oculto = c.type === "password"; c.type = oculto ? "text" : "password"; ver.textContent = oculto ? "Ocultar" : "Ver"; });
   const caja = el("div", "clave-caja"); caja.append(c, ver);
@@ -174,7 +174,7 @@ function logros(v) {
   return [
     ["fuego", "Racha de 3 días", r >= 3, r + (r === 1 ? " día seguido" : " días seguidos") + " vendiendo"],
     ["rayo", "Semana de 5", v.sem_act >= 5, v.sem_act + " de 5 esta semana"],
-    ["escudo", "Fibra pura", v.instalaciones > 0 && v.cumple_fiberlux, pct(v.pct_fiberlux) + " Fiberlux"],
+    ["escudo", "Fiberlux", v.instalaciones > 0 && v.cumple_fiberlux, pct(v.pct_fiberlux) + " Fiberlux"],
     ["trofeo", "Cuota cumplida", v.instalaciones >= v.cuota, v.instalaciones + " de " + v.cuota],
     ["estrella", "Plan estrella", v.plan99 > 0, ventas(v.plan99) + " del plan de S/ 99"],
     ["sube", "Mejor que la semana pasada", v.sem_act > v.sem_ant, v.sem_act + " vs " + v.sem_ant],
@@ -203,7 +203,7 @@ function vistaVendedor(d) {
   const xp = bloque("ancha xp-bloque");
   const fila = el("div", "xp-cab");
   const activo = v.instalaciones > v.cuota;
-  fila.append(el("div", "xp-titulo", activo ? "¡Bono activo!" : v.faltan > 0 ? "¡" + v.faltan + " más y desbloqueas tu pago!" : "¡Cuota cumplida! La próxima ya paga"),
+  fila.append(el("div", "xp-titulo", activo ? "¡Bono activo!" : v.faltan > 0 ? "¡" + v.faltan + " más y desbloqueas tu acelerador!" : "¡Cuota cumplida! La próxima ya paga"),
     el("div", "xp-cuenta", v.instalaciones + " / " + v.cuota));
   xp.append(fila, barraXP(v.instalaciones, v.cuota, activo ? "lleno" : ""));
   xp.append(el("div", "xp-nota", activo ? "Cada venta te está pagando " + soles(v.unitario) + ". Llevas " + soles(v.ganado_total) + "."
@@ -233,14 +233,18 @@ function vistaVendedor(d) {
 
   // misiones
   const mi = bloque("misiones", "Misiones", "diana");
-  const objetivo = v.sem_act + v.meta_semana;
+  const hechasSemana = v.sem_mes !== undefined ? v.sem_mes : v.sem_act;
+  const objetivo = hechasSemana + (v.meta_semana || 0);
   const m1 = el("div", "mision");
-  m1.append(el("div", "mision-cab", "Esta semana"), el("div", "mision-num", v.sem_act + " / " + Math.max(objetivo, v.sem_act)),
-    barraXP(v.sem_act, Math.max(1, objetivo)), el("div", "mision-txt", v.faltan === 0 ? "Ya pasaste tu cuota: cada venta suma." :
+  m1.append(el("div", "mision-cab", "Esta semana"), el("div", "mision-num", hechasSemana + " / " + Math.max(objetivo, hechasSemana)),
+    barraXP(hechasSemana, Math.max(1, objetivo)), el("div", "mision-txt", v.faltan === 0 ? "Ya pasaste tu cuota: cada venta suma." :
       v.meta_semana ? "Te " + (v.meta_semana === 1 ? "falta 1" : "faltan " + v.meta_semana) + " hasta el sábado para ir en línea con tu cuota." : "¡Misión de la semana cumplida!"));
   const m2 = el("div", "mision");
-  m2.append(el("div", "mision-cab", "Cada día de venta"), el("div", "mision-num", v.faltan ? v.por_dia.toFixed(1).replace(".", ",") : "Listo"),
-    el("div", "mision-txt", v.faltan ? "instalaciones por día para llegar a tu cuota. Quedan " + d.dias_restantes + " días de venta." : "Tu cuota ya está cumplida."));
+  const quedan = v.dias_restantes !== undefined ? v.dias_restantes : d.dias_restantes;
+  m2.append(el("div", "mision-cab", "Para llegar a tu cuota"),
+    el("div", "mision-num", v.faltan ? (v.por_semana || 0) + " por semana" : "¡Lograda!"),
+    el("div", "mision-txt", v.faltan ? "Te " + (v.faltan === 1 ? "falta 1" : "faltan " + v.faltan) + " y " + (quedan === 1 ? "queda 1 día" : "quedan " + quedan + " días") + " de venta en el mes."
+      : "Cada venta más te paga " + soles(v.unitario) + "."));
   const mg = el("div", "misiones-grid");
   mg.append(m1, m2);
   mi.append(mg);
@@ -297,7 +301,7 @@ function vistaVendedor(d) {
 function pie(d) {
   const f = document.createDocumentFragment();
   for (const t of d.avisos) f.append(el("div", "info ancha", t));
-  f.append(el("div", "pie ancha", d.pendiente ? "Aún sin instalaciones del mes cargadas." : "Instalaciones por fecha de instalación, actualizado al " + d.actualizado + "."));
+  f.append(el("div", "pie ancha", d.pendiente ? "Aún sin instalaciones del mes cargadas." : "Instalaciones por fecha de instalación, actualizado al " + (d.ultima_instalacion || d.actualizado) + "."));
   return f;
 }
 
@@ -519,6 +523,16 @@ function mostrar(d) {
   app.insertBefore(botones, app.children[1] || null);
   lado.replaceChildren(...(d.oferta ? [panelOferta(d)] : []), panelNiveles(d, nivel));
   if (d.canal === "Verticales") { aMeta(app); aMeta(lado); }
+  const der = document.querySelector("header .der");
+  const viejo = document.getElementById("actualizado");
+  if (viejo) viejo.remove();
+  if (der && d.ultima_instalacion) {
+    const p = el("div", "actualizado");
+    p.id = "actualizado";
+    p.title = "Fecha y hora de la última instalación registrada";
+    p.append(el("span", null, "Actualizado al "), el("b", null, d.ultima_instalacion));
+    der.prepend(p);
+  }
   const s = document.getElementById("salir");
   s.hidden = false;
   s.onclick = salir;
