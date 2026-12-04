@@ -599,6 +599,17 @@
     .pn-f select { min-width: 120px; } .pn-filtros { position: static; }
     .pn-kpi-v { font-size: 24px; }
   }
+  .pn-mx td.pn-nodo { cursor: pointer; } .pn-mx td.pn-nodo:hover span:last-child { text-decoration: underline; }
+  .pn-tg { display: inline-grid; place-items: center; width: 18px; height: 18px; margin-right: 6px; border: 0; border-radius: 4px; background: #EEEDF8; color: #443F8F;
+           font-size: 11px; line-height: 1; cursor: pointer; padding: 0; vertical-align: middle; }
+  .pn-tg-vacio { display: inline-block; width: 24px; }
+  .pn-mx tr.abierta td.pn-nodo .pn-tg { background: #443F8F; color: #fff; }
+  .pn-mx tr.n0.abierta td { border-top: 2px solid #DAD9E8; } .pn-mx tr.n0.abierta td:first-child { font-weight: 800; }
+  .pn-mx tr.n1 td:first-child { font-weight: 600; color: #2E2A62; } .pn-mx tr.n2 td:first-child, .pn-mx tr.n3 td:first-child { font-weight: 500; color: #4A4680; }
+  .pn-mx tr.n1 td { background-color: #FBFBFE; } .pn-mx tr.n2 td, .pn-mx tr.n3 td { background-color: #F7F7FC; font-size: 12px; }
+  .pn-arbol { display: inline-flex; gap: 4px; }
+  .pn-arbol button { font: inherit; font-size: 12px; font-weight: 700; color: #443F8F; background: #EEEDF8; border: 0; border-radius: 8px; padding: 8px 10px; cursor: pointer; }
+  .pn-arbol button:hover { background: #443F8F; color: #fff; }
   /* portada de ingreso: a pantalla completa, sin la grilla del tablero */
   body.en-login .marco { display: block; max-width: 1180px; padding: 0 20px; }
   body.en-login main { display: block; max-width: none; padding: 0; }
@@ -790,6 +801,6 @@
 </header>
 <div class="marco"><main id="app"><div class="vacio">Cargando tu partida…</div></main><aside id="lado"></aside></div>
 <script src="app.js?v=fa4373f705" defer></script>
-<script src="panel.js?v=0f1545cca8" defer></script>
+<script src="panel.js?v=eb97e4f6f8" defer></script>
 </body>
 </html>

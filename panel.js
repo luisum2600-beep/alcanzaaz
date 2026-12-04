@@ -89,6 +89,16 @@
     if (extra && extra.span) x.colSpan = extra.span;
     if (extra && extra.rows) x.rowSpan = extra.rows;
     if (extra && extra.bg) x.style.background = extra.bg;
+    if (extra && extra.nodo) {
+      const nd = extra.nodo;
+      x.replaceChildren(); x.style.paddingLeft = (8 + nd.nivel * 18) + "px"; x.dataset.txt = "   ".repeat(nd.nivel) + v;
+      if (nd.hijos) {
+        const b = c("button", "pn-tg", nd.ab ? "▾" : "▸"); b.type = "button"; b.setAttribute("aria-expanded", String(nd.ab));
+        b.setAttribute("aria-label", (nd.ab ? "Cerrar " : "Abrir ") + v); x.append(b); x.classList.add("pn-nodo");
+        x.addEventListener("click", () => alternar(nd.id));
+      } else x.append(c("span", "pn-tg-vacio"));
+      x.append(c("span", null, String(v)));
+    }
     return x;
   }
   function tabla(clase, cabeceras, filas) {
@@ -108,7 +118,7 @@
     const out = [];
     for (const tr of t.querySelectorAll("tr")) {
       const fila = [];
-      for (const x of tr.children) { fila.push(x.textContent.trim()); for (let i = 1; i < (x.colSpan || 1); i++) fila.push(""); }
+      for (const x of tr.children) { fila.push(x.dataset.txt !== undefined ? x.dataset.txt : x.textContent.trim()); for (let i = 1; i < (x.colSpan || 1); i++) fila.push(""); }
       out.push(fila.join("\t"));
     }
     return out.join("\n");
@@ -142,6 +152,40 @@
     return k;
   }
   const fila = (celdas, cls) => ({ celdas, cls });
+
+  // ---- desplegable: canal ▸ jefe ▸ supervisor ▸ vendedor
+  const NIVELES = ["canal", "jefe", "sup", "vend"];
+  const esJer = () => NIVELES.includes(S.seg);
+  const nomCol = () => esJer() ? NIVELES.slice(NIVELES.indexOf(S.seg)).map(n => SEGS.find(x => x[0] === n)[1]).join(" › ") : nomSeg();
+  const abierto = id => (S.todo && !S.cerrados.has(id)) || S.abiertos.has(id);
+  function alternar(id) {
+    if (abierto(id)) { S.abiertos.delete(id); if (S.todo) S.cerrados.add(id); } else { S.cerrados.delete(id); S.abiertos.add(id); }
+    pintar();
+  }
+  const cumple = (u, path) => path.every(([l, v]) => llaveU(u, l) === v);
+  function jerarquia(listas, linea, peso, U) {
+    const niveles = esJer() ? NIVELES.slice(NIVELES.indexOf(S.seg)) : [S.seg];
+    const nombres = Object.keys(listas), vacio = () => Object.fromEntries(nombres.map(x => [x, []]));
+    const out = [];
+    const rec = (sub, path, k) => {
+      const lv = niveles[k], grupos = new Map();
+      for (const n of nombres) for (const f of sub[n]) { const key = llave(f, lv); if (!grupos.has(key)) grupos.set(key, vacio()); grupos.get(key)[n].push(f); }
+      for (const u of U || []) { if (!cumple(u, path)) continue; const key = llaveU(u, lv); if (key && !grupos.has(key)) grupos.set(key, vacio()); }
+      const items = [...grupos].map(([key, sb]) => ({ key, sb, p: [...path, [lv, key]] }));
+      if (lv === "canal") items.sort((a, b) => X.B.orden_canales.indexOf(a.key) - X.B.orden_canales.indexOf(b.key));
+      else { items.forEach(it => { it.w = peso(it.sb, it.p); }); items.sort((a, b) => b.w - a.w || String(a.key).localeCompare(String(b.key))); }
+      for (const it of items) {
+        const id = it.p.map(x => x[1]).join(" › "), hijos = k < niveles.length - 1, ab = hijos && abierto(id);
+        const fl = linea(it.key, it.sb, it.p);
+        fl.celdas[0] = { ...fl.celdas[0], nodo: { id, nivel: k, hijos, ab } };
+        fl.cls = ((fl.cls || "") + (k ? " sub n" + k : " n0") + (ab ? " abierta" : "")).trim();
+        out.push(fl);
+        if (ab) rec(it.sb, it.p, k + 1);
+      }
+    };
+    rec(listas, [], 0);
+    return out;
+  }
   const tono = p => p === null || p === undefined || !isFinite(p) ? "" : p >= 1 ? "ok" : p >= 0.9 ? "medio" : "mal";
   const calor = (v, max, rgb) => v ? `rgba(${rgb}, ${(0.08 + 0.42 * v / (max || 1)).toFixed(2)})` : null;
   const RGB = { vent: "248, 195, 44", inst: "68, 63, 143" };
@@ -199,11 +243,8 @@
       return { cuota: cp, obj, inst: li.length, proy: proyectar(li), vent: lv.length, pend: lb.length };
     };
     const segOk = ["canal", "jefe", "sup", "vend"].includes(S.seg);
-    const gI = contar(I, f => llave(f, S.seg)), gV = contar(V, f => llave(f, S.seg)), gB = contar(BK, f => llave(f, S.seg));
-    const gU = new Map(); if (segOk) for (const u of U) { const k = llaveU(u, S.seg); if (k) gU.set(k, (gU.get(k) || 0) + u.cuota); }
-    const llaves = new Set([...gI.keys(), ...gV.keys(), ...gU.keys()]);
+    const cuotaDe = path => segOk ? U.filter(u => cumple(u, path)).reduce((a, u) => a + u.cuota, 0) : 0;
     const tot = bloque(I, V, BK, U.reduce((a, u) => a + u.cuota, 0));
-    const porLlave = k => bloque(I.filter(f => llave(f, S.seg) === k), V.filter(f => llave(f, S.seg) === k), BK.filter(f => llave(f, S.seg) === k), gU.get(k) || 0);
 
     // indicadores
     const kp = c("div", "pn-kpis");
@@ -216,7 +257,7 @@
     cuerpo.append(kp);
 
     // tabla de cumplimiento
-    const cab = [[{ t: nomSeg(), cls: "izq" }, ...(conCuota ? [{ t: fraccion < 1 ? "Cuota del período" : "Cuota" }, { t: "Objetivo a la fecha" }] : []),
+    const cab = [[{ t: nomCol(), cls: "izq" }, ...(conCuota ? [{ t: fraccion < 1 ? "Cuota del período" : "Cuota" }, { t: "Objetivo a la fecha" }] : []),
       { t: "Instaladas" }, ...(conCuota ? [{ t: "Dif." }, { t: "% vs objetivo" }, { t: "Proyección" }, { t: "% proyección" }] : []), { t: "Ventas" }, { t: "Por instalar" }]];
     const linea = (nombre, b, cls) => fila([{ t: nombre, cls: "izq" },
       ...(conCuota ? [{ t: b.cuota ? n0(Math.round(b.cuota)) : "—" }, { t: b.cuota ? n0(Math.round(b.obj)) : "—" }] : []),
@@ -225,10 +266,9 @@
         { t: b.obj ? pc(b.inst / b.obj) : "—", cls: "pill " + tono(b.obj ? b.inst / b.obj : null) },
         { t: n0(b.proy) }, { t: b.cuota ? pc(b.proy / b.cuota) : "—", cls: "pill " + tono(b.cuota ? b.proy / b.cuota : null) }] : []),
       { t: n0(b.vent) }, { t: n0(b.pend) }], cls);
-    const bloques = [...llaves].map(k => [k, porLlave(k)]);
-    const orden = S.seg === "canal" ? ordenar(llaves, new Map()) : bloques.sort((a, b) => (b[1].cuota ? b[1].inst / (b[1].obj || 1) : -1) - (a[1].cuota ? a[1].inst / (a[1].obj || 1) : -1) || b[1].inst - a[1].inst).map(x => x[0]);
-    const mapa = new Map(bloques);
-    const filasT = orden.map(k => linea(k, mapa.get(k))).concat([linea("Total", tot, "total")]);
+    const filasT = jerarquia({ I, V, BK }, (k, sb, p) => linea(k, bloque(sb.I, sb.V, sb.BK, cuotaDe(p))),
+      (sb, p) => { const b = bloque(sb.I, sb.V, sb.BK, cuotaDe(p)); return b.obj ? b.inst / b.obj : -1 + b.inst / 1e6; }, segOk && conCuota ? U : [])
+      .concat([linea("Total", tot, "total")]);
     const notaSeg = conCuota && !segOk ? "La cuota está por vendedor, supervisor y canal: con esta vista se muestra solo en el total." :
       conCuota ? "Objetivo a la fecha: la cuota repartida en días de venta (lunes a sábado sin feriados) hasta el " + ddmm(mes, ult) + ". Proyección con el ritmo de los días completos." :
       "La cuota cargada es la de " + MESL[parte(X.B.mes)[1]] + "; en otros meses se muestran solo los resultados.";
@@ -276,11 +316,9 @@
     const hastaD = Math.max(S.d1, ultimoDia(mes, esV)), sem = semanas(mes, S.d1, hastaD);
     const grupos = new Map();
     for (const f of lista) { const k = llave(f, S.seg); if (!grupos.has(k)) grupos.set(k, new Map()); const g = grupos.get(k); g.set(dia(f), (g.get(dia(f)) || 0) + 1); }
-    const totales = new Map([...grupos].map(([k, g]) => [k, [...g.values()].reduce((a, b) => a + b, 0)]));
-    const llaves = ordenar(grupos.keys(), totales);
     const totDia = contar(lista, dia);
     const max = Math.max(1, ...[...grupos.values()].flatMap(g => [...g.values()]));
-    const cab1 = [{ t: nomSeg(), cls: "izq", rows: 2 }], cab2 = [];
+    const cab1 = [{ t: nomCol(), cls: "izq", rows: 2 }], cab2 = [];
     for (const s of sem) { cab1.push({ t: s.nombre + " · " + s.dias[0] + (s.dias.length > 1 ? " al " + s.dias[s.dias.length - 1] : ""), span: s.dias.length + 1 });
       s.dias.forEach(d => cab2.push({ t: DS[dow(mes, d)] + " " + d + (d === parcialDia ? "*" : ""), cls: dow(mes, d) === 0 ? "dom" : "" })); cab2.push({ t: "Total", cls: "st" }); }
     cab1.push({ t: "Total", rows: 2, cls: "st" });
@@ -291,7 +329,7 @@
       cel.push({ t: n0(tot), cls: "st" });
       return fila(cel, cls);
     };
-    const filasT = llaves.map(k => linea(k, grupos.get(k), "", true)).concat([linea("Total", totDia, "total", false)]);
+    const filasT = jerarquia({ L: lista }, (k, sb) => linea(k, contar(sb.L, dia), "", true), sb => sb.L.length).concat([linea("Total", totDia, "total", false)]);
     const titulo = (esV ? "Ventas" : "Instaladas") + " por día · " + nomSeg().toLowerCase() + " · " + nombreMes(mes);
     const nota = (esV ? "Ventas por fecha de venta, sin anuladas." : "Instalaciones e reinstalaciones ejecutadas, por fecha de instalación.") +
       (parcialDia ? " * Día en curso, hasta las " + hhmm(corte) + "." : "");
@@ -363,15 +401,12 @@
       const delDia = (mes, d) => X.filas.filter(f => pasa(f.dim) && (esV ? f.e !== 2 && f.vm === mes && f.vd === d : f.e === 0 && f.im === mes && f.idd === d));
       const hoy = delDia(k, corte.d), ayer = delDia(ka, da).filter(f => (esV ? f.vmin : f.imin) <= lim);
       const hora = f => esV ? f.vh : f.ih;
-      const g = new Map(), ga = contar(ayer, f => llave(f, S.seg));
-      for (const f of hoy) { const kk = llave(f, S.seg); if (!g.has(kk)) g.set(kk, FRANJAS.map(() => 0)); g.get(kk)[FRANJAS.findIndex(([a, b]) => hora(f) >= a && hora(f) < b)] += 1; }
-      for (const kk of ga.keys()) if (!g.has(kk)) g.set(kk, FRANJAS.map(() => 0));
-      const tot = new Map([...g].map(([kk, v]) => [kk, v.reduce((a, b) => a + b, 0)]));
-      const llaves = ordenar(g.keys(), tot);
-      const cab = [[{ t: nomSeg(), cls: "izq" }, ...FRANJAS.map(f => ({ t: f[2] })), { t: "Total", cls: "st" }, { t: ddmm(ka, da) + " a la misma hora" }, { t: "Var." }]];
+      const franjas = l => { const a = FRANJAS.map(() => 0); for (const f of l) a[FRANJAS.findIndex(([x, y]) => hora(f) >= x && hora(f) < y)] += 1; return a; };
+      const cab = [[{ t: nomCol(), cls: "izq" }, ...FRANJAS.map(f => ({ t: f[2] })), { t: "Total", cls: "st" }, { t: ddmm(ka, da) + " a la misma hora" }, { t: "Var." }]];
       const linea = (nombre, arr, ant, cls) => { const t = arr.reduce((a, b) => a + b, 0);
         return fila([{ t: nombre, cls: "izq" }, ...arr.map(v => ({ t: v ? n0(v) : "" })), { t: n0(t), cls: "st" }, { t: n0(ant) }, { t: sg(t - ant), cls: t >= ant ? "ok" : "mal" }], cls); };
-      const filasT = llaves.map(kk => linea(kk, g.get(kk), ga.get(kk) || 0)).concat([linea("Total", FRANJAS.map((_, i) => [...g.values()].reduce((a, v) => a + v[i], 0)), ayer.length, "total")]);
+      const filasT = jerarquia({ H: hoy, A: ayer }, (kk, sb) => linea(kk, franjas(sb.H), sb.A.length), sb => sb.H.length + sb.A.length / 1000)
+        .concat([linea("Total", franjas(hoy), ayer.length, "total")]);
       kp.append(kpi((esV ? "Ventas del " : "Instaladas del ") + ddmm(k, corte.d), n0(hoy.length), "Hasta las " + hhmm(corte) + " · " + ddmm(ka, da) + " a esa hora: " + n0(ayer.length), hoy.length >= ayer.length ? "ok" : "mal"));
       grid.append(tarjeta((esV ? "Ventas del " : "Instaladas del ") + ddmm(k, corte.d) + " por hora", tabla(esV ? "v" : "i", cab, filasT),
         "Corte a las " + hhmm(corte) + ". Se compara con el día de venta anterior (" + ddmm(ka, da) + ") hasta la misma hora."));
@@ -416,17 +451,15 @@
   function pagBacklog(cuerpo) {
     const BK = backlog().map(f => ({ ...f, dias: diasDesde(f) }));
     const tramo = f => TRAMOS.findIndex(([a, b]) => f.dias >= a && f.dias <= b);
+    const tramos = l => { const a = TRAMOS.map(() => 0); for (const f of l) a[tramo(f)] += 1; return a; };
     const g = new Map();
     for (const f of BK) { const k = llave(f, S.seg); if (!g.has(k)) g.set(k, TRAMOS.map(() => 0)); g.get(k)[tramo(f)] += 1; }
-    const tot = new Map([...g].map(([k, v]) => [k, v.reduce((a, b) => a + b, 0)]));
-    const llaves = ordenar(g.keys(), tot);
     const max = Math.max(1, ...[...g.values()].flat());
-    const cab = [[{ t: nomSeg(), cls: "izq" }, ...TRAMOS.map(t => ({ t: t[2] })), { t: "Total", cls: "st" }, { t: "Caídas (+" + X.B.caida_dias + " días)" }]];
+    const cab = [[{ t: nomCol(), cls: "izq" }, ...TRAMOS.map(t => ({ t: t[2] })), { t: "Total", cls: "st" }, { t: "Caídas (+" + X.B.caida_dias + " días)" }]];
     const linea = (nombre, arr, cls, conCalor) => { const t = arr.reduce((a, b) => a + b, 0), cai = arr.slice(2).reduce((a, b) => a + b, 0);
       return fila([{ t: nombre, cls: "izq" }, ...arr.map((v, i) => ({ t: v ? n0(v) : "", bg: conCalor && i >= 2 ? calor(v, max, "214, 69, 53") : null })),
         { t: n0(t), cls: "st" }, { t: n0(cai), cls: cai ? "mal" : "" }], cls); };
-    const totArr = TRAMOS.map((_, i) => [...g.values()].reduce((a, v) => a + v[i], 0));
-    const filasT = llaves.map(k => linea(k, g.get(k), "", true)).concat([linea("Total", totArr, "total", false)]);
+    const filasT = jerarquia({ B: BK }, (k, sb) => linea(k, tramos(sb.B), "", true), sb => sb.B.length).concat([linea("Total", tramos(BK), "total", false)]);
     const kp = c("div", "pn-kpis");
     kp.append(kpi("Por instalar", n0(BK.length), "Al " + ddmm(mk(X.cv.y, X.cv.m), X.cv.d), ""),
       kpi("Caídas", n0(BK.filter(f => f.dias > X.B.caida_dias).length), "Más de " + X.B.caida_dias + " días sin instalar", "mal"),
@@ -450,15 +483,12 @@
     if (!esV && !instOk(S.mes)) { cuerpo.append(tarjeta("Planes", [], "Este mes no tiene instalaciones completas en la base.")); return; }
     const lista = esV ? ventas() : insts();
     const tarifas = [...contar(lista, f => f.t)].sort((a, b) => b[1] - a[1]).map(x => x[0]);
-    const g = new Map();
-    for (const f of lista) { const k = llave(f, S.seg); if (!g.has(k)) g.set(k, []); g.get(k).push(f); }
-    const llaves = ordenar(g.keys(), new Map([...g].map(([k, v]) => [k, v.length])));
     const P = X.B.precios;
     const linea = (nombre, l, cls) => { const con = l.filter(f => P[f.t]); const arpu = con.length ? con.reduce((a, f) => a + P[f.t], 0) / con.length : null;
       return fila([{ t: nombre, cls: "izq" }, ...tarifas.map(t => { const n = l.filter(f => f.t === t).length; return { t: n ? n0(n) : "" }; }), { t: n0(l.length), cls: "st" },
         { t: arpu ? "S/ " + arpu.toFixed(1) : "—" }, { t: l.length ? pc(l.filter(f => f.t === "1000 MBPS ONLY").length / l.length) : "" }], cls); };
-    const cab = [[{ t: nomSeg(), cls: "izq" }, ...tarifas.map(t => ({ t: t.replace(/MBPS/g, "Mbps").replace(/ ONLY/, "").replace(/\+/, "+ ") })), { t: "Total", cls: "st" }, { t: "ARPU de lista" }, { t: "% plan S/ 99" }]];
-    const filasT = llaves.map(k => linea(k, g.get(k))).concat([linea("Total", lista, "total")]);
+    const cab = [[{ t: nomCol(), cls: "izq" }, ...tarifas.map(t => ({ t: t.replace(/MBPS/g, "Mbps").replace(/ ONLY/, "").replace(/\+/, "+ ") })), { t: "Total", cls: "st" }, { t: "ARPU de lista" }, { t: "% plan S/ 99" }]];
+    const filasT = jerarquia({ L: lista }, (k, sb) => linea(k, sb.L), sb => sb.L.length).concat([linea("Total", lista, "total")]);
     const sinPrecio = tarifas.filter(t => !P[t]);
     cuerpo.append(tarjeta((esV ? "Ventas" : "Instaladas") + " por plan · " + nombreMes(S.mes), tabla(esV ? "v" : "i", cab, filasT),
       "ARPU de lista con el precio de la oferta de diciembre." + (sinPrecio.length ? " Sin precio cargado (no entran en el ARPU): " + sinPrecio.join(", ") + "." : "")));
@@ -475,6 +505,16 @@
     return w;
   }
   const unicos = arr => [...new Set(arr)].filter(Boolean).sort((a, b) => a.localeCompare(b));
+  function botonesArbol() {
+    if (SIN_SEG.has(S.pag) || !esJer() || S.seg === "vend") return [];
+    const caja = c("div", "pn-arbol");
+    const ab = c("button", null, "Abrir todo"); ab.type = "button";
+    ab.addEventListener("click", () => { S.todo = true; S.cerrados.clear(); pintar(); });
+    const ce = c("button", null, "Cerrar todo"); ce.type = "button";
+    ce.addEventListener("click", () => { S.todo = false; S.abiertos.clear(); S.cerrados.clear(); pintar(); });
+    caja.append(ab, ce);
+    return [caja];
+  }
   function pintarFiltros() {
     const D = X.dims;
     const enC = D.filter(d => !S.canal || d.canal === S.canal);
@@ -495,7 +535,7 @@
       select("Supervisor", S.sup, unicos(enJ.map(d => d.sup)).map(k => [k, k]), "Todos", v => { S.sup = v; if (S.vend && v && !D.some(d => d.sup === v && d.n === S.vend)) S.vend = ""; pintar(); }),
       select("Vendedor", S.vend, unicos(enS.map(d => d.n)).map(k => [k, k]), "Todos", v => { S.vend = v; pintar(); }),
       select("Ver por", S.seg, SEGS, null, v => { S.seg = v; pintar(); }, SIN_SEG.has(S.pag) ? "oculto" : ""),
-      reset);
+      ...botonesArbol(), reset);
   }
   function pintar() {
     if (S.d2 > diasMes(S.mes)) S.d2 = diasMes(S.mes);
@@ -515,7 +555,7 @@
     try { B = await cargar(); } catch (e) { B = null; }
     if (!B) { app.replaceChildren(c("div", "vacio", "No pudimos cargar el tablero. Intenta otra vez en un momento.")); return; }
     X = preparar(B);
-    S = { pag: "meta", mes: B.mes, d1: 1, d2: diasMes(B.mes), canal: "", jefe: "", sup: "", vend: "", seg: "canal", modo: "dia", mirada: "vent" };
+    S = { pag: "meta", mes: B.mes, d1: 1, d2: diasMes(B.mes), canal: "", jefe: "", sup: "", vend: "", seg: "canal", modo: "dia", mirada: "vent", abiertos: new Set(), cerrados: new Set(), todo: false };
     raiz = c("div", "pn");
     const nav = c("nav", "pn-nav");
     const logo = c("img", "pn-logo"); logo.src = "logo-alcanzaaz.png"; logo.alt = "AlcanZAAZ";
