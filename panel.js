@@ -133,13 +133,14 @@
     const tablas = [].concat(cuerpo).filter(x => x && x.tagName === "TABLE");
     if (tablas.length) {
       const msg = c("span", "pn-copiado");
-      const b = c("button", "pn-copiar", "Copiar"); b.type = "button";
-      b.addEventListener("click", async () => {
-        try { await navigator.clipboard.writeText(tablas.map(aTexto).join("\n\n")); msg.textContent = "Copiada: pégala en Excel o en un correo"; }
-        catch (e) { msg.textContent = "No se pudo copiar"; }
-        setTimeout(() => { msg.textContent = ""; }, 2500);
+      const avisar = t => { msg.textContent = t; setTimeout(() => { msg.textContent = ""; }, 3500); };
+      const bi = c("button", "pn-copiar", "Copiar imagen"); bi.type = "button"; bi.title = "Foto del cuadro para enviar por WhatsApp";
+      bi.addEventListener("click", () => { compartirImagen(tablas[0], titulo, nota).then(avisar).catch(() => avisar("No se pudo generar la imagen")); });
+      const bt = c("button", "pn-copiar pn-texto", "Texto"); bt.type = "button"; bt.title = "Copiar como texto para Excel";
+      bt.addEventListener("click", async () => {
+        try { await navigator.clipboard.writeText(tablas.map(aTexto).join("\n\n")); avisar("Texto copiado: pégalo en Excel"); } catch (e) { avisar("No se pudo copiar"); }
       });
-      h.append(msg, b);
+      h.append(msg, bi, bt);
     }
     s.append(h);
     if (nota) s.append(c("p", "pn-nota", nota));
@@ -148,6 +149,70 @@
       if (x.tagName === "TABLE") { const w = c("div", "pn-scroll"); w.append(x); s.append(w); } else s.append(x);
     }
     return s;
+  }
+  // ---- foto del cuadro (PNG) para WhatsApp: se dibuja celda por celda con sus colores reales
+  function resumenFiltros() {
+    const p = [S.meses.map(nombreMes).join(", ")];
+    if (S.d1 > 1 || S.d2 < 31) p.push("días " + S.d1 + " al " + S.d2);
+    if (S.dows.length < 7) p.push(S.dows.map(w => DS[w]).join(" "));
+    if (S.hora < 24) p.push("hasta las " + String(S.hora).padStart(2, "0") + ":00");
+    for (const v of [S.canal, S.jefe, S.sup, S.vend]) if (v) p.push(v);
+    return p.join(" · ");
+  }
+  function dibujarTabla(t, titulo, nota) {
+    const sc = t.parentElement, sl = sc.scrollLeft, st = sc.scrollTop;
+    sc.scrollLeft = 0; sc.scrollTop = 0;
+    const base = t.getBoundingClientRect(), W = Math.ceil(base.width), Ht = Math.ceil(base.height);
+    const PAD = 24, CAB = 58 + (nota ? 18 : 0), PIE = 34, ESC = 2, ancho = Math.max(W + PAD * 2, 560);
+    const cv = document.createElement("canvas");
+    cv.width = ancho * ESC; cv.height = (Ht + CAB + PIE + PAD) * ESC;
+    const g = cv.getContext("2d"); g.scale(ESC, ESC);
+    g.fillStyle = "#FFFFFF"; g.fillRect(0, 0, ancho, Ht + CAB + PIE + PAD);
+    g.fillStyle = "#F8C32C"; g.fillRect(0, 0, 6, Ht + CAB + PIE + PAD);
+    g.textBaseline = "alphabetic"; g.textAlign = "left";
+    g.fillStyle = "#1F1C4D"; g.font = "800 18px Barlow, sans-serif"; g.fillText(titulo, PAD, PAD + 14);
+    g.fillStyle = "#6E6B92"; g.font = "600 12px Barlow, sans-serif"; g.fillText(resumenFiltros(), PAD, PAD + 32);
+    if (nota) { g.fillStyle = "#8A87AA"; g.font = "500 11px Barlow, sans-serif"; g.fillText(nota.length > 190 ? nota.slice(0, 187) + "…" : nota, PAD, PAD + 50, ancho - PAD * 2); }
+    const oy = CAB;
+    for (const cel of t.querySelectorAll("th, td")) {
+      const r = cel.getBoundingClientRect(), x = r.left - base.left + PAD, y = r.top - base.top + oy, cs = getComputedStyle(cel);
+      let bg = cs.backgroundColor;
+      if (!bg || bg === "transparent" || bg === "rgba(0, 0, 0, 0)") bg = "#FFFFFF";
+      g.fillStyle = bg; g.fillRect(x, y, r.width + 0.5, r.height + 0.5);
+      if (cel.tagName === "TD") { g.fillStyle = "#EFEEF6"; g.fillRect(x, y + r.height - 1, r.width, 1); }
+      const nodo = cel.dataset.txt !== undefined;
+      const txt = (nodo ? cel.dataset.txt : cel.textContent).trim();
+      if (!txt) continue;
+      g.font = cs.fontWeight + " " + cs.fontSize + " " + cs.fontFamily;
+      g.fillStyle = cs.color; g.textBaseline = "middle";
+      const pl = parseFloat(cs.paddingLeft) + (nodo ? 24 : 0), pr = parseFloat(cs.paddingRight), cy = y + r.height / 2 + 0.5;
+      if (cs.textAlign === "center") { g.textAlign = "center"; g.fillText(txt, x + r.width / 2, cy, Math.max(10, r.width - 4)); }
+      else if (cs.textAlign === "right") { g.textAlign = "right"; g.fillText(txt, x + r.width - pr, cy, Math.max(10, r.width - pl - pr)); }
+      else { g.textAlign = "left"; g.fillText(txt, x + pl, cy, Math.max(10, r.width - pl - pr)); }
+    }
+    g.textAlign = "left"; g.textBaseline = "alphabetic"; g.fillStyle = "#8A87AA"; g.font = "600 11px Barlow, sans-serif";
+    g.fillText("AlcanZAAZ · Tablero de venta · Ventas al " + ddmm(mk(X.cv.y, X.cv.m), X.cv.d) + " " + hhmm(X.cv) + " · Instaladas al " + ddmm(mk(X.ci.y, X.ci.m), X.ci.d) + " " + hhmm(X.ci),
+      PAD, oy + Ht + 22);
+    sc.scrollLeft = sl; sc.scrollTop = st;
+    return new Promise((ok, mal) => cv.toBlob(b => b ? ok(b) : mal(new Error("sin imagen")), "image/png"));
+  }
+  async function compartirImagen(t, titulo, nota) {
+    const nombre = (titulo.replace(/[^\wÁÉÍÓÚáéíóúÑñ ]+/g, " ").replace(/\s+/g, " ").trim() || "cuadro") + ".png";
+    const tactil = window.matchMedia && matchMedia("(pointer: coarse)").matches;
+    if (!tactil && window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
+      try {  // la promesa va dentro del ClipboardItem para no perder el clic (Safari)
+        await navigator.clipboard.write([new ClipboardItem({ "image/png": dibujarTabla(t, titulo, nota) })]);
+        return "Imagen copiada: pégala en WhatsApp con Ctrl+V";
+      } catch (e) { console.error("imagen al portapapeles:", e); }
+    }
+    const blob = await dibujarTabla(t, titulo, nota);
+    const archivo = new File([blob], nombre, { type: "image/png" });
+    if (navigator.canShare && navigator.canShare({ files: [archivo] })) {
+      try { await navigator.share({ files: [archivo], title: titulo }); return "Lista para enviar"; } catch (e) { if (e && e.name === "AbortError") return ""; }
+    }
+    const a = c("a"); a.href = URL.createObjectURL(blob); a.download = nombre; document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    return "Imagen descargada: adjúntala en WhatsApp";
   }
   function kpi(titulo, valor, pie, tono) {
     const k = c("div", "pn-kpi " + (tono || ""));
