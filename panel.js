@@ -253,39 +253,55 @@
       const comp = lista.filter(f => f.idd <= ultCompleto).length;
       return Math.max(lista.length, Math.round(comp + (diasComp ? comp / diasComp : 0) * diasResto));
     };
-    const bloque = (li, lv, lb, cuota) => {
+    // meses anteriores a la misma altura (mismos días de venta y misma hora del corte)
+    const aI = altura(false), aV = altura(true);
+    const limA = (a, m) => mes === a.k ? { dia: diaN(m, a.n), lim: a.lim } : { dia: 31, lim: 1440 };
+    const prevI = X.B.meses_inst.filter(m => m < mes && S.meses.includes(m)).reverse();
+    const prevV = X.B.meses_venta.filter(m => m < mes && S.meses.includes(m)).reverse();
+    const deMes = (esV, m) => { const ev = evento(esV), L = limA(esV ? aV : aI, m);
+      return X.filas.filter(f => { if (!pasa(f.dim)) return false; const e = ev(f); return !!e && e.m === m && okHora(e.min) && antesDe(e, L); }); };
+    const extra = {};
+    prevI.forEach(m => { extra["I" + m] = deMes(false, m); });
+    prevV.forEach(m => { extra["V" + m] = deMes(true, m); });
+    const bloque = (li, lv, lb, cuota, sb) => {
       const cp = cuota * fraccion, obj = cuota * fraccionHoy;
-      return { cuota: cp, obj, inst: li.length, proy: proyectar(li), vent: lv.length, pend: lb.length };
+      return { cuota: cp, obj, inst: li.length, proy: proyectar(li), vent: lv.length, pend: lb.length,
+               pI: prevI.map(m => sb["I" + m].length), pV: prevV.map(m => sb["V" + m].length) };
     };
     const segOk = ["canal", "jefe", "sup", "vend"].includes(S.seg);
     const cuotaDe = path => segOk ? U.filter(u => cumple(u, path)).reduce((a, u) => a + u.cuota, 0) : 0;
-    const tot = bloque(I, V, BK, U.reduce((a, u) => a + u.cuota, 0));
+    const tot = bloque(I, V, BK, U.reduce((a, u) => a + u.cuota, 0), extra);
 
     // indicadores
     const kp = c("div", "pn-kpis");
     if (conCuota && ok) {
-      kp.append(kpi("Instaladas", n0(tot.inst), "Objetivo a la fecha " + n0(Math.round(tot.obj)), ""),
+      kp.append(kpi("Instaladas", n0(tot.inst), "Objetivo a la fecha " + n0(Math.round(tot.obj)) + prevI.map((m, i) => " · vs " + MESC[parte(m)[1]].toLowerCase() + " " + flecha(varP(tot.inst, tot.pI[i]))).join(""), ""),
         kpi("Avance vs objetivo", pc(tot.obj ? tot.inst / tot.obj : null), (tot.inst - Math.round(tot.obj) >= 0 ? "+" : "") + n0(tot.inst - Math.round(tot.obj)) + " instaladas", tono(tot.obj ? tot.inst / tot.obj : null)),
         kpi("Proyección de cierre", n0(tot.proy), pc(tot.cuota ? tot.proy / tot.cuota : null) + " de la cuota (" + n0(Math.round(tot.cuota)) + ")", tono(tot.cuota ? tot.proy / tot.cuota : null)));
     } else kp.append(kpi("Instaladas", ok ? n0(tot.inst) : "—", ok ? "" : "Sin instalaciones completas de este mes", ""));
-    kp.append(kpi("Ventas", n0(tot.vent), "Sin anuladas", ""), kpi("Por instalar hoy", n0(tot.pend), "Pendientes al corte", ""));
+    kp.append(kpi("Ventas", n0(tot.vent), prevV.length ? prevV.map((m, i) => "vs " + MESC[parte(m)[1]].toLowerCase() + " " + flecha(varP(tot.vent, tot.pV[i]))).join(" · ") : "Sin anuladas", ""), kpi("Por instalar hoy", n0(tot.pend), "Pendientes al corte", ""));
     cuerpo.append(kp);
 
     // tabla de cumplimiento
     const cab = [[{ t: nomCol(), cls: "izq" }, ...(conCuota ? [{ t: fraccion < 1 ? "Cuota del período" : "Cuota" }, { t: "Objetivo a la fecha" }] : []),
-      { t: "Instaladas" }, ...(conCuota ? [{ t: "Dif." }, { t: "% vs objetivo" }, { t: "Proyección" }, { t: "% proyección" }] : []), { t: "Ventas" }, { t: "Por instalar" }]];
+      { t: "Instaladas", cls: "st" }, ...(conCuota ? [{ t: "Dif." }, { t: "% vs objetivo" }, { t: "Proyección" }, { t: "% proyección" }] : []),
+      ...prevI.flatMap(m => [{ t: "Inst. " + MESC[parte(m)[1]].toLowerCase() }, { t: "Var. " + MESC[parte(m)[1]].toLowerCase() }]),
+      { t: "Ventas", cls: "st" }, ...prevV.flatMap(m => [{ t: "Ventas " + MESC[parte(m)[1]].toLowerCase() }, { t: "Var. " + MESC[parte(m)[1]].toLowerCase() }]), { t: "Por instalar" }]];
     const linea = (nombre, b, cls) => fila([{ t: nombre, cls: "izq" },
       ...(conCuota ? [{ t: b.cuota ? n0(Math.round(b.cuota)) : "—" }, { t: b.cuota ? n0(Math.round(b.obj)) : "—" }] : []),
-      { t: ok ? n0(b.inst) : "—" },
+      { t: ok ? n0(b.inst) : "—", cls: "st" },
       ...(conCuota ? [{ t: b.cuota ? sg(b.inst - Math.round(b.obj)) : "", cls: b.cuota ? (b.inst >= Math.round(b.obj) ? "ok" : "mal") : "" },
         { t: b.obj ? pc(b.inst / b.obj) : "—", cls: "pill " + tono(b.obj ? b.inst / b.obj : null) },
         { t: n0(b.proy) }, { t: b.cuota ? pc(b.proy / b.cuota) : "—", cls: "pill " + tono(b.cuota ? b.proy / b.cuota : null) }] : []),
-      { t: n0(b.vent) }, { t: n0(b.pend) }], cls);
-    const filasT = jerarquia({ I, V, BK }, (k, sb, p) => linea(k, bloque(sb.I, sb.V, sb.BK, cuotaDe(p))),
-      (sb, p) => { const b = bloque(sb.I, sb.V, sb.BK, cuotaDe(p)); return b.obj ? b.inst / b.obj : -1 + b.inst / 1e6; }, segOk && conCuota ? U : [])
+      ...b.pI.flatMap(p => [{ t: n0(p), cls: "tenue" }, p >= 3 || cls === "total" ? vcel(varP(b.inst, p)) : { t: "—" }]),
+      { t: n0(b.vent), cls: "st" }, ...b.pV.flatMap(p => [{ t: n0(p), cls: "tenue" }, p >= 3 || cls === "total" ? vcel(varP(b.vent, p)) : { t: "—" }]),
+      { t: n0(b.pend) }], cls);
+    const filasT = jerarquia({ I, V, BK, ...extra }, (k, sb, p) => linea(k, bloque(sb.I, sb.V, sb.BK, cuotaDe(p), sb)),
+      (sb, p) => { const b = bloque(sb.I, sb.V, sb.BK, cuotaDe(p), sb); return b.obj ? b.inst / b.obj : -1 + b.inst / 1e6; }, segOk && conCuota ? U : [])
       .concat([linea("Total", tot, "total")]);
     const notaSeg = conCuota && !segOk ? "La cuota está por vendedor, supervisor y canal: con esta vista se muestra solo en el total." :
-      conCuota ? "Objetivo a la fecha: la cuota repartida en días de venta (lunes a sábado sin feriados) hasta el " + ddmm(mes, ult) + ". Proyección con el ritmo de los días completos." :
+      conCuota ? "Objetivo a la fecha: la cuota repartida en días de venta (lunes a sábado sin feriados) hasta el " + ddmm(mes, ult) + ". Proyección con el ritmo de los días completos." +
+        (prevI.length || prevV.length ? " Meses anteriores a la misma altura: los primeros " + aI.n + " días de venta, hasta la misma hora del corte. Octubre no tiene instaladas completas en la base." : "") :
       "La cuota cargada es la de " + MESL[parte(X.B.mes)[1]] + "; en otros meses se muestran solo los resultados.";
     cuerpo.append(tarjeta("Cumplimiento por " + nomSeg().toLowerCase(), tabla("n", cab, filasT), notaSeg));
     const grid = c("div", "pn-grid2 meta");
