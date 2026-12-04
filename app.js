@@ -56,7 +56,7 @@ function aB64(u8) { return btoa(String.fromCharCode(...u8)); }
 const GUARDADO = "alcanzaaz_sesion";
 function leerSesion() { try { return JSON.parse(localStorage.getItem(GUARDADO)); } catch (e) { return null; } }
 function guardarSesion(s) { try { localStorage.setItem(GUARDADO, JSON.stringify(s)); } catch (e) { /* sin almacenamiento: se pide cada vez */ } }
-function salir() { try { localStorage.removeItem(GUARDADO); } catch (e) { /* nada que borrar */ } lado.replaceChildren(); document.getElementById("salir").hidden = true; const ac = document.getElementById("actualizado"); if (ac) ac.remove(); const bz = document.getElementById("buzon-btn"); if (bz) bz.remove(); panelCache = null; login(); }
+function salir() { try { localStorage.removeItem(GUARDADO); } catch (e) { /* nada que borrar */ } lado.replaceChildren(); document.getElementById("salir").hidden = true; llaveActual = null; document.body.classList.remove("en-tablero"); const bt = document.getElementById("btn-tablero"); if (bt) bt.remove(); const ac = document.getElementById("actualizado"); if (ac) ac.remove(); const bz = document.getElementById("buzon-btn"); if (bz) bz.remove(); panelCache = null; login(); }
 
 // la llave sale del usuario y la clave; el archivo se llama con su SHA-256 (igual que el script que publica)
 async function llaveDe(usuario, clave) {
@@ -120,6 +120,7 @@ function login(error) {
       const d = await abrir(llave);
       if (!d) return login("Usuario o clave incorrectos. Revisa con tu supervisor.");
       guardarSesion({ k: aB64(llave) });
+      llaveActual = llave;
       mostrar(d);
     } catch (e) {
       login("No pudimos abrir tu partida. Intenta otra vez.");
@@ -134,7 +135,8 @@ async function cargar() {
   const s = leerSesion();
   if (!s || !s.k) return login();
   try {
-    const d = await abrir(b64(s.k));
+    llaveActual = b64(s.k);
+    const d = await abrir(llaveActual);
     if (!d) return salir();
     mostrar(d);
   } catch (e) {
@@ -195,6 +197,13 @@ function vistaVendedor(d) {
   const tn = el("div");
   tn.append(el("b", null, nombreNivel(d.canal, v.nivel)), el("span", null, soles(v.unitario) + " por cada venta sobre tu cuota"));
   nivel.append(medalla(v.nivel, true), tn);
+  if (d.dia_corte && v.hoy !== undefined) {
+    const dif = v.hoy - v.ayer_hora;
+    const lh = el("div", "hoy-linea " + (dif > 0 ? "ok" : dif < 0 ? "mal" : ""));
+    lh.append(el("b", null, "El " + d.dia_corte + " hasta las " + d.hora_corte + ": " + v.hoy + (v.hoy === 1 ? " instalación" : " instalaciones")),
+      document.createTextNode(" · el " + d.dia_ayer + " a esa hora: " + v.ayer_hora));
+    quien.append(lh);
+  }
   jug.append(quien, proximoNivel(d, v), nivel);
   nodos.push(jug);
   if (d.pendiente) nodos.push(el("div", "aviso ancha", "Tu avance de " + d.mes.toLowerCase() + " se carga apenas llegue el primer reporte de instalaciones. Tu cuota y tu nivel ya están listos."));
@@ -366,6 +375,10 @@ function resumenEquipo(d) {
     d.pendiente ? ["diana", String(t.cuota), "instalaciones de cuota en el mes"] : ["sube", (dif > 0 ? "+" : "") + dif, "esta semana vs la pasada"],
     ["regalo", soles(ganado), "acelerador ganado"],
   ];
+  if (d.dia_corte && t.hoy !== undefined) {
+    const dif = t.hoy - t.ayer_hora;
+    lista.unshift(["rayo", t.hoy + " (" + (dif >= 0 ? "+" : "") + dif + ")", "el " + d.dia_corte + " hasta las " + d.hora_corte + " · el " + d.dia_ayer + " a esa hora: " + t.ayer_hora]);
+  }
   for (const [ico, num, lbl] of lista) {
     const k = el("div", "kpi");
     const ic = el("div", "kpi-ico");
@@ -506,10 +519,12 @@ function vistaEquipo(d) {
 }
 
 // ------------------------------------------------------------------------------------- oferta y niveles
-function mostrar(d) {
+function mostrar(d, ops) {
   document.body.classList.remove("en-login");
-  registrarIngreso(d);
+  document.body.classList.remove("en-tablero");
+  if (!(ops && ops.sinRegistro)) registrarIngreso(d);
   botonBuzon(d);
+  botonTablero(d);
   if (d.tipo === "vendedor") vistaVendedor(d); else vistaEquipo(d);
   const nivel = d.tipo === "vendedor" ? d.vendedor.nivel : null;
   // en el celular: dos botones que abren la oferta y los niveles; en la computadora van en la columna derecha
@@ -946,6 +961,308 @@ function aMeta(raiz) {
     for (const [r, x] of cambios) t = t.replace(r, x);
     if (t !== n.nodeValue) n.nodeValue = t;
   }
+}
+
+
+// ------------------------------------------------------------------------------------- tablero de venta (solo gerencia)
+let llaveActual = null;
+const n0 = x => (x === null || x === undefined) ? "—" : Number(x).toLocaleString("es-PE");
+const pctS = x => (x === null || x === undefined) ? "—" : (x > 0 ? "+" : "") + Math.round(x * 100) + "%";
+const MESES_TXT = { "01": "enero", "02": "febrero", "03": "marzo", "04": "abril", "05": "mayo", "06": "junio", "07": "julio",
+                    "08": "agosto", "09": "septiembre", "10": "octubre", "11": "noviembre", "12": "diciembre" };
+
+async function abrirTablero() {
+  if (!llaveActual) return null;
+  const base = new Uint8Array(llaveActual), extra = new TextEncoder().encode("tablero");
+  const junto = new Uint8Array(base.length + extra.length);
+  junto.set(base); junto.set(extra, base.length);
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", junto));
+  const id = Array.from(hash, b => b.toString(16).padStart(2, "0")).join("").slice(0, 32);
+  const r = await fetch("data/" + id + ".json", { cache: "no-store" });
+  if (!r.ok) return null;
+  const sobre = await r.json();
+  const k = await crypto.subtle.importKey("raw", base, "AES-GCM", false, ["decrypt"]);
+  const plano = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(sobre.n) }, k, b64(sobre.c));
+  return JSON.parse(new TextDecoder().decode(plano));
+}
+
+function botonTablero(d) {
+  const viejo = document.getElementById("btn-tablero");
+  if (viejo) viejo.remove();
+  if (!d.lector) return;
+  const der = document.querySelector("header .der");
+  const b = el("button", "salir-top tablero-btn");
+  b.id = "btn-tablero";
+  b.type = "button";
+  const pintarTexto = () => { b.textContent = document.body.classList.contains("en-tablero") ? "Ver equipos" : "Tablero de venta"; };
+  pintarTexto();
+  b.addEventListener("click", () => {
+    if (document.body.classList.contains("en-tablero")) {
+      document.body.classList.remove("en-tablero");
+      mostrar(d, { sinRegistro: true });
+    } else {
+      document.body.classList.add("en-tablero");
+      vistaTablero();
+      pintarTexto();
+    }
+  });
+  if (der) der.prepend(b);
+}
+
+const TONOS = { alerta: ["fuego", "Alerta"], ojo: ["diana", "Ojo"], bien: ["sube", "Bien"], info: ["estrella", "Dato"] };
+
+async function vistaTablero() {
+  app.replaceChildren(el("div", "vacio", "Cargando el tablero…"));
+  lado.replaceChildren();
+  let t = null;
+  try { t = await abrirTablero(); } catch (e) { t = null; }
+  if (!t) { app.replaceChildren(el("div", "vacio", "No pudimos cargar el tablero. Intenta otra vez en un momento.")); return; }
+  const mesTxt = MESES_TXT[t.mes.slice(5)], antTxt = MESES_TXT[t.mes_ant.slice(5)];
+  const nodos = [];
+  const cab = bloque("tab-cab");
+  cab.append(el("div", "hola", "Tablero de venta · " + mesTxt.charAt(0).toUpperCase() + mesTxt.slice(1) + " " + t.mes.slice(0, 4)),
+    el("div", "sub", "Instaladas al " + t.corte_inst + " · Ventas al " + t.corte_venta + " · Día " + t.dias_hechos + " de " + t.dias_total +
+      " días de venta (quedan " + t.dias_quedan + ")"));
+  nodos.push(cab);
+
+  // lo que hay que saber hoy
+  const h = bloque("tab-hallazgos", "Lo que hay que saber hoy", "diana");
+  const lista = el("div", "hallazgos");
+  for (const x of t.hallazgos) {
+    const [ico, tag] = TONOS[x.tono] || TONOS.info;
+    const f = el("div", "hallazgo " + x.tono);
+    const i = el("div", "hallazgo-ico"); i.append(icono(ico));
+    f.append(i, el("span", "hallazgo-tag", tag), el("p", null, x.texto));
+    lista.append(f);
+  }
+  h.append(lista);
+  nodos.push(h);
+
+  // indicadores de las dos miradas
+  const T = t.total;
+  const kp = el("div", "tab-kpis");
+  const grupo = (titulo, sub, items) => {
+    const g = bloque("tab-grupo");
+    g.append(el("div", "tab-grupo-tit", titulo), el("div", "nota", sub));
+    const r = el("div", "tab-grupo-items");
+    for (const [num, lbl, cls] of items) { const k = el("div", "tab-kpi " + (cls || "")); k.append(el("b", null, num), el("span", null, lbl)); r.append(k); }
+    g.append(r);
+    return g;
+  };
+  const sem = p => p === null ? "" : p >= 1 ? "ok" : p >= 0.9 ? "medio" : "mal";
+  kp.append(
+    grupo("Instaladas", "Por fecha de instalación: lo que cuenta para la cuota", [
+      [n0(T.inst) + " de " + n0(T.cuota), Math.round(T.avance * 100) + "% de la cuota"],
+      [n0(T.cierre), "cierre a este ritmo (" + Math.round(T.cierre_pct * 100) + "%)", sem(T.cierre_pct)],
+      [T.lleva, "lleva hoy · necesita " + T.necesita],
+      [pctS(T.vs_ant), "frente a " + antTxt + " en los mismos días", T.vs_ant >= 0 ? "ok" : "mal"],
+      (() => { const h = t.horas.inst, c = h.canales.Total, d = c.n_hoy - c.n_ayer_hora;
+        return [n0(c.n_hoy) + " (" + (d >= 0 ? "+" : "") + n0(d) + ")", "el " + h.hoy + " hasta las " + h.hora + " · el " + h.ayer + " a esa hora: " + n0(c.n_ayer_hora), d >= 0 ? "ok" : "mal"]; })()]),
+    grupo("Ventas", "Por fecha de venta: lo que entra", [
+      [n0(T.vend), "vendidas en el mes"],
+      [n0(T.vend_inst) + " · " + n0(T.vend_pend), "instaladas · por instalar"],
+      [pctS(T.vs_ant_v), "frente a " + antTxt + " en los mismos días", T.vs_ant_v >= 0 ? "ok" : "mal"],
+      [n0(T.pend + T.caidas), n0(T.pend) + " recientes · " + n0(T.caidas) + " caídas (+" + t.caida_dias + " días)", T.caidas ? "mal" : ""],
+      (() => { const h = t.horas.vent, c = h.canales.Total, d = c.n_hoy - c.n_ayer_hora;
+        return [n0(c.n_hoy) + " (" + (d >= 0 ? "+" : "") + n0(d) + ")", "el " + h.hoy + " hasta las " + h.hora + " · el " + h.ayer + " a esa hora: " + n0(c.n_ayer_hora), d >= 0 ? "ok" : "mal"]; })()]));
+  nodos.push(kp);
+
+  // mirada, canal, gráfico y tabla
+  const mir = bloque("tab-mirada");
+  const controles = el("div", "tab-controles");
+  const seg = el("div", "pestanas");
+  let mirada = "inst", canal = "Total";
+  for (const [k, txt] of [["inst", "Instaladas · fecha de instalación"], ["vent", "Ventas · fecha de venta"]]) {
+    const b = el("button", k === mirada ? "activa" : null, txt); b.type = "button"; b.dataset.k = k;
+    b.addEventListener("click", () => { mirada = k; pintar(); });
+    seg.append(b);
+  }
+  const selCanal = el("select", "orden-sel");
+  for (const c of ["Total", ...t.arbol.map(x => x.nombre)]) { const o = el("option", null, c); o.value = c; selCanal.append(o); }
+  selCanal.addEventListener("change", () => { canal = selCanal.value; pintar(); });
+  controles.append(seg, selCanal);
+  const zonaGraf = el("div", "tab-graf"), zonaTabla = el("div", "tab-tabla");
+  mir.append(controles, zonaGraf, zonaTabla);
+  nodos.push(mir);
+  const pintar = () => {
+    for (const b of seg.children) b.classList.toggle("activa", b.dataset.k === mirada);
+    zonaGraf.replaceChildren(graficoHoras(t, canal, mirada), grafico(t, canal, mirada, antTxt));
+    zonaTabla.replaceChildren(tablaArbol(t, mirada, antTxt, canal));
+  };
+  pintar();
+
+  nodos.push(bloquePendientes(t));
+  nodos.push(bloqueMezcla(t, antTxt));
+  nodos.push(el("div", "pie ancha", "Instalada: orden de instalación o reinstalación ejecutada. Por instalar: orden registrada sin ejecutar; caída si pasan más de " +
+    t.caida_dias + " días. Cuotas: Campo y Verticales oficiales; Call center, CCI, Dealer y Otros, cuota de diciembre por canal."));
+  app.replaceChildren(...nodos);
+}
+
+function graficoHoras(t, canal, mirada) {
+  const h = t.horas[mirada], c = h.canales[canal];
+  const W = 640, H = 200, P = { l: 30, r: 120, t: 12, b: 24 };
+  const maxY = Math.max(1, ...c.hoy.filter(v => v !== null), ...c.ayer, ...c.mes_ant);
+  const x = i => P.l + (i / 23) * (W - P.l - P.r), y = v => H - P.b - (v / maxY) * (H - P.t - P.b);
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("class", "graf"); svg.setAttribute("role", "img");
+  const linea = (vals, cls) => {
+    const pts = vals.map((v, i) => v === null ? null : `${x(i).toFixed(1)},${y(v).toFixed(1)}`).filter(Boolean);
+    const p = document.createElementNS(ns, "polyline"); p.setAttribute("points", pts.join(" ")); p.setAttribute("class", cls); svg.append(p);
+  };
+  const texto = (tx, ty, txt, cls) => { const e = document.createElementNS(ns, "text"); e.setAttribute("x", tx); e.setAttribute("y", ty); e.setAttribute("class", cls); e.textContent = txt; svg.append(e); };
+  for (const hh of [0, 6, 9, 12, 15, 18, 21, 23]) texto(x(hh), H - 6, hh + "h", "eje");
+  linea(c.mes_ant, "l-cuota"); texto(x(23) + 6, y(c.mes_ant[23]) + 4, h.mes_ant + " · " + n0(c.mes_ant[23]), "et-cuota");
+  linea(c.ayer, "l-ant"); texto(x(23) + 6, y(c.ayer[23]) + 4, h.ayer + " · " + n0(c.ayer[23]), "et-ant");
+  linea(c.hoy, "l-act");
+  const ult = c.hoy.reduce((a, v, i) => v !== null ? i : a, -1);
+  if (ult >= 0) {
+    const ci = document.createElementNS(ns, "circle"); ci.setAttribute("cx", x(ult)); ci.setAttribute("cy", y(c.hoy[ult])); ci.setAttribute("r", 4); ci.setAttribute("class", "p-act"); svg.append(ci);
+    texto(x(ult) + 8, y(c.hoy[ult]) - 6, h.hoy + " a las " + h.hora + ": " + n0(c.n_hoy), "et-act");
+  }
+  const caja = el("div");
+  caja.append(el("div", "tab-graf-tit", "Avance por hora · " + (mirada === "inst" ? "instalaciones" : "ventas") + " · " + canal),
+    el("div", "nota", "Acumulado del día hora por hora. Amarillo: " + h.hoy + " (hasta las " + h.hora + ") · gris: " + h.ayer + " (día de venta anterior) · lila: " + h.mes_ant + " (mismo día de venta del mes pasado). A esa hora: " +
+      h.ayer + " " + n0(c.n_ayer_hora) + " · " + h.mes_ant + " " + n0(c.n_mes_ant_hora) + "."), svg);
+  return caja;
+}
+
+function grafico(t, canal, mirada, antTxt) {
+  const s = t.series[canal];
+  const act = mirada === "inst" ? s.inst : s.vent, ant = mirada === "inst" ? s.inst_ant : s.vent_ant;
+  const dias = act.length, W = 640, H = 230, P = { l: 34, r: 86, t: 14, b: 26 };
+  const cuota = mirada === "inst" ? s.cuota : null;
+  const maxY = Math.max(1, ...act.filter(v => v !== null), ...ant, cuota || 0);
+  const x = i => P.l + (i / (dias - 1)) * (W - P.l - P.r), y = v => H - P.b - (v / maxY) * (H - P.t - P.b);
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.setAttribute("class", "graf");
+  svg.setAttribute("role", "img");
+  const linea = (vals, cls) => {
+    const pts = vals.map((v, i) => v === null ? null : `${x(i).toFixed(1)},${y(v).toFixed(1)}`).filter(Boolean);
+    if (pts.length < 1) return;
+    const p = document.createElementNS(ns, "polyline");
+    p.setAttribute("points", pts.join(" ")); p.setAttribute("class", cls);
+    svg.append(p);
+  };
+  const texto = (tx, ty, txt, cls) => { const e = document.createElementNS(ns, "text"); e.setAttribute("x", tx); e.setAttribute("y", ty); e.setAttribute("class", cls); e.textContent = txt; svg.append(e); };
+  for (const d of [1, 5, 10, 15, 20, 25, dias]) texto(x(d - 1), H - 8, String(d), "eje");
+  if (cuota) { linea([0, ...Array(dias - 2).fill(null), cuota].map((v, i) => i === 0 ? 0 : i === dias - 1 ? cuota : null), "l-cuota"); texto(x(dias - 1) + 6, y(cuota) + 4, "Cuota " + n0(cuota), "et-cuota"); }
+  linea(ant, "l-ant");
+  texto(x(dias - 1) + 6, y(ant[dias - 1]) + 4, antTxt.charAt(0).toUpperCase() + antTxt.slice(1) + " " + n0(ant[dias - 1]), "et-ant");
+  linea(act, "l-act");
+  const ult = act.reduce((a, v, i) => v !== null ? i : a, -1);
+  if (ult >= 0) {
+    const c = document.createElementNS(ns, "circle"); c.setAttribute("cx", x(ult)); c.setAttribute("cy", y(act[ult])); c.setAttribute("r", 4); c.setAttribute("class", "p-act"); svg.append(c);
+    texto(x(ult) + 8, y(act[ult]) - 6, "Al día " + (ult + 1) + ": " + n0(act[ult]), "et-act");
+  }
+  const caja = el("div");
+  caja.append(el("div", "tab-graf-tit", "Avance del mes · " + (mirada === "inst" ? "instaladas" : "ventas") + " · " + canal), el("div", "nota", (mirada === "inst" ? "Instaladas acumuladas" : "Ventas acumuladas (sin anuladas)") + " · " + canal +
+    (cuota ? " · la línea diagonal es el camino para llegar a la cuota" : "")), svg);
+  return caja;
+}
+
+function tablaArbol(t, mirada, antTxt, canalSel) {
+  const cols = mirada === "inst"
+    ? [["", ""], ["Cuota", "c"], ["Instaladas", "c"], ["Avance", "c"], ["Faltan", "c"], ["Lleva", "c"], ["Necesita", "c"], ["Cierre a este ritmo", "c"], ["vs " + antTxt, "c"]]
+    : [["", ""], ["Vendidas", "c"], ["Instaladas", "c"], ["Por instalar (del mes)", "c"], ["Caídas +" + t.caida_dias + " días", "c"], ["% instalado", "c"], ["vs " + antTxt, "c"]];
+  const tabla = el("table", "tabla-simple tab-arbol");
+  const thead = el("thead"), tr = el("tr");
+  for (const [h, c] of cols) tr.append(el("th", c || null, h));
+  thead.append(tr);
+  const tbody = el("tbody");
+  const sem = p => p === null || p === undefined ? "" : p >= 1 ? "ok" : p >= 0.9 ? "medio" : "mal";
+  const celdas = n => mirada === "inst" ? [
+    td(n0(n.cuota), "c tenue"), td(n0(n.inst), "c fuerte"),
+    td((() => { if (!n.cuota) return "—"; const b = el("div", "avance"); b.append(el("span", null, Math.round(n.avance * 100) + "%"), barraXP(n.inst, n.cuota, n.inst >= n.cuota ? "lleno fino" : "fino")); return b; })()),
+    td(n0(n.faltan), "c"), td(n.lleva, "c"), td(n.necesita, "c"),
+    td(n.cuota ? n0(n.cierre) + " (" + Math.round(n.cierre_pct * 100) + "%)" : n0(n.cierre), "c " + sem(n.cierre_pct)),
+    td(pctS(n.vs_ant), "c " + (n.vs_ant === null ? "tenue" : n.vs_ant >= 0 ? "ok" : "mal"))] : [
+    td(n0(n.vend), "c fuerte"), td(n0(n.vend_inst), "c"), td(n0(n.vend_pend), "c"), td(n0(n.caidas), "c " + (n.caidas ? "mal" : "tenue")),
+    td(n.pct_inst === null ? "—" : Math.round(n.pct_inst * 100) + "%", "c"),
+    td(pctS(n.vs_ant_v), "c " + (n.vs_ant_v === null ? "tenue" : n.vs_ant_v >= 0 ? "ok" : "mal"))];
+  const agregar = (n, nivel, visible) => {
+    const f = el("tr", "niv-" + nivel);
+    f.hidden = !visible;
+    const nombre = el("div", "arbol-nombre");
+    nombre.style.paddingLeft = (["canal", "jefe", "supervisor", "vendedor", "total"].indexOf(nivel) % 4) * 16 + "px";
+    const hijos = [];
+    if (n.hijos && n.hijos.length) {
+      const b = el("button", "desplegar", "▸ " + n.nombre); b.type = "button";
+      b.addEventListener("click", () => {
+        const abrir = b.textContent.startsWith("▸");
+        b.textContent = (abrir ? "▾ " : "▸ ") + n.nombre;
+        const cerrar = filas => filas.forEach(([fila, sub, boton]) => { fila.hidden = true; if (boton) boton.textContent = "▸ " + boton.textContent.slice(2); cerrar(sub); });
+        if (abrir) hijos.forEach(([fila]) => { fila.hidden = false; }); else cerrar(hijos);
+      });
+      nombre.append(b);
+      f.append(td(nombre), ...celdas(n));
+      tbody.append(f);
+      for (const h of n.hijos) hijos.push(agregar(h, h.nivel, false));
+      return [f, hijos, b];
+    }
+    nombre.append(el("span", null, n.nombre));
+    f.append(td(nombre), ...celdas(n));
+    tbody.append(f);
+    return [f, hijos, null];
+  };
+  const raiz = canalSel === "Total" ? t.arbol : t.arbol.filter(c => c.nombre === canalSel);
+  if (canalSel === "Total") {
+    const f = el("tr", "niv-total"); const nombre = el("div", "arbol-nombre"); nombre.append(el("b", null, "Total"));
+    f.append(td(nombre), ...celdas(t.total)); tbody.append(f);
+  }
+  for (const c of raiz) agregar(c, "canal", true);
+  tabla.append(thead, tbody);
+  const caja = el("div", "posiciones tab-scroll");
+  caja.append(tabla);
+  const nota = el("div", "nota", mirada === "inst" ? "Clic en un canal para ver jefes, supervisores y vendedores. Verde: cierra en cuota; amarillo: entre 90% y 99%; rojo: debajo de 90%."
+    : "Clic en un canal para bajar de nivel. 'Caídas' cuenta todo lo pendiente con más de " + t.caida_dias + " días, venga del mes que venga.");
+  const out = el("div"); out.append(caja, nota);
+  return out;
+}
+
+function envolver(nodo) { const c = el("div", "tab-scroll"); c.append(nodo); return c; }
+
+function bloquePendientes(t) {
+  const b = bloque("tab-pend", "Por instalar", "candado");
+  const tramos = ["0 a 3 días", "4 a 7 días", "8 a 15 días", "16 a 30 días", "Más de 30 días"];
+  const filas = Object.entries(t.pend_tramos).map(([canal, x]) => {
+    const f = el("tr"); const tot = tramos.reduce((a, k) => a + (x[k] || 0), 0);
+    f.append(td(canal), ...tramos.map((k, i) => td(n0(x[k] || 0), "c " + (i >= 2 && x[k] ? "mal" : ""))), td(n0(tot), "c fuerte"));
+    return f;
+  });
+  b.append(el("div", "nota", "Lo que se instala, se instala rápido: el 90% en 3 días. Desde el día 8 sin instalar, la venta se da por caída."),
+    envolver(tablaSimple([["Canal"], ...tramos.map(k => [k, "c"]), ["Total", "c"]], filas)));
+  const sel = el("select", "orden-sel");
+  for (const c of ["Todos los canales", ...Object.keys(t.pend_tramos)]) { const o = el("option", null, c); o.value = c; sel.append(o); }
+  const zona = el("div", "tab-scroll posiciones");
+  const pintar = () => {
+    const lista = t.pend_lista.filter(x => sel.value === "Todos los canales" || x.canal === sel.value).slice(0, 60);
+    zona.replaceChildren(tablaSimple([["Código", "c"], ["Venta", "c"], ["Días", "c"], ["Canal"], ["Supervisor"], ["Vendedor"], ["Distrito"], ["Red", "c"]],
+      lista.map(x => { const f = el("tr"); f.append(td(x.codigo, "c mono"), td(x.venta, "c"), td(n0(x.dias), "c mal"), td(x.canal), td(x.supervisor, "tenue"), td(x.vendedor), td(x.distrito, "tenue"), td(x.red, "c")); return f; })));
+  };
+  sel.addEventListener("change", pintar);
+  pintar();
+  const cab = el("div", "adh-top"); cab.append(el("h3", "adh-sub", "Las más antiguas"), sel);
+  b.append(cab, zona);
+  return b;
+}
+
+function bloqueMezcla(t, antTxt) {
+  const b = bloque("tab-mix", "Mezcla de lo instalado", "estrella");
+  const fmt = x => x === undefined || x === null ? "—" : Math.round(x * 100) + "%";
+  const filas = ["Total", ...t.arbol.map(x => x.nombre)].map(c => {
+    const m = t.mix[c] || {}, a = m.ant || {}, x = m.mes || {};
+    const f = el("tr", c === "Total" ? "niv-total" : null);
+    const org = x.origen ? Object.entries(x.origen).slice(0, 2).map(([k, v]) => k + " " + Math.round(v * 100) + "%").join(" · ") : "—";
+    f.append(td(c), td(n0(x.n || 0), "c fuerte"), td(fmt(x.pangea) + " (" + fmt(a.pangea) + ")", "c"), td(fmt(x.plan99) + " (" + fmt(a.plan99) + ")", "c"),
+      td(x.arpu ? "S/ " + Math.round(x.arpu) + (a.arpu ? " (S/ " + Math.round(a.arpu) + ")" : "") : "—", "c"), td(org, "tenue"));
+    return f;
+  });
+  b.append(el("div", "nota", "Entre paréntesis, " + antTxt + " completo. ARPU de lista según el plan (no incluye descuentos)."),
+    envolver(tablaSimple([["Canal"], ["Instaladas", "c"], ["% Pangea", "c"], ["% plan S/ 99", "c"], ["ARPU de lista", "c"], ["Origen principal"]], filas)));
+  return b;
 }
 
 cargar();
