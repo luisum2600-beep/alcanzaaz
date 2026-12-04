@@ -401,6 +401,12 @@
   .bi-seg { display: inline-flex; background: #E9E8F3; border-radius: 10px; padding: 3px; }
   .bi-seg button { font: inherit; font-size: 13px; font-weight: 800; border: 0; background: transparent; color: #4A4680; padding: 7px 16px; border-radius: 8px; cursor: pointer; }
   .bi-seg button.activa { background: #443F8F; color: #fff; box-shadow: 0 2px 6px rgba(68, 63, 143, .3); }
+  .bi-filtros { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; background: #fff; border: 1px solid #E9E8F2; border-radius: 14px; padding: 12px 14px; }
+  .bi-filtro { display: grid; gap: 4px; font-size: 12px; font-weight: 700; color: #6E6B92; min-width: 200px; }
+  .bi-filtro select { font: inherit; font-size: 14px; font-weight: 600; color: #1F1C4D; padding: 8px 10px; border-radius: 10px; border: 1px solid #D9D8E8; background: #FAFAFD; }
+  .bi-filtro select:disabled { color: #A9A7C4; background: #F3F3F8; }
+  .bi-limpiar { font: inherit; font-size: 13px; font-weight: 800; color: #443F8F; background: #EEEDF8; border: 0; border-radius: 10px; padding: 9px 14px; cursor: pointer; }
+  .bi-limpiar[hidden] { display: none; }
   .bi-card { background: #fff; border: 1px solid #E9E8F2; border-radius: 16px; padding: 18px; box-shadow: 0 2px 10px rgba(31, 28, 77, .05); min-width: 0; }
   .bi-card-cab { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 8px; }
   .bi-card h3 { margin: 0; font-size: 16px; font-weight: 800; color: #1F1C4D; }
@@ -687,6 +693,6 @@
   <div class="der"><button id="salir" class="salir-top" hidden>Salir</button></div>
 </header>
 <div class="marco"><main id="app"><div class="vacio">Cargando tu partida…</div></main><aside id="lado"></aside></div>
-<script src="app.js?v=c59e6cadba" defer></script>
+<script src="app.js?v=e9e0febab8" defer></script>
 </body>
 </html>

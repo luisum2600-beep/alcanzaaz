@@ -1028,7 +1028,7 @@ function areaChart({ series, etiquetas, alto = 240, ancho = 720, marcasX, finEti
   const n = etiquetas.length;
   const maxY = Math.max(1, ...series.flatMap(s => s.vals.filter(v => v !== null && v !== undefined)));
   const top = Math.pow(10, Math.floor(Math.log10(maxY)));
-  const maxR = Math.ceil(maxY / top * 2) * top / 2 || 1;
+  const maxR = Math.max(4, Math.ceil(maxY / top * 2) * top / 2 || 1);
   const x = i => P.l + (n > 1 ? i / (n - 1) : 0) * (ancho - P.l - P.r), y = v => alto - P.b - (v / maxR) * (alto - P.t - P.b);
   const svg = sv("svg", { viewBox: `0 0 ${ancho} ${alto}`, class: "bi-graf", role: "img" });
   const defs = sv("defs", {});
@@ -1108,7 +1108,54 @@ function tarjeta(titulo, extra) {
 
 const diarios = acum => acum.map((v, i) => v === null ? null : v - (i ? (acum[i - 1] || 0) : 0));
 
-// ---- vista
+const PALETA = ["#443F8F", "#1F9BB0", "#E8892B", "#8F8BC9", "#C9487A", "#2E8B57", "#B88A0B", "#5B7FD6", "#A3A1B8", "#D96C4E"];
+
+function tarjetaNodo(c, t, inst, antTxt, color) {
+  const card = el("div", "bi-card bi-canal");
+  card.style.borderTopColor = color;
+  const cab = el("div", "bi-canal-cab");
+  const ic = el("div", "bi-canal-ico"); ic.style.background = color; ic.append(icono(c.nivel === "vendedor" ? "trofeo" : "personas"));
+  cab.append(ic, el("h4", null, c.nombre));
+  const val = el("div", "bi-canal-val");
+  val.append(el("b", null, n0(inst ? c.inst : c.vend)), delta(inst ? c.vs_ant : c.vs_ant_v, "vs " + antTxt));
+  card.append(cab, val);
+  if (inst && c.cuota) { const bar = el("div", "bi-barra"); const i = el("i"); i.style.width = Math.min(100, c.avance * 100) + "%"; i.style.background = color; bar.append(i); card.append(bar); }
+  if (c.serie) {
+    const dia = diarios(inst ? c.serie.inst : c.serie.vent), diaA = diarios(inst ? c.serie.inst_ant : c.serie.vent_ant);
+    const n = Math.max(7, ...dia.map((v, i) => v === null ? 0 : i + 1));
+    card.append(areaChart({ series: [{ vals: diaA.slice(0, n), color: "#C9C7DC", grosor: 1.5 }, { vals: dia.slice(0, n), color, relleno: true, punto: true }],
+                            etiquetas: Array.from({ length: n }, (_, i) => String(i + 1)), alto: 100, ancho: 360, finEtiqueta: false, ejeY: false, marcasX: [0, n - 1] }));
+  }
+  const filas = el("div", "bi-canal-filas");
+  const sem = p => p === null || p === undefined ? "" : p >= 1 ? "sube" : p >= 0.9 ? "medio" : "baja";
+  const datos = inst ? [["Cuota", n0(c.cuota)], ["Cierre", c.cuota ? n0(c.cierre) + " · " + pct0(c.cierre_pct) : n0(c.cierre), sem(c.cierre_pct)], ["Necesita · lleva", c.necesita + " · " + c.lleva]]
+                     : [["Instaladas", n0(c.vend_inst)], ["Por instalar", n0(c.vend_pend)], ["Caídas", n0(c.caidas), c.caidas ? "baja" : ""]];
+  for (const [k, v, cls] of datos) { const r = el("div"); r.append(el("span", null, k), el("b", cls || null, v)); filas.append(r); }
+  card.append(filas);
+  return card;
+}
+
+function lineasNodo(n, antTxt, mirada) {
+  const out = [];
+  const hijos = (n.hijos || []).filter(h => h.nombre !== "Sin asignar");
+  if (mirada === "inst") {
+    if (n.cuota) out.push(["diana", n.cierre_pct >= 1 ? "#1E9E5A" : n.cierre_pct >= 0.9 ? "#B88A0B" : "#D64535", "Cierra en " + pct0(n.cierre_pct) + " · necesita " + n.necesita + ", lleva " + n.lleva]);
+    if (n.vs_ant !== null && n.vs_ant !== undefined) out.push(["sube", n.vs_ant >= 0 ? "#1E9E5A" : "#D64535", pctS(n.vs_ant) + " instaladas vs " + antTxt + " (mismos días)"]);
+    const conC = hijos.filter(h => h.cuota);
+    if (conC.length > 1) {
+      const o = [...conC].sort((a, b) => (a.cierre_pct || 0) - (b.cierre_pct || 0));
+      out.push(["fuego", "#D64535", "Más lejos: " + o[0].nombre + " (" + pct0(o[0].cierre_pct) + ") · mejor: " + o[o.length - 1].nombre + " (" + pct0(o[o.length - 1].cierre_pct) + ")"]);
+    }
+  } else {
+    if (n.vs_ant_v !== null && n.vs_ant_v !== undefined) out.push(["sube", n.vs_ant_v >= 0 ? "#1E9E5A" : "#D64535", pctS(n.vs_ant_v) + " ventas vs " + antTxt + " (mismos días)"]);
+    out.push(["recibo", "#1F9BB0", n0(n.vend_inst) + " de " + n0(n.vend) + " ventas del mes ya instaladas"]);
+  }
+  if (n.caidas) out.push(["candado", "#C9487A", n0(n.caidas) + " ventas caídas (más de 7 días sin instalar)"]);
+  const h = n.hora && n.hora[mirada];
+  if (h) { const d = h.n_hoy - h.n_ayer_hora; out.push(["rayo", d >= 0 ? "#1E9E5A" : "#D64535", "Hoy " + n0(h.n_hoy) + " a la hora del corte · " + (d >= 0 ? "+" : "") + d + " vs el día anterior"]); }
+  return out.slice(0, 4);
+}
+
 async function vistaTablero() {
   app.replaceChildren(el("div", "vacio", "Cargando el tablero…"));
   lado.replaceChildren();
@@ -1116,16 +1163,15 @@ async function vistaTablero() {
   try { t = await abrirTablero(); } catch (e) { t = null; }
   if (!t) { app.replaceChildren(el("div", "vacio", "No pudimos cargar el tablero. Intenta otra vez en un momento.")); return; }
   const mesTxt = MESES_TXT[t.mes.slice(5)], antTxt = MESES_TXT[t.mes_ant.slice(5)];
-  let mirada = "inst";
+  const est = { mirada: "inst", canal: "", jefe: "", sup: "" };
   const raiz = el("div", "bi");
 
-  // barra lateral
   const nav = el("div", "bi-nav");
   const logo = el("img"); logo.src = "logo-alcanzaaz.png"; logo.alt = "AlcanZAAZ"; logo.className = "bi-logo";
   nav.append(logo);
   const menu = el("nav", "bi-menu");
-  for (const [id, txt, ico] of [["bi-resumen", "Resumen", "diana"], ["bi-canales", "Canales", "personas"], ["bi-hora", "Hoy por hora", "rayo"],
-                                ["bi-equipos", "Equipos", "trofeo"], ["bi-pend", "Por instalar", "candado"], ["bi-mix", "Mezcla", "estrella"], ["bi-detalle", "Detalle", "recibo"]]) {
+  for (const [id, txt, ico] of [["bi-resumen", "Resumen", "diana"], ["bi-canales", "Desglose", "personas"], ["bi-hora", "Hoy por hora", "rayo"],
+                                ["bi-equipos", "Equipos", "trofeo"], ["bi-pend", "Por instalar", "candado"], ["bi-detalle", "Detalle", "recibo"]]) {
     const a = el("button", "bi-menu-item"); a.type = "button"; a.append(icono(ico), el("span", null, txt));
     a.addEventListener("click", () => { const s = document.getElementById(id); if (s) s.scrollIntoView({ behavior: "smooth", block: "start" }); });
     menu.append(a);
@@ -1135,220 +1181,196 @@ async function vistaTablero() {
   const sal = el("button", "bi-menu-item"); sal.type = "button"; sal.append(icono("candado"), el("span", null, "Salir")); sal.addEventListener("click", salir);
   nav.append(menu, el("div", "bi-nav-pie"), volver, sal);
 
-  // contenido
   const cont = el("div", "bi-cont");
   const top = el("div", "bi-top");
   const tt = el("div");
   tt.append(el("h1", null, "Tablero de venta · " + cap(mesTxt) + " " + t.mes.slice(0, 4)),
-    el("p", null, "Día " + t.dias_hechos + " de " + t.dias_total + " días de venta · quedan " + t.dias_quedan));
-  const chips = el("div", "bi-chips");
-  chips.append(el("span", "bi-chip", "Instaladas al " + t.corte_inst), el("span", "bi-chip", "Ventas al " + t.corte_venta));
+    el("p", null, "Instaladas al " + t.corte_inst + " · Ventas al " + t.corte_venta + " · Día " + t.dias_hechos + " de " + t.dias_total));
   const seg = el("div", "bi-seg");
   for (const [k, txt] of [["inst", "Instaladas"], ["vent", "Ventas"]]) {
-    const b = el("button", k === mirada ? "activa" : null, txt); b.type = "button"; b.dataset.k = k;
-    b.addEventListener("click", () => { mirada = k; pintarMirada(); });
+    const b = el("button", k === est.mirada ? "activa" : null, txt); b.type = "button"; b.dataset.k = k;
+    b.addEventListener("click", () => { est.mirada = k; pintar(); });
     seg.append(b);
   }
-  chips.append(seg);
-  top.append(tt, chips);
-  cont.append(top);
+  top.append(tt, seg);
+  // filtros en cascada
+  const filtros = el("div", "bi-filtros");
+  const sel = (rotulo) => { const w = el("label", "bi-filtro"); const s = el("select"); w.append(el("span", null, rotulo), s); return [w, s]; };
+  const [wC, sC] = sel("Canal"), [wJ, sJ] = sel("Jefe"), [wS, sS] = sel("Supervisor");
+  const limpiar = el("button", "bi-limpiar", "Quitar filtros"); limpiar.type = "button";
+  filtros.append(wC, wJ, wS, limpiar);
+  const opciones = (s, lista, valor, todos) => {
+    s.replaceChildren(); const o0 = el("option", null, todos); o0.value = ""; s.append(o0);
+    for (const v of lista) { const o = el("option", null, v); o.value = v; if (v === valor) o.selected = true; s.append(o); }
+  };
+  const nodoCanal = () => t.arbol.find(c => c.nombre === est.canal);
+  const nodoJefe = () => (nodoCanal() || { hijos: [] }).hijos.find(j => j.nombre === est.jefe);
+  const nodoSup = () => (nodoJefe() || { hijos: [] }).hijos.find(s => s.nombre === est.sup);
+  const refrescarFiltros = () => {
+    opciones(sC, t.arbol.map(c => c.nombre), est.canal, "Todos los canales");
+    const c = nodoCanal();
+    opciones(sJ, c ? c.hijos.map(j => j.nombre) : [], est.jefe, c ? "Todos los jefes" : "Elige un canal");
+    sJ.disabled = !c;
+    const j = nodoJefe();
+    opciones(sS, j ? j.hijos.map(s => s.nombre) : [], est.sup, j ? "Todos los supervisores" : "Elige un jefe");
+    sS.disabled = !j;
+    limpiar.hidden = !est.canal;
+  };
+  sC.addEventListener("change", () => { est.canal = sC.value; est.jefe = ""; est.sup = ""; pintar(); });
+  sJ.addEventListener("change", () => { est.jefe = sJ.value; est.sup = ""; pintar(); });
+  sS.addEventListener("change", () => { est.sup = sS.value; pintar(); });
+  limpiar.addEventListener("click", () => { est.canal = est.jefe = est.sup = ""; pintar(); });
+  cont.append(top, filtros);
 
-  // KPIs
-  const T = t.total, hI = t.horas.inst.canales.Total, hV = t.horas.vent.canales.Total;
   const kp = el("div", "bi-kpis"); kp.id = "bi-resumen";
-  const sem = p => p === null ? "neutro" : p >= 1 ? "sube" : p >= 0.9 ? "medio" : "baja";
-  const pieCierre = el("span", "bi-delta " + sem(T.cierre_pct)); pieCierre.append(document.createTextNode(pct0(T.cierre_pct) + " "), el("small", null, "de la cuota de " + n0(T.cuota)));
-  const pieHoy = el("span", "bi-delta " + (hI.n_hoy >= hI.n_ayer_hora ? "sube" : "baja"));
-  pieHoy.append(document.createTextNode((hI.n_hoy - hI.n_ayer_hora >= 0 ? "▲ " : "▼ ") + Math.abs(hI.n_hoy - hI.n_ayer_hora) + " "), el("small", null, "vs " + t.horas.inst.ayer + " a esa hora"));
-  const piePend = el("span", "bi-delta baja"); piePend.append(document.createTextNode(n0(T.caidas) + " "), el("small", null, "caídas de más de " + t.caida_dias + " días"));
-  kp.append(
-    kpi("trofeo", "#443F8F", "Instaladas del mes", n0(T.inst), delta(T.vs_ant, "vs " + antTxt + " mismos días")),
-    kpi("diana", "#B88A0B", "Cierre a este ritmo", n0(T.cierre), pieCierre),
-    kpi("recibo", "#1F9BB0", "Ventas del mes", n0(T.vend), delta(T.vs_ant_v, "vs " + antTxt + " mismos días")),
-    kpi("rayo", "#E8892B", "Instaladas " + t.horas.inst.hoy + " hasta " + t.horas.inst.hora, n0(hI.n_hoy), pieHoy),
-    kpi("candado", "#C9487A", "Por instalar", n0(T.pend + T.caidas), piePend));
-  cont.append(kp);
-
-  // fila: avance del mes + donut por canal
   const f1 = el("div", "bi-fila bi-2-1");
-  const cMes = tarjeta("Avance del mes", el("span", "bi-sub", ""));
-  const cDon = tarjeta("Instaladas por canal");
+  const cMes = tarjeta("Avance del mes"), cDon = tarjeta("Reparto");
   f1.append(cMes, cDon);
-  cont.append(f1);
-
-  // tarjetas por canal
-  const cab = el("div", "bi-seccion"); cab.id = "bi-canales"; cab.append(el("h2", null, "Canales"), el("span", "bi-sub", "Avance contra su cuota y cierre a este ritmo"));
+  const cab = el("div", "bi-seccion"); cab.id = "bi-canales"; const h2 = el("h2", null, "Canales"); cab.append(h2);
   const gridC = el("div", "bi-canales");
-  cont.append(cab, gridC);
-
-  // fila: por hora + lo que hay que saber
   const f2 = el("div", "bi-fila bi-1-1"); f2.id = "bi-hora";
-  const cHora = tarjeta("Hoy por hora", el("span", "bi-sub", ""));
-  const cHall = tarjeta("Lo que hay que saber hoy");
-  const feed = el("div", "bi-feed");
-  const TONO = { alerta: ["fuego", "#D64535"], ojo: ["diana", "#B88A0B"], bien: ["sube", "#1E9E5A"], info: ["estrella", "#8F8BC9"] };
-  for (const h of t.hallazgos) {
-    const [ico, color] = TONO[h.tono] || TONO.info;
-    const it = el("div", "bi-feed-item");
-    const ic = el("div", "bi-feed-ico"); ic.style.background = color; ic.append(icono(ico));
-    it.append(ic, el("p", null, h.texto));
-    feed.append(it);
-  }
-  cHall.append(feed);
-  f2.append(cHora, cHall);
-  cont.append(f2);
-
-  // equipos: supervisores y vendedores
+  const cHora = tarjeta("Hoy por hora"), cIns = tarjeta("Lo clave");
+  f2.append(cHora, cIns);
   const f3 = el("div", "bi-fila bi-1-1"); f3.id = "bi-equipos";
-  const cSup = tarjeta("Supervisores · avance contra cuota");
-  const cVen = tarjeta("Top vendedores del mes");
+  const cSup = tarjeta("Supervisores · cierre vs cuota"), cVen = tarjeta("Top vendedores");
   f3.append(cSup, cVen);
-  cont.append(f3);
-
-  // por instalar + mezcla
   const f4 = el("div", "bi-fila bi-1-1");
-  const cPend = tarjeta("Por instalar según antigüedad"); cPend.id = "bi-pend";
-  const cMix = tarjeta("Mezcla de lo instalado"); cMix.id = "bi-mix";
+  const cPend = tarjeta("Por instalar"); cPend.id = "bi-pend";
+  const cMix = tarjeta("Mezcla");
   f4.append(cPend, cMix);
-  cont.append(f4);
-  pintarPendientes(cPend, t);
-  pintarMezcla(cMix, t, antTxt);
-
-  // detalle (anexo)
   const det = el("details", "bi-card bi-detalle"); det.id = "bi-detalle";
-  const sm = el("summary"); sm.append(el("h3", null, "Detalle por canal, jefe, supervisor y vendedor"), el("span", "bi-sub", "Clic para abrir"));
-  const zonaDet = el("div");
-  det.append(sm, zonaDet);
-  cont.append(det);
-  cont.append(el("p", "bi-pie", "Instalada: orden de instalación o reinstalación ejecutada, por fecha de instalación. Venta: por fecha de registro, sin anuladas. " +
-    "Por instalar: orden registrada sin ejecutar; caída si pasan más de " + t.caida_dias + " días. Las comparaciones con " + antTxt + " son a los mismos días de venta y a la misma hora."));
-
+  const sm = el("summary"); sm.append(el("h3", null, "Detalle"), el("span", "bi-sub", "Abrir"));
+  const zonaDet = el("div"); det.append(sm, zonaDet);
+  cont.append(kp, f1, cab, gridC, f2, f3, f4, det);
   raiz.append(nav, cont);
   app.replaceChildren(raiz);
 
-  function pintarMirada() {
-    for (const b of seg.children) b.classList.toggle("activa", b.dataset.k === mirada);
-    const inst = mirada === "inst";
-    const S = t.series.Total;
-    const dias = S.inst.length, et = Array.from({ length: dias }, (_, i) => String(i + 1));
-    const act = inst ? S.inst : S.vent, ant = inst ? S.inst_ant : S.vent_ant;
-    const series = [{ vals: ant, color: "#A9A7C4", nombre: cap(antTxt), guiones: "6 5", grosor: 2 },
-                    { vals: act, color: "#443F8F", nombre: cap(mesTxt), relleno: true, punto: true, grosor: 3 }];
-    if (inst && S.cuota) series.unshift({ vals: et.map((_, i) => i === 0 ? 0 : i === dias - 1 ? S.cuota : null), color: "#B88A0B", nombre: "Cuota", guiones: "2 5", grosor: 2, recta: true });
-    cMes.querySelector(".bi-sub").textContent = inst ? "Instaladas acumuladas · línea dorada: camino a la cuota" : "Ventas acumuladas (sin anuladas)";
+  function pintar() {
+    refrescarFiltros();
+    for (const b of seg.children) b.classList.toggle("activa", b.dataset.k === est.mirada);
+    const inst = est.mirada === "inst";
+    const n = nodoSup() || nodoJefe() || nodoCanal() || { ...t.total, hijos: t.arbol, nivel: "total" };
+    const hijos = (n.hijos || []);
+    const colorDe = (h, i) => COLOR_CANAL[h.nombre] && h.nivel === "canal" ? COLOR_CANAL[h.nombre] : PALETA[i % PALETA.length];
+
+    // KPIs
+    const sem = p => p === null || p === undefined ? "neutro" : p >= 1 ? "sube" : p >= 0.9 ? "medio" : "baja";
+    const pieC = el("span", "bi-delta " + sem(n.cierre_pct)); pieC.append(document.createTextNode(n.cuota ? pct0(n.cierre_pct) + " " : "—"), el("small", null, n.cuota ? "de " + n0(n.cuota) : "sin cuota"));
+    const h = n.hora[est.mirada], dh = h.n_hoy - h.n_ayer_hora;
+    const pieH = el("span", "bi-delta " + (dh >= 0 ? "sube" : "baja")); pieH.append(document.createTextNode((dh >= 0 ? "▲ " : "▼ ") + Math.abs(dh) + " "), el("small", null, "vs día anterior"));
+    const pieP = el("span", "bi-delta " + (n.caidas ? "baja" : "neutro")); pieP.append(document.createTextNode(n0(n.caidas) + " "), el("small", null, "caídas"));
+    const H = t.horas[est.mirada];
+    kp.replaceChildren(
+      kpi("trofeo", "#443F8F", "Instaladas", n0(n.inst), delta(n.vs_ant, "vs " + antTxt)),
+      kpi("diana", "#B88A0B", "Cierre a este ritmo", n0(n.cierre), pieC),
+      kpi("recibo", "#1F9BB0", "Ventas", n0(n.vend), delta(n.vs_ant_v, "vs " + antTxt)),
+      kpi("rayo", "#E8892B", (inst ? "Instaladas " : "Ventas ") + H.hoy + " · " + H.hora, n0(h.n_hoy), pieH),
+      kpi("candado", "#C9487A", "Por instalar", n0(n.pend + n.caidas), pieP));
+
+    // avance del mes
+    const S = n.serie, dias = S.inst.length, et = Array.from({ length: dias }, (_, i) => String(i + 1));
+    const series = [{ vals: inst ? S.inst_ant : S.vent_ant, color: "#A9A7C4", nombre: cap(antTxt), guiones: "6 5", grosor: 2 },
+                    { vals: inst ? S.inst : S.vent, color: "#443F8F", nombre: cap(mesTxt), relleno: true, punto: true, grosor: 3 }];
+    if (inst && n.cuota) series.unshift({ vals: et.map((_, i) => i === 0 ? 0 : i === dias - 1 ? n.cuota : null), color: "#B88A0B", nombre: "Cuota", guiones: "2 5", grosor: 2, recta: true });
     cMes.replaceChildren(cMes.firstChild, areaChart({ series, etiquetas: et, marcasX: [0, 4, 9, 14, 19, 24, dias - 1] }));
-    // donut
-    const partes = t.arbol.map(c => ({ n: c.nombre, v: inst ? c.inst : c.vend, color: COLOR_CANAL[c.nombre] })).filter(p => p.v > 0);
-    const totalD = partes.reduce((a, p) => a + p.v, 0);
-    const caja = el("div", "bi-donut-caja");
-    const ley = el("div", "bi-leyenda");
-    for (const p of partes) { const r = el("div"); const pt = el("i"); pt.style.background = p.color; r.append(pt, el("span", null, p.n), el("b", null, n0(p.v)), el("small", null, Math.round(p.v / totalD * 100) + "%")); ley.append(r); }
-    caja.append(donut(partes, n0(totalD), inst ? "instaladas" : "ventas"), ley);
+
+    // reparto por el nivel de abajo
+    const partes = hijos.map((x, i) => ({ n: x.nombre, v: inst ? x.inst : x.vend, color: colorDe(x, i) })).filter(p => p.v > 0).sort((a, b) => b.v - a.v);
+    const tot = partes.reduce((a, p) => a + p.v, 0);
+    const caja = el("div", "bi-donut-caja"), ley = el("div", "bi-leyenda");
+    for (const p of partes.slice(0, 8)) { const r = el("div"); const pt = el("i"); pt.style.background = p.color; r.append(pt, el("span", null, p.n), el("b", null, n0(p.v)), el("small", null, Math.round(p.v / (tot || 1) * 100) + "%")); ley.append(r); }
+    caja.append(donut(partes, n0(tot), inst ? "instaladas" : "ventas"), ley);
+    const nivelHijo = { total: "canal", canal: "jefe", jefe: "supervisor", supervisor: "vendedor" }[n.nivel] || "canal";
+    cDon.firstChild.querySelector("h3").textContent = "Reparto por " + nivelHijo;
     cDon.replaceChildren(cDon.firstChild, caja);
-    // tarjetas de canal
-    gridC.replaceChildren(...t.arbol.map(c => tarjetaCanal(c, t, inst, antTxt)));
-    // hora
-    const H = t.horas[mirada], hc = H.canales.Total;
-    cHora.querySelector(".bi-sub").textContent = (inst ? "Instalaciones" : "Ventas") + " acumuladas del día";
-    const horas = Array.from({ length: 24 }, (_, i) => i + "h");
-    const chart = areaChart({ series: [{ vals: hc.mes_ant, color: "#B88A0B", nombre: H.mes_ant, guiones: "2 5", grosor: 2 },
-                                      { vals: hc.ayer, color: "#A9A7C4", nombre: H.ayer, guiones: "6 5", grosor: 2 },
-                                      { vals: hc.hoy, color: "#E8892B", nombre: H.hoy, relleno: true, punto: true, grosor: 3 }],
-                              etiquetas: horas, marcasX: [0, 6, 9, 12, 15, 18, 21, 23], alto: 230 });
+
+    // tarjetas del nivel de abajo
+    h2.textContent = { canal: "Canales", jefe: "Jefes", supervisor: "Supervisores", vendedor: "Vendedores" }[nivelHijo];
+    const lista = [...hijos].sort((a, b) => (inst ? b.inst - a.inst : b.vend - a.vend));
+    gridC.replaceChildren(...lista.slice(0, 12).map((x, i) => tarjetaNodo(x, t, inst, antTxt, colorDe(x, hijos.indexOf(x)))));
+
+    // hoy por hora
     const res = el("div", "bi-hora-res");
-    for (const [lbl, v, cls] of [[H.hoy + " hasta las " + H.hora, hc.n_hoy, "hoy"], [H.ayer + " a esa hora", hc.n_ayer_hora, ""], [H.mes_ant + " a esa hora", hc.n_mes_ant_hora, ""]]) {
+    for (const [lbl, v, cls] of [[H.hoy + " · " + H.hora, h.n_hoy, "hoy"], [H.ayer + " a esa hora", h.n_ayer_hora, ""], [H.mes_ant + " a esa hora", h.n_mes_ant_hora, ""]]) {
       const r = el("div", cls); r.append(el("b", null, n0(v)), el("span", null, lbl)); res.append(r);
     }
-    cHora.replaceChildren(cHora.firstChild, res, chart);
+    cHora.replaceChildren(cHora.firstChild, res, areaChart({ series: [{ vals: h.mes_ant, color: "#B88A0B", nombre: H.mes_ant, guiones: "2 5", grosor: 2 },
+      { vals: h.ayer, color: "#A9A7C4", nombre: H.ayer, guiones: "6 5", grosor: 2 }, { vals: h.hoy, color: "#E8892B", nombre: H.hoy, relleno: true, punto: true, grosor: 3 }],
+      etiquetas: Array.from({ length: 24 }, (_, i) => i + "h"), marcasX: [0, 6, 9, 12, 15, 18, 21, 23], alto: 220 }));
+
+    // lo clave
+    const feed = el("div", "bi-feed");
+    for (const [ico, color, txt] of lineasNodo({ ...n, hijos }, antTxt, est.mirada)) {
+      const it = el("div", "bi-feed-item"); const ic = el("div", "bi-feed-ico"); ic.style.background = color; ic.append(icono(ico)); it.append(ic, el("p", null, txt)); feed.append(it);
+    }
+    cIns.replaceChildren(cIns.firstChild, feed);
+
     // equipos
-    pintarEquipos(cSup, cVen, t, inst);
-    zonaDet.replaceChildren(tablaArbol(t, mirada, antTxt));
+    const sups = n.nivel === "supervisor" ? [n] : n.nivel === "jefe" ? n.hijos : n.nivel === "canal" ? n.hijos.flatMap(j => j.hijos) : t.arbol.flatMap(c => c.hijos.flatMap(j => j.hijos));
+    const vends = sups.flatMap(s => s.hijos || []);
+    pintarBarras(cSup, sups.filter(s => s.nombre !== "Sin asignar" && (inst ? s.cuota : true)), inst, true);
+    pintarBarras(cVen, vends, inst, false);
+
+    // por instalar y mezcla
+    pintarPend(cPend, n, hijos, t, sups);
+    pintarMix(cMix, n, antTxt);
+    zonaDet.replaceChildren(tablaArbol({ ...t, arbol: n.nivel === "total" ? t.arbol : [n] }, est.mirada, antTxt));
   }
-  pintarMirada();
+  pintar();
 }
 
-function tarjetaCanal(c, t, inst, antTxt) {
-  const color = COLOR_CANAL[c.nombre] || "#443F8F";
-  const card = el("div", "bi-card bi-canal");
-  card.style.borderTopColor = color;
-  const cab = el("div", "bi-canal-cab");
-  const ic = el("div", "bi-canal-ico"); ic.style.background = color; ic.append(icono("personas"));
-  cab.append(ic, el("h4", null, c.nombre));
-  const val = el("div", "bi-canal-val");
-  val.append(el("b", null, n0(inst ? c.inst : c.vend)), el("span", null, inst ? "instaladas" : "ventas"), delta(inst ? c.vs_ant : c.vs_ant_v, "vs " + antTxt));
-  const s = t.series[c.nombre];
-  const dia = diarios(inst ? s.inst : s.vent), diaA = diarios(inst ? s.inst_ant : s.vent_ant);
-  const n = Math.max(...dia.map((v, i) => v === null ? 0 : i + 1));
-  const spark = areaChart({ series: [{ vals: diaA.slice(0, Math.max(n, 7)), color: "#C9C7DC", grosor: 1.5 }, { vals: dia.slice(0, Math.max(n, 7)), color, relleno: true, punto: true }],
-                            etiquetas: Array.from({ length: Math.max(n, 7) }, (_, i) => String(i + 1)), alto: 110, ancho: 360, finEtiqueta: false, ejeY: false,
-                            marcasX: [0, Math.max(n, 7) - 1] });
-  const filas = el("div", "bi-canal-filas");
-  const sem = p => p === null || p === undefined ? "" : p >= 1 ? "sube" : p >= 0.9 ? "medio" : "baja";
-  const datos = inst ? [["Cuota", n0(c.cuota)], ["Avance", c.cuota ? pct0(c.avance) : "—"], ["Cierre a este ritmo", c.cuota ? n0(c.cierre) + " · " + pct0(c.cierre_pct) : n0(c.cierre), sem(c.cierre_pct)],
-                       ["Necesita / lleva", c.necesita + " · " + c.lleva]]
-                     : [["Vendidas", n0(c.vend)], ["Ya instaladas", n0(c.vend_inst)], ["Por instalar (del mes)", n0(c.vend_pend)], ["Caídas +" + t.caida_dias + " días", n0(c.caidas), c.caidas ? "baja" : ""]];
-  for (const [k, v, cls] of datos) { const r = el("div"); r.append(el("span", null, k), el("b", cls || null, v)); filas.append(r); }
-  if (inst && c.cuota) { const bar = el("div", "bi-barra"); const i = el("i"); i.style.width = Math.min(100, c.avance * 100) + "%"; i.style.background = color; bar.append(i); card.append(cab, val, bar, spark, filas); }
-  else card.append(cab, val, spark, filas);
-  return card;
-}
-
-function pintarEquipos(cSup, cVen, t, inst) {
-  const sups = t.arbol.flatMap(c => c.hijos.flatMap(j => j.hijos.map(s => ({ ...s, canal: c.nombre })))).filter(s => s.cuota && s.nombre !== "Sin asignar");
-  sups.sort((a, b) => (b.cierre_pct || 0) - (a.cierre_pct || 0));
-  const lista = el("div", "bi-barras");
-  const fila = (nombre, sub, valor, frac, color, extra, cls) => {
+function pintarBarras(card, lista, inst, esSup) {
+  const fila = (x, color, valor, frac, extra, cls) => {
     const r = el("div", "bi-barra-fila");
-    const av = el("div", "bi-avatar"); av.style.background = color; av.textContent = nombre.split(" ").slice(0, 2).map(x => x[0]).join("");
-    const tx = el("div", "bi-barra-tx"); tx.append(el("b", null, nombre), el("small", null, sub));
+    const av = el("div", "bi-avatar"); av.style.background = color; av.textContent = x.nombre.split(" ").slice(0, 2).map(p => p[0]).join("");
+    const tx = el("div", "bi-barra-tx"); tx.append(el("b", null, x.nombre));
     const bar = el("div", "bi-barra"); const i = el("i"); i.style.width = Math.max(2, Math.min(100, frac * 100)) + "%"; i.style.background = color; bar.append(i);
     r.append(av, tx, bar, el("span", "bi-barra-val", valor), el("span", "bi-barra-pct " + (cls || ""), extra));
     return r;
   };
-  for (const s of sups) {
-    lista.append(fila(s.nombre, s.canal + " · cuota " + n0(s.cuota), inst ? n0(s.inst) : n0(s.vend), inst ? (s.cierre_pct || 0) : (s.pct_inst || 0),
-      COLOR_CANAL[s.canal], inst ? "cierra " + pct0(s.cierre_pct) : n0(s.caidas) + " caídas",
-      inst ? (s.cierre_pct >= 1 ? "sube" : s.cierre_pct >= 0.9 ? "medio" : "baja") : (s.caidas ? "baja" : "")));
+  const caja = el("div", "bi-barras");
+  if (esSup) {
+    const o = [...lista].sort((a, b) => inst ? (b.cierre_pct || 0) - (a.cierre_pct || 0) : b.vend - a.vend);
+    const maxV = Math.max(1, ...o.map(s => s.vend));
+    o.forEach((s, i) => caja.append(fila(s, PALETA[i % PALETA.length], n0(inst ? s.inst : s.vend), inst ? (s.cierre_pct || 0) : s.vend / maxV,
+      inst ? pct0(s.cierre_pct) : n0(s.caidas) + " caídas", inst ? (s.cierre_pct >= 1 ? "sube" : s.cierre_pct >= 0.9 ? "medio" : "baja") : (s.caidas ? "baja" : ""))));
+  } else {
+    const o = [...lista].sort((a, b) => (inst ? b.inst - a.inst : b.vend - a.vend)).slice(0, 12);
+    const maxV = Math.max(1, ...o.map(v => inst ? v.inst : v.vend));
+    o.forEach((v, i) => caja.append(fila(v, PALETA[i % PALETA.length], n0(inst ? v.inst : v.vend), (inst ? v.inst : v.vend) / maxV, v.cuota ? "de " + n0(v.cuota) : "", "")));
   }
-  const nota = el("p", "bi-sub", inst ? "La barra es el cierre a este ritmo frente a su cuota. Verde: llega; ámbar: 90% a 99%; rojo: menos de 90%." : "La barra es el % de su venta del mes ya instalada.");
-  cSup.replaceChildren(cSup.firstChild, nota, lista);
-  const vends = t.arbol.flatMap(c => c.hijos.flatMap(j => j.hijos.flatMap(s => s.hijos.map(v => ({ ...v, canal: c.nombre, sup: s.nombre })))));
-  vends.sort((a, b) => (inst ? b.inst - a.inst : b.vend - a.vend) || ((b.avance || 0) - (a.avance || 0)));
-  const top = vends.slice(0, 12), maxV = Math.max(1, ...top.map(v => inst ? v.inst : v.vend));
-  const lv = el("div", "bi-barras");
-  for (const v of top) lv.append(fila(v.nombre, v.canal + " · " + v.sup, n0(inst ? v.inst : v.vend), (inst ? v.inst : v.vend) / maxV, COLOR_CANAL[v.canal],
-    v.cuota ? "de " + n0(v.cuota) : "", ""));
-  cVen.replaceChildren(cVen.firstChild, el("p", "bi-sub", inst ? "Más instalaciones en el mes (y su cuota)" : "Más ventas en el mes"), lv);
+  if (!caja.children.length) caja.append(el("p", "bi-sub", "Sin datos para este filtro"));
+  card.replaceChildren(card.firstChild, caja);
 }
 
-function pintarPendientes(card, t) {
+function pintarPend(card, n, hijos, t, sups) {
   const tramos = ["0 a 3 días", "4 a 7 días", "8 a 15 días", "16 a 30 días", "Más de 30 días"];
   const colores = ["#1E9E5A", "#8FC9A6", "#E8B04B", "#E8892B", "#D64535"];
   const ley = el("div", "bi-ley-h");
   tramos.forEach((k, i) => { const s = el("span"); const p = el("i"); p.style.background = colores[i]; s.append(p, document.createTextNode(k)); ley.append(s); });
+  const filasDatos = (hijos.length && hijos[0].tramos ? hijos : [n]).filter(x => x.tramos);
+  const max = Math.max(1, ...filasDatos.map(x => tramos.reduce((a, k) => a + (x.tramos[k] || 0), 0)));
   const filas = el("div", "bi-stack");
-  const max = Math.max(1, ...Object.values(t.pend_tramos).map(x => tramos.reduce((a, k) => a + (x[k] || 0), 0)));
-  for (const [canal, x] of Object.entries(t.pend_tramos)) {
-    const tot = tramos.reduce((a, k) => a + (x[k] || 0), 0);
+  for (const x of filasDatos) {
+    const tot = tramos.reduce((a, k) => a + (x.tramos[k] || 0), 0);
+    if (!tot) continue;
     const r = el("div", "bi-stack-fila");
-    const bar = el("div", "bi-stack-bar"); bar.style.width = (tot / max * 100) + "%";
-    tramos.forEach((k, i) => { if (x[k]) { const s = el("i"); s.style.flex = x[k]; s.style.background = colores[i]; s.title = k + ": " + x[k]; bar.append(s); } });
-    const caidas = (x["8 a 15 días"] || 0) + (x["16 a 30 días"] || 0) + (x["Más de 30 días"] || 0);
-    r.append(el("span", "bi-stack-lbl", canal), el("div", "bi-stack-pista"), el("b", null, n0(tot)), el("small", "baja", n0(caidas) + " caídas"));
-    r.children[1].append(bar);
+    const pista = el("div", "bi-stack-pista"), bar = el("div", "bi-stack-bar"); bar.style.width = (tot / max * 100) + "%";
+    tramos.forEach((k, i) => { if (x.tramos[k]) { const s = el("i"); s.style.flex = x.tramos[k]; s.style.background = colores[i]; s.title = k + ": " + x.tramos[k]; bar.append(s); } });
+    pista.append(bar);
+    const caidas = (x.tramos["8 a 15 días"] || 0) + (x.tramos["16 a 30 días"] || 0) + (x.tramos["Más de 30 días"] || 0);
+    r.append(el("span", "bi-stack-lbl", x.nombre), pista, el("b", null, n0(tot)), el("small", "baja", n0(caidas) + " caídas"));
     filas.append(r);
   }
+  const nombresSup = new Set(sups.map(s => s.nombre));
   const lista = el("div", "bi-mini-lista");
-  for (const x of t.pend_lista.slice(0, 6)) {
-    const it = el("div"); it.append(el("b", null, x.codigo), el("span", null, x.vendedor + " · " + x.canal), el("em", null, x.dias + " días"));
-    lista.append(it);
-  }
-  card.append(el("p", "bi-sub", "Lo que se instala, se instala rápido: el 90% en 3 días. Desde el día 8 sin instalar se considera caída."), ley, filas,
-    el("h4", "bi-h4", "Las más antiguas (lista completa en el detalle)"), lista);
+  const filtrada = t.pend_lista.filter(x => n.nivel === "total" || (n.nivel === "canal" ? x.canal === n.nombre : nombresSup.has(x.supervisor)));
+  for (const x of filtrada.slice(0, 6)) { const it = el("div"); it.append(el("b", null, x.codigo), el("span", null, x.vendedor + " · " + x.canal), el("em", null, x.dias + " días")); lista.append(it); }
+  card.replaceChildren(card.firstChild, ley, filas, el("h4", "bi-h4", "Más antiguas"), lista);
 }
 
-function pintarMezcla(card, t, antTxt) {
-  const m = t.mix.Total.mes, a = t.mix.Total.ant;
+function pintarMix(card, n, antTxt) {
+  const m = (n.mix || {}).mes || {}, a = (n.mix || {}).ant || {};
   const fila = el("div", "bi-mix-donas");
   const mini = (titulo, v, va, color) => {
     const c = el("div", "bi-mix-item");
@@ -1365,7 +1387,7 @@ function pintarMezcla(card, t, antTxt) {
     r.append(el("span", "bi-barra-tx", k), bar, el("span", "bi-barra-val", pct0(v)));
     org.append(r);
   }
-  card.append(fila, el("h4", "bi-h4", "Origen de lo instalado"), org);
+  card.replaceChildren(card.firstChild, fila, el("h4", "bi-h4", "Origen"), org);
 }
 
 function tablaArbol(t, mirada, antTxt) {
