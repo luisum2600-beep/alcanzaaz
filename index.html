@@ -241,7 +241,7 @@
                  border: 1px solid rgba(248, 195, 44, .6); background: rgba(248, 195, 44, .12); color: var(--amarillo); }
   .filtro-chip[hidden] { display: none; }
   .posiciones { overflow: auto; }
-  .jugadores { display: grid; gap: 6px; }
+  .jugadores { display: grid; gap: 6px; padding-right: 4px; }
   .jugador-cab, .jugador-fila { display: grid; grid-template-columns: 34px minmax(200px, 1.2fr) minmax(180px, 1.5fr) minmax(190px, 1fr) 84px;
                                 align-items: center; gap: 16px; }
   .jugador-cab { position: sticky; top: 0; z-index: 1; padding: 7px 12px; background: #25215A; border-radius: 10px;
@@ -269,7 +269,7 @@
           background: rgba(255, 255, 255, .08); color: var(--lavanda-cl); }
   .chip.bien { background: rgba(61, 220, 132, .15); color: var(--verde); } .chip.mal { background: rgba(255, 107, 90, .15); color: var(--rojo); }
   .monto-fila { text-align: center; font-weight: 900; font-size: 17px; color: var(--amarillo); white-space: nowrap; }
-  .sup-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+  .sup-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; padding: 6px 4px 8px; }
   .sup-card { font: inherit; color: inherit; text-align: left; cursor: pointer; display: grid; gap: 10px; padding: 14px; border-radius: 16px;
               background: rgba(255, 255, 255, .05); border: 1px solid var(--borde); transition: transform .15s ease, border-color .15s ease, background .15s ease; }
   .sup-card:hover { transform: translateY(-3px); border-color: rgba(248, 195, 44, .55); background: rgba(255, 255, 255, .08); }
