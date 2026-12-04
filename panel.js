@@ -231,6 +231,15 @@
     pintar();
   }
   const cumple = (u, path) => path.every(([l, v]) => llaveU(u, l) === v);
+  let _vig = null;
+  function vigentes() {  // padrón con cuota + quienes tuvieron venta o instalación en el mes en curso
+    if (_vig) return _vig;
+    const sups = new Set(), vends = new Set();
+    for (const u of X.B.unidades) if (u.sup) { sups.add(u.canal + "|" + u.sup); if (u.n) vends.add(u.canal + "|" + u.n); }
+    for (const f of X.filas) if (f.vm === X.B.mes || f.im === X.B.mes) { sups.add(f.dim.canal + "|" + f.dim.sup); vends.add(f.dim.canal + "|" + f.dim.n); }
+    _vig = { sups, vends };
+    return _vig;
+  }
   function jerarquia(listas, linea, peso, U) {
     const niveles = esJer() ? NIVELES.slice(NIVELES.indexOf(S.seg)) : [S.seg];
     const nombres = Object.keys(listas), vacio = () => Object.fromEntries(nombres.map(x => [x, []]));
@@ -239,7 +248,17 @@
       const lv = niveles[k], grupos = new Map();
       for (const n of nombres) for (const f of sub[n]) { const key = llave(f, lv); if (!grupos.has(key)) grupos.set(key, vacio()); grupos.get(key)[n].push(f); }
       for (const u of U || []) { if (!cumple(u, path)) continue; const key = llaveU(u, lv); if (key && !grupos.has(key)) grupos.set(key, vacio()); }
-      const items = [...grupos].map(([key, sb]) => ({ key, sb, p: [...path, [lv, key]] }));
+      let items = [...grupos].map(([key, sb]) => ({ key, sb, p: [...path, [lv, key]] }));
+      // en el mes en curso, supervisores y vendedores que ya no están (sin padrón ni movimiento este mes) no se muestran;
+      // su venta pasada sigue sumando en su jefe y su canal
+      if ((lv === "sup" || lv === "vend") && (S.pag === "pulso" || S.mes === X.B.mes)) {
+        const vig = vigentes();
+        items = items.filter(it => {
+          const c = it.p.find(x => x[0] === "canal"), cn = c ? c[1] : null;
+          return lv === "sup" ? vig.sups.has((cn || "") + "|" + it.key) || (!cn && [...vig.sups].some(s => s.endsWith("|" + it.key)))
+                              : vig.vends.has((cn || "") + "|" + it.key) || (!cn && [...vig.vends].some(s => s.endsWith("|" + it.key)));
+        });
+      }
       if (lv === "canal") items.sort((a, b) => X.B.orden_canales.indexOf(a.key) - X.B.orden_canales.indexOf(b.key));
       else { items.forEach(it => { it.w = peso(it.sb, it.p); }); items.sort((a, b) => b.w - a.w || String(a.key).localeCompare(String(b.key))); }
       for (const it of items) {
@@ -934,7 +953,8 @@
     return w;
   }
   function pintarFiltros() {
-    const D = X.dims;
+    // en el mes en curso, los filtros solo listan a quienes siguen (padrón o movimiento este mes)
+    const D = S.pag === "pulso" || S.mes === X.B.mes ? X.dims.filter(d => vigentes().vends.has(d.canal + "|" + d.n)) : X.dims;
     const enC = D.filter(d => !S.canal || d.canal === S.canal);
     const enJ = enC.filter(d => !S.jefe || d.jefe === S.jefe);
     const enS = enJ.filter(d => !S.sup || d.sup === S.sup);
