@@ -38,7 +38,7 @@
     junto.set(base); junto.set(extra, base.length);
     const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", junto));
     const id = Array.from(hash, b => b.toString(16).padStart(2, "0")).join("").slice(0, 32);
-    const r = await fetch("data/" + id + ".json", { cache: "no-store" });
+    const r = await fetch("data/" + id + ".json?t=" + Date.now(), { cache: "no-store" });  // ?t= evita la copia de 10 minutos del CDN
     if (!r.ok) return null;
     const sobre = await r.json();
     const k = await crypto.subtle.importKey("raw", base, "AES-GCM", false, ["decrypt"]);
