@@ -744,6 +744,22 @@
     caja.append(ab, ce);
     return [caja];
   }
+  function rangoDias(dm) {  // dos cajitas para escribir: del día … al día …
+    const w = c("div", "pn-f pn-rango");
+    const caja = (valor, rot) => { const i = c("input"); i.type = "number"; i.min = "1"; i.max = String(dm); i.step = "1"; i.inputMode = "numeric";
+      i.value = String(valor); i.setAttribute("aria-label", rot); return i; };
+    const a = caja(S.d1, "Desde el día"), b = caja(S.d2, "Hasta el día");
+    const aplicar = () => {
+      let x = Math.round(+a.value), y = Math.round(+b.value);
+      x = isFinite(x) && x >= 1 ? Math.min(x, dm) : 1; y = isFinite(y) && y >= 1 ? Math.min(y, dm) : dm;
+      if (x > y) [x, y] = [y, x];
+      if (x !== S.d1 || y !== S.d2) { S.d1 = x; S.d2 = y; pintar(); } else { a.value = String(x); b.value = String(y); }
+    };
+    for (const i of [a, b]) { i.addEventListener("change", aplicar); i.addEventListener("keydown", e => { if (e.key === "Enter") aplicar(); }); }
+    const fila = c("div", "pn-rango-cajas"); fila.append(a, c("span", null, "a"), b);
+    w.append(c("span", null, "Rango de días"), fila);
+    return w;
+  }
   function pintarFiltros() {
     const D = X.dims;
     const enC = D.filter(d => !S.canal || d.canal === S.canal);
@@ -766,8 +782,7 @@
     reset.addEventListener("click", () => { Object.assign(S, { canal: "", jefe: "", sup: "", vend: "", d1: 1, d2: 31, hora: 24 }); pintar(); });
     filtrosEl.replaceChildren(
       chips,
-      select("Del día", S.d1, dias, null, v => { S.d1 = +v; if (S.d2 < S.d1) S.d2 = S.d1; pintar(); }, "corto"),
-      select("Al día", S.d2, dias, null, v => { S.d2 = +v; if (S.d1 > S.d2) S.d1 = S.d2; pintar(); }, "corto"),
+      rangoDias(dm),
       select("Hora", S.hora, horas, null, v => { S.hora = +v; pintar(); }),
       select("Canal", S.canal, canales.map(k => [k, k]), "Todos", v => { S.canal = v; if (S.jefe && !D.some(d => d.canal === v && d.jefe === S.jefe) && v) S.jefe = "";
         if (S.sup && v && !D.some(d => d.canal === v && d.sup === S.sup)) S.sup = ""; if (S.vend && v && !D.some(d => d.canal === v && d.n === S.vend)) S.vend = ""; pintar(); }),
