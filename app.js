@@ -498,7 +498,7 @@ function vistaEquipo(d) {
     filtroChip.addEventListener("click", () => pintar(actual));
     orden.addEventListener("change", () => pintar(actual, filtroActual));
     const opciones = (conJefes ? [["jefe", "Por jefe"]] : []).concat([["supervisor", "Por supervisor"], ["vendedor", "Por vendedor"]])
-      .concat(d.lector ? [["adherencia", "Adherencia"], ["consultas", "Consultas"]] : []);
+      .concat(d.lector || d.equipo ? [["adherencia", "Adherencia"], ["consultas", "Consultas"]] : []);
     for (const [k, txt] of opciones) {
       const b = el("button", null, txt);
       b.type = "button";
@@ -821,7 +821,9 @@ function formularioBuzon(d) {
 
 let panelCache = null;
 async function leerPanel(d, forzar) {
-  if (!panelCache || forzar) panelCache = await llamarBuzon(d, "leer_panel", { p_token: d.lector });
+  // gerencia lee todo con su token; el jefe, solo su equipo (lista de usuarios firmada al publicar)
+  if (!panelCache || forzar) panelCache = d.lector ? await llamarBuzon(d, "leer_panel", { p_token: d.lector })
+    : d.equipo ? await llamarBuzon(d, "leer_equipo", { p_usuarios: d.equipo.usuarios, p_firma: d.equipo.firma }) : null;
   return panelCache;
 }
 
@@ -910,16 +912,35 @@ function vistaAdherencia(d, p, alActualizar) {
   caja.append(el("h3", "adh-sub", "Por jefe y supervisor · clic en el jefe para ver sus supervisores"),
     tablaSimple([["Jefe"], ["Supervisor"], ["Vendedores que entraron", "c"], ["Nunca entraron", "c"], ["¿Entró?", "c"]], filasAdh));
 
-  // vendedores: primero los que nunca entraron
-  const filasV = [...vend].sort((a, b) => (entro(a) - entro(b)) || a.supervisor.localeCompare(b.supervisor) || a.nombre.localeCompare(b.nombre)).map(v => {
-    const x = ing.get(v.usuario);
-    const f = el("tr", x ? null : "nunca");
-    f.append(td(v.nombre), td(v.supervisor, "tenue"), td(x ? String(x.veces) : "0", "c"), td(x ? String(x.semana) : "0", "c"),
-      td(x ? fmtFecha(x.ultimo) : "Nunca entró", "c " + (x ? "" : "mal")), td(x ? (x.dispositivo === "celular" ? "Celular" : "Computadora") : "—", "c tenue"));
+  // detalle día por día: ✓ si entró ese día, ✗ si no (hora de Lima); primero los que menos días entraron
+  const fechaLima = t => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima" }).format(t);
+  const hoy = fechaLima(p.ahora ? new Date(p.ahora) : new Date());
+  const todasFechas = (p.ingresos || []).flatMap(x => x.dias || []);
+  const desde = [todasFechas.length ? todasFechas.reduce((a, b) => a < b ? a : b) : hoy, hoy.slice(0, 8) + "01"].sort()[1];
+  const dias = [];
+  for (let t = new Date(desde + "T12:00:00Z"); fechaLima(t) <= hoy && dias.length < 62; t = new Date(t.getTime() + 86400000)) dias.push(fechaLima(t));
+  const DSEM = ["Do", "Lu", "Ma", "Mi", "Ju", "Vi", "Sá"];
+  const domingo = f => new Date(f + "T12:00:00Z").getUTCDay() === 0;
+  const diasDe = x => new Set(((ing.get(x.usuario) || {}).dias) || []);
+  const filaDias = (x, cls) => {
+    const set = diasDe(x), info = ing.get(x.usuario);
+    const f = el("tr", cls || (set.size ? null : "nunca"));
+    f.append(td(x.nombre), td(x.tipo === "Vendedor" ? x.supervisor : x.tipo, "tenue"));
+    for (const dia of dias) {
+      const si = set.has(dia);
+      f.append(td(si ? "✓" : domingo(dia) ? "·" : "✗", "c dia " + (si ? "ok" : domingo(dia) ? "tenue" : "mal")));
+    }
+    f.append(td(set.size + " de " + dias.length, "c " + (set.size ? "" : "mal")), td(info ? fmtFecha(info.ultimo) : "Nunca entró", "c " + (info ? "" : "mal")));
     return f;
-  });
-  caja.append(el("h3", "adh-sub", "Vendedores"), tablaSimple([["Vendedor"], ["Supervisor"], ["Ingresos", "c"], ["Últimos 7 días", "c"], ["Último ingreso", "c"], ["Equipo", "c"]], filasV));
-  caja.append(el("div", "nota", "Un ingreso cuenta una vez cada 20 minutos. Hora de Lima."));
+  };
+  const cabDias = [["Nombre"], ["Equipo"], ...dias.map(f => [DSEM[new Date(f + "T12:00:00Z").getUTCDay()] + " " + f.slice(8, 10) + "." + f.slice(5, 7), "c"]), ["Días", "c"], ["Último ingreso", "c"]];
+  const orden = (a, b) => diasDe(a).size - diasDe(b).size || a.supervisor.localeCompare(b.supervisor) || a.nombre.localeCompare(b.nombre);
+  const filasV = [...vend].sort(orden).map(v => filaDias(v));
+  const filasS = [...sups, ...jefes].sort((a, b) => diasDe(a).size - diasDe(b).size || a.nombre.localeCompare(b.nombre)).map(x => filaDias(x, "sup-fila"));
+  const envolver = t => { const w = el("div", "tab-scroll"); w.append(t); return w; };
+  caja.append(el("h3", "adh-sub", "Vendedores · día por día (✓ entró · ✗ no entró)"), envolver(tablaSimple(cabDias, filasV)));
+  caja.append(el("h3", "adh-sub", "Supervisores y jefes · día por día"), envolver(tablaSimple(cabDias, filasS)));
+  caja.append(el("div", "nota", "Desde el " + desde.slice(8, 10) + "." + desde.slice(5, 7) + ", primer día con ingresos registrados. Domingo sin ingreso: ·. Hora de Lima."));
   return caja;
 }
 
