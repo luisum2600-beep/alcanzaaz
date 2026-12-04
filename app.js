@@ -1170,7 +1170,7 @@ async function vistaTablero() {
   const logo = el("img"); logo.src = "logo-alcanzaaz.png"; logo.alt = "AlcanZAAZ"; logo.className = "bi-logo";
   nav.append(logo);
   const menu = el("nav", "bi-menu");
-  for (const [id, txt, ico] of [["bi-resumen", "Resumen", "diana"], ["bi-canales", "Desglose", "personas"], ["bi-hora", "Hoy por hora", "rayo"],
+  for (const [id, txt, ico] of [["bi-resumen", "Resumen", "diana"], ["bi-comparativa", "Comparativa", "recibo"], ["bi-canales", "Desglose", "personas"], ["bi-hora", "Hoy por hora", "rayo"],
                                 ["bi-equipos", "Equipos", "trofeo"], ["bi-pend", "Por instalar", "candado"], ["bi-detalle", "Detalle", "recibo"]]) {
     const a = el("button", "bi-menu-item"); a.type = "button"; a.append(icono(ico), el("span", null, txt));
     a.addEventListener("click", () => { const s = document.getElementById(id); if (s) s.scrollIntoView({ behavior: "smooth", block: "start" }); });
@@ -1226,6 +1226,7 @@ async function vistaTablero() {
   const f1 = el("div", "bi-fila bi-2-1");
   const cMes = tarjeta("Avance del mes"), cDon = tarjeta("Reparto");
   f1.append(cMes, cDon);
+  const cComp = tarjeta("Comparativa"); cComp.id = "bi-comparativa";
   const cab = el("div", "bi-seccion"); cab.id = "bi-canales"; const h2 = el("h2", null, "Canales"); cab.append(h2);
   const gridC = el("div", "bi-canales");
   const f2 = el("div", "bi-fila bi-1-1"); f2.id = "bi-hora";
@@ -1241,7 +1242,7 @@ async function vistaTablero() {
   const det = el("details", "bi-card bi-detalle"); det.id = "bi-detalle";
   const sm = el("summary"); sm.append(el("h3", null, "Detalle"), el("span", "bi-sub", "Abrir"));
   const zonaDet = el("div"); det.append(sm, zonaDet);
-  cont.append(kp, f1, cab, gridC, f2, f3, f4, det);
+  cont.append(kp, f1, cComp, cab, gridC, f2, f3, f4, det);
   raiz.append(nav, cont);
   app.replaceChildren(raiz);
 
@@ -1315,6 +1316,8 @@ async function vistaTablero() {
     pintarPend(cPend, n, hijos, t, sups);
     pintarMix(cMix, n, antTxt);
     zonaDet.replaceChildren(tablaArbol({ ...t, arbol: n.nivel === "total" ? t.arbol : [n] }, est.mirada, antTxt));
+    const titulo = [est.canal, est.jefe, est.sup].filter(Boolean).join(" · ") || "Todos los canales";
+    bloqueComparativa(cComp, n, hijos.filter(x => x.inst || x.vend || x.cuota), t, antTxt, titulo);
   }
   pintar();
 }
@@ -1388,6 +1391,72 @@ function pintarMix(card, n, antTxt) {
     org.append(r);
   }
   card.replaceChildren(card.firstChild, fila, el("h4", "bi-h4", "Origen"), org);
+}
+
+// ---- comparativa para compartir (tabla, Excel, copiar)
+function filasComparativa(n, hijos) {
+  const fila = x => {
+    const h = x.hora || {};
+    const hi = h.inst || {};
+    return [x.nombre, x.cuota || "", x.inst, x.vs_ant === null || x.vs_ant === undefined ? "" : pctS(x.vs_ant), x.cuota ? pct0(x.avance) : "",
+            x.cierre, x.cuota ? pct0(x.cierre_pct) : "", x.vend, x.vs_ant_v === null || x.vs_ant_v === undefined ? "" : pctS(x.vs_ant_v),
+            x.pend + x.caidas, x.caidas, hi.n_hoy === undefined ? "" : hi.n_hoy, hi.n_hoy === undefined ? "" : (hi.n_hoy - hi.n_ayer_hora >= 0 ? "+" : "") + (hi.n_hoy - hi.n_ayer_hora)];
+  };
+  const orden = [...hijos].sort((a, b) => (b.cierre_pct || 0) - (a.cierre_pct || 0) || b.inst - a.inst);
+  return { cuerpo: orden.map(fila), total: fila({ ...n, nombre: n.nivel === "total" ? "Total" : "Total " + n.nombre }) };
+}
+
+function bloqueComparativa(card, n, hijos, t, antTxt, titulo) {
+  const H = t.horas.inst;
+  const cab = ["", "Cuota", "Instaladas", "vs " + antTxt, "Avance", "Cierre a este ritmo", "Cierre %", "Ventas", "Ventas vs " + antTxt,
+               "Por instalar", "Caídas", "Hoy " + H.hoy + " " + H.hora, "vs " + H.ayer];
+  const { cuerpo, total } = filasComparativa(n, hijos);
+  const tabla = el("table", "tabla-simple bi-comp");
+  const thead = el("thead"), trh = el("tr");
+  cab.forEach((c, i) => trh.append(el("th", i ? "c" : null, c)));
+  thead.append(trh);
+  const tbody = el("tbody");
+  const color = (txt, i) => {
+    if (typeof txt !== "string") return "";
+    if ([3, 8, 12].includes(i)) return txt.startsWith("+") ? "ok" : txt.startsWith("-") ? "mal" : "";
+    if (i === 6 && txt.endsWith("%")) { const v = parseInt(txt, 10); return v >= 100 ? "ok" : v >= 90 ? "medio" : "mal"; }
+    return "";
+  };
+  for (const f of [...cuerpo, total]) {
+    const tr = el("tr", f === total ? "niv-total" : null);
+    f.forEach((v, i) => tr.append(td(typeof v === "number" ? n0(v) : (v === "" ? "—" : v), (i ? "c " : "") + color(v, i))));
+    tbody.append(tr);
+  }
+  tabla.append(thead, tbody);
+  const base = [cab, ...cuerpo, total];
+  const nombreArchivo = "Comparativa " + titulo.replace(/[^\wÁÉÍÓÚáéíóúÑñ ]+/g, "").trim() + " " + t.corte_inst.slice(0, 10).replace(/\./g, "-");
+  const mensaje = el("span", "bi-copiado");
+  const avisar = txt => { mensaje.textContent = txt; setTimeout(() => { mensaje.textContent = ""; }, 2500); };
+  const bExcel = el("button", "bi-btn", "Descargar Excel"); bExcel.type = "button";
+  bExcel.addEventListener("click", () => {
+    const esc = v => { const s = String(v ?? ""); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    const csv = "sep=;\r\n" + [["Tablero de venta · " + titulo + " · Instaladas al " + t.corte_inst + " · Ventas al " + t.corte_venta], ...base]
+      .map(f => f.map(esc).join(";")).join("\r\n");
+    const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" });
+    const a = el("a"); a.href = URL.createObjectURL(blob); a.download = nombreArchivo + ".csv"; document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+  const bCopiar = el("button", "bi-btn", "Copiar tabla"); bCopiar.type = "button";
+  bCopiar.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(base.map(f => f.join("\t")).join("\n")); avisar("Tabla copiada: pégala en Excel o en un correo"); }
+    catch (e) { avisar("No se pudo copiar"); }
+  });
+  const bWsp = el("button", "bi-btn", "Copiar para WhatsApp"); bWsp.type = "button";
+  bWsp.addEventListener("click", async () => {
+    const lin = f => "• *" + f[0] + "*: " + n0(f[2]) + (f[1] ? " de " + n0(f[1]) + " (" + f[4] + ")" : "") + (f[6] ? " · cierre " + f[6] : "") +
+      (f[3] ? " · vs " + antTxt + " " + f[3] : "") + " · ventas " + n0(f[7]) + " · por instalar " + n0(f[9]) + " (" + n0(f[10]) + " caídas)";
+    const txt = "*Tablero de venta · " + titulo + "*\nInstaladas al " + t.corte_inst + "\n\n" + [total, ...cuerpo].map(lin).join("\n");
+    try { await navigator.clipboard.writeText(txt); avisar("Resumen copiado: pégalo en WhatsApp"); } catch (e) { avisar("No se pudo copiar"); }
+  });
+  const acciones = el("div", "bi-acciones"); acciones.append(bExcel, bCopiar, bWsp, mensaje);
+  const caja = el("div", "tab-scroll"); caja.append(tabla);
+  card.firstChild.querySelector("h3").textContent = "Comparativa · " + titulo;
+  card.replaceChildren(card.firstChild, acciones, caja);
 }
 
 function tablaArbol(t, mirada, antTxt) {

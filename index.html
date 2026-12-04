@@ -401,6 +401,13 @@
   .bi-seg { display: inline-flex; background: #E9E8F3; border-radius: 10px; padding: 3px; }
   .bi-seg button { font: inherit; font-size: 13px; font-weight: 800; border: 0; background: transparent; color: #4A4680; padding: 7px 16px; border-radius: 8px; cursor: pointer; }
   .bi-seg button.activa { background: #443F8F; color: #fff; box-shadow: 0 2px 6px rgba(68, 63, 143, .3); }
+  .bi-acciones { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  .bi-btn { font: inherit; font-size: 13px; font-weight: 800; color: #fff; background: #443F8F; border: 0; border-radius: 10px; padding: 9px 14px; cursor: pointer; }
+  .bi-btn:hover { background: #2E2A62; } .bi-btn:focus-visible { outline: 2px solid #B88A0B; outline-offset: 2px; }
+  .bi-copiado { font-size: 13px; font-weight: 700; color: #1E9E5A; }
+  .bi-comp td, .bi-comp th { white-space: nowrap; }
+  body.en-tablero .tabla-simple td.ok { color: #1E9E5A; font-weight: 800; } body.en-tablero .tabla-simple td.mal { color: #D64535; font-weight: 800; }
+  body.en-tablero .tabla-simple td.medio { color: #B88A0B; font-weight: 800; } body.en-tablero .tabla-simple tr.niv-total td.ok { color: #7CE3A9; } body.en-tablero .tabla-simple tr.niv-total td.mal { color: #FFB3A9; }
   .bi-filtros { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; background: #fff; border: 1px solid #E9E8F2; border-radius: 14px; padding: 12px 14px; }
   .bi-filtro { display: grid; gap: 4px; font-size: 12px; font-weight: 700; color: #6E6B92; min-width: 200px; }
   .bi-filtro select { font: inherit; font-size: 14px; font-weight: 600; color: #1F1C4D; padding: 8px 10px; border-radius: 10px; border: 1px solid #D9D8E8; background: #FAFAFD; }
@@ -693,6 +700,6 @@
   <div class="der"><button id="salir" class="salir-top" hidden>Salir</button></div>
 </header>
 <div class="marco"><main id="app"><div class="vacio">Cargando tu partida…</div></main><aside id="lado"></aside></div>
-<script src="app.js?v=e9e0febab8" defer></script>
+<script src="app.js?v=d3240129a2" defer></script>
 </body>
 </html>
