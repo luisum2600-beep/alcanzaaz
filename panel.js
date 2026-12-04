@@ -526,9 +526,25 @@
       const U = conCuota ? unidades() : [], nMes = nVenta(k, 1, diasMes(k));
       const objDe = path => (path ? U.filter(u => cumple(u, path)) : U).reduce((s, u) => s + u.cuota, 0) / nMes * share;
       const nivel0 = [];
+      // HC: vendedores con cuota del padrón + los que tuvieron movimiento en el mes (en CCI y Dealer la cuota es por socio)
+      const hcMap = new Map();
+      const llaveV = d => d.canal + "|" + d.sup + "|" + d.n;
+      for (const u of X.B.unidades) if (u.nivel === "vendedor") hcMap.set(u.canal + "|" + u.sup + "|" + u.n, { n: u.n, canal: u.canal, jefe: u.jefe, sup: u.sup });
+      for (const f of X.filas) { const e = ev(f); if (e && e.m === k) hcMap.set(llaveV(f.dim), f.dim); }
+      const hcLista = [...hcMap.values()].filter(d => pasa(d));
+      const llaveD = (d, l) => l === "canal" ? d.canal : l === "jefe" ? d.jefe : l === "sup" ? d.sup : l === "vend" ? d.n : null;
+      const conHoy = new Set(listas.H.map(f => llaveV(f.dim)));
+      const hcDe = path => {
+        if (path && !esJer()) return null;
+        const g = path ? hcLista.filter(d => path.every(([l, v]) => llaveD(d, l) === v)) : hcLista;
+        const con = g.filter(d => conHoy.has(llaveV(d))).length;
+        return { hc: g.length, con, sin: g.length - con };
+      };
       const linea = (nombre, sb, path, cls) => {
         const h = sb.H.length, ay = sb.A.length;
-        const cel = [{ t: nombre, cls: "izq" }, { t: n0(h), cls: "st" }, { t: n0(ay) }, dcel(h, ay)];
+        const hc = hcDe(path);
+        const cel = [{ t: nombre, cls: "izq" }, { t: n0(h), cls: "st" }, { t: n0(ay) }, dcel(h, ay),
+          { t: hc ? n0(hc.hc) : "—", cls: "hc" }, { t: hc ? n0(hc.con) : "—", cls: hc && hc.con ? "ok" : "" }, { t: hc ? n0(hc.sin) : "—", cls: hc && hc.sin ? "mal" : "" }];
         comps.forEach((m, i) => {
           const porDia = contar(sb["C" + i], f => ev(f).d);
           diasC[i].forEach(d => cel.push({ t: n0(porDia.get(d) || 0), cls: "tenue" }));
@@ -542,6 +558,7 @@
       };
       const filasT = jerarquia(listas, (kk, sb, p) => linea(kk, sb, p), sb => sb.H.length + sb.A.length / 1000).concat([linea("Total", listas, null, "total")]);
       const cab = [[{ t: nomCol(), cls: "izq" }, { t: ddmm(k, D), cls: "st" }, { t: ddmm(ka, da) }, { t: "Dif." },
+        { t: "HC" }, { t: esV ? "Con venta " + ddmm(k, D) : "Con instalación " + ddmm(k, D) }, { t: esV ? "Sin venta" : "Sin instalación" },
         ...comps.flatMap((m, i) => [...diasC[i].map(d => ({ t: ddmm(m, d) })), { t: "Prom. " + MESC[parte(m)[1]].toLowerCase(), cls: "st" }, { t: "Var." }]),
         ...(conCuota ? [{ t: "Obj. a esta hora" }, { t: "% obj." }] : [])]];
       const nom = esV ? "Ventas" : "Instaladas", H = listas.H.length, AY = listas.A.length;
@@ -555,7 +572,7 @@
       if (conCuota) { const o = ent(objDe(null)); leer.push(["Objetivo de instaladas a esta hora: " + n0r(o) + " (la cuota del día repartida según cómo se instala por hora). Vamos en ", { b: pc(o ? H / o : null), cls: tono(o ? H / o : null) }, "."]); }
       const mv = moverse(nivel0); if (mv) leer.push([nom + " por " + nomSeg().toLowerCase() + (comps.length ? " contra los " + DLP[wd] + " de " + MESL[parte(comps[0])[1]] : " contra ayer") + ". ", ...mv]);
       pila.append(tarjeta(nom + " de hoy contra ayer y el mismo día de meses anteriores", tabla(esV ? "v" : "i", cab, filasT),
-        "Todo hasta la misma hora (" + hTxt + "). Promedio: los " + DLP[wd] + " de venta de cada mes" + (conCuota ? "; objetivo a esta hora: cuota diaria por la parte del día que se instala hasta esa hora en " + MESL[parte(comps[0] || k)[1]] + "." : ".")));
+        "Todo hasta la misma hora (" + hTxt + "). Promedio: los " + DLP[wd] + " de venta de cada mes. HC: vendedores con cuota más los que tuvieron movimiento en el mes; con y sin " + (esV ? "venta" : "instalación") + " el " + ddmm(k, D) + (conCuota ? "; objetivo a esta hora: cuota diaria por la parte del día que se instala hasta esa hora en " + MESL[parte(comps[0] || k)[1]] + "." : ".")));
       const H0 = 6, hh = Array.from({ length: 24 - H0 }, (_, i) => i + H0);
       const porHora = (l, n, hasta) => { const a = Array(24).fill(0); for (const f of l) a[Math.min(23, Math.floor(ev(f).min / 60))] += 1;
         return hh.map(i => hasta !== undefined && i > hasta ? null : a[i] / (n || 1)); };
