@@ -290,7 +290,7 @@ function vistaVendedor(d) {
   const marca = el("u"); marca.style.left = R.min_fiberlux * 100 + "%";
   medidor.append(relleno, marca);
   re.append(el("div", "regla-txt", txt), medidor,
-    el("div", "nota", "Bonus: cada plan de S/ 99 te suma " + soles(R.extra_plan99) + ". Llevas " + ventas(v.plan99) + " (" + soles(v.ganado_plan99) + ")."));
+    el("div", "nota", "Bonus: cada plan de S/ 99 sobre tu cuota te suma " + soles(R.extra_plan99) + " más. Llevas " + ventas(v.plan99_extra || 0) + " (" + soles(v.ganado_plan99) + ")."));
   nodos.push(re);
   nodos.push(bloqueVentas(d, v));
 
@@ -568,7 +568,7 @@ function panelNiveles(d, nivel) {
     f.append(izq, el("div", "monto", soles(n.unitario)));
     c.append(f);
   }
-  c.append(el("div", "nota", "Pago por cada venta sobre tu cuota. Bonus: " + soles(d.reglas.extra_plan99) + " por cada plan de S/ 99. Se cobra si al menos " +
+  c.append(el("div", "nota", "Pago por cada venta sobre tu cuota. Bonus: " + soles(d.reglas.extra_plan99) + " por cada plan de S/ 99 sobre tu cuota. Se cobra si al menos " +
     pct(d.reglas.min_fiberlux) + " de tu venta del mes es Fiberlux."));
   return c;
 }
@@ -642,16 +642,16 @@ function bloqueVentas(d, v) {
     const f = el("tr");
     f.append(el("td", "c", x.fecha), el("td", "c", x.hora || "—"), el("td", "c mono", x.codigo), el("td", null, x.plan || "—"),
       el("td", "c", x.red), el("td", "c fuerte", fmtSoles1(x.arpu)),
-      el("td", "c " + (x.plan99 ? "ok" : "tenue"), x.plan99 ? "+ " + soles(d.reglas.extra_plan99) : "—"));
-    if (x.plan99) f.classList.add("plan99");
+      el("td", "c " + (x.bono99 ? "ok" : "tenue"), x.bono99 ? "+ " + soles(d.reglas.extra_plan99) : x.plan99 ? "Dentro de tu cuota" : "—"));
+    if (x.bono99) f.classList.add("plan99");
     tbody.append(f);
   }
   t.append(thead, tbody);
   const conPrecio = lista.filter(x => x.arpu !== null && x.arpu !== undefined);
   const prom = k => conPrecio.length ? conPrecio.reduce((a, x) => a + x[k], 0) / conPrecio.length : null;
-  const n99 = lista.filter(x => x.plan99).length;
+  const n99 = lista.filter(x => x.bono99).length;
   const bono = el("div", "bono99");
-  bono.append(el("b", null, "Plan de S/ 99 (1000 Mbps): "), document.createTextNode(n99 + (n99 === 1 ? " venta" : " ventas") + " × " +
+  bono.append(el("b", null, "Plan de S/ 99 (1000 Mbps) sobre tu cuota: "), document.createTextNode(n99 + (n99 === 1 ? " venta" : " ventas") + " × " +
     soles(d.reglas.extra_plan99) + " = "), el("b", null, soles(n99 * d.reglas.extra_plan99) + " extra"));
   caja.append(bono, t, el("div", "nota", "Todo por fecha de instalación. ARPU de lista promedio: " + fmtSoles1(prom("arpu")) + "."));
   det.append(caja);
