@@ -849,21 +849,51 @@ function vistaAdherencia(d, p, alActualizar) {
   top.append(kpis, act);
   caja.append(top);
 
-  // por supervisor: de menor a mayor adherencia, para saber a quién empujar
-  const grupos = new Map();
-  for (const v of vend) { if (!grupos.has(v.supervisor)) grupos.set(v.supervisor, []); grupos.get(v.supervisor).push(v); }
-  const filasSup = [...grupos.entries()].map(([sup, vs]) => {
-    const k = vs.filter(entro).length, s = sups.find(x => x.supervisor === sup);
-    return { sup, jefe: vs[0].jefe, n: vs.length, k, pct: vs.length ? k / vs.length : 0, s };
-  }).sort((a, b) => a.pct - b.pct || b.n - a.n).map(g => {
-    const f = el("tr");
-    const barra = el("div", "avance"); barra.append(el("span", null, g.k + " de " + g.n + " · " + pct(g.pct)), barraXP(g.k, g.n, g.k === g.n ? "lleno fino" : "fino"));
-    const suEntro = g.s && entro(g.s);
-    f.append(td(g.sup), td(g.jefe, "tenue"), td(barra), td(String(g.n - g.k), "c " + (g.n - g.k ? "mal" : "ok")),
-      td(suEntro ? "Sí · " + fmtFecha(ing.get(g.s.usuario).ultimo) : "Aún no", "c " + (suEntro ? "ok" : "mal")));
-    return f;
-  });
-  caja.append(el("h3", "adh-sub", "Por supervisor"), tablaSimple([["Supervisor"], ["Jefe"], ["Vendedores que entraron", "c"], ["Nunca entraron", "c"], ["¿Entró el supervisor?", "c"]], filasSup));
+  // por jefe, con sus supervisores desplegables; de menor a mayor adherencia, para saber a quién empujar
+  const jefesDir = dir.filter(x => x.tipo === "Jefe");
+  const barraAdh = (k, n) => {
+    const b = el("div", "avance");
+    b.append(el("span", null, k + " de " + n + " · " + pct(n ? k / n : 0)), barraXP(k, n, k === n ? "lleno fino" : "fino"));
+    return b;
+  };
+  const entroTxt = x => x && entro(x) ? "Sí · " + fmtFecha(ing.get(x.usuario).ultimo) : "Aún no";
+  const porJefe = new Map();
+  for (const v of vend) { if (!porJefe.has(v.jefe)) porJefe.set(v.jefe, []); porJefe.get(v.jefe).push(v); }
+  const filasAdh = [];
+  const ordenJefes = [...porJefe.entries()].map(([jefe, vs]) => ({ jefe, vs, k: vs.filter(entro).length }))
+    .sort((a, b) => a.k / a.vs.length - b.k / b.vs.length || b.vs.length - a.vs.length);
+  for (const g of ordenJefes) {
+    const persona = jefesDir.find(x => x.jefe === g.jefe);
+    const fj = el("tr", "jefe-fila");
+    const abrir = el("button", "desplegar", "▸ " + g.jefe);
+    abrir.type = "button";
+    abrir.setAttribute("aria-expanded", "false");
+    fj.append(td(abrir), td(""), td(barraAdh(g.k, g.vs.length)), td(String(g.vs.length - g.k), "c " + (g.vs.length - g.k ? "mal" : "ok")),
+      td(entroTxt(persona), "c " + (persona && entro(persona) ? "ok" : "mal")));
+    filasAdh.push(fj);
+    const subs = [];
+    const porSup = new Map();
+    for (const v of g.vs) { if (!porSup.has(v.supervisor)) porSup.set(v.supervisor, []); porSup.get(v.supervisor).push(v); }
+    [...porSup.entries()].map(([sup, vs]) => ({ sup, vs, k: vs.filter(entro).length }))
+      .sort((a, b) => a.k / a.vs.length - b.k / b.vs.length || b.vs.length - a.vs.length)
+      .forEach(s => {
+        const persona = sups.find(x => x.supervisor === s.sup);
+        const f = el("tr", "sup-fila");
+        f.hidden = true;
+        f.append(td(g.jefe, "tenue"), td(s.sup), td(barraAdh(s.k, s.vs.length)), td(String(s.vs.length - s.k), "c " + (s.vs.length - s.k ? "mal" : "ok")),
+          td(entroTxt(persona), "c " + (persona && entro(persona) ? "ok" : "mal")));
+        subs.push(f);
+        filasAdh.push(f);
+      });
+    abrir.addEventListener("click", () => {
+      const abierto = abrir.getAttribute("aria-expanded") === "true";
+      abrir.setAttribute("aria-expanded", String(!abierto));
+      abrir.textContent = (abierto ? "▸ " : "▾ ") + g.jefe;
+      for (const f of subs) f.hidden = abierto;
+    });
+  }
+  caja.append(el("h3", "adh-sub", "Por jefe y supervisor · clic en el jefe para ver sus supervisores"),
+    tablaSimple([["Jefe"], ["Supervisor"], ["Vendedores que entraron", "c"], ["Nunca entraron", "c"], ["¿Entró?", "c"]], filasAdh));
 
   // vendedores: primero los que nunca entraron
   const filasV = [...vend].sort((a, b) => (entro(a) - entro(b)) || a.supervisor.localeCompare(b.supervisor) || a.nombre.localeCompare(b.nombre)).map(v => {
