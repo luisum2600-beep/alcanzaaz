@@ -410,30 +410,39 @@
         (prevI.length || prevV.length ? " Meses anteriores a la misma altura: los primeros " + aI.n + " días de venta, hasta la misma hora del corte. Octubre no tiene instaladas completas en la base." : "") :
       "La cuota cargada es la de " + MESL[parte(X.B.mes)[1]] + "; en otros meses se muestran solo los resultados.";
     cuerpo.append(tarjeta("Cumplimiento por " + nomSeg().toLowerCase(), tabla("n", cab, filasT), notaSeg));
-    const grid = c("div", "pn-grid2 meta");
-
-    // día a día contra el objetivo
+    // día a día contra el objetivo: los días en columnas y, debajo, el gráfico acumulado
     if (conCuota && ok) {
       const cuotaT = U.reduce((a, u) => a + u.cuota, 0), porDia = cuotaT / nMes;
       const dI = contar(I, f => f.idd);
+      const dias = []; for (let d = S.d1; d <= S.d2; d++) dias.push(d);
       let oa = 0, ia = 0;
-      const filasD = [];
-      for (let d = S.d1; d <= S.d2; d++) {
+      const col = dias.map(d => {
         const o = esVenta(mes, d) ? porDia : 0; oa += o;
         const hay = d <= ult, v = hay ? (dI.get(d) || 0) : null; if (hay) ia += v;
-        filasD.push(fila([{ t: DS[dow(mes, d)] + " " + d + (parcial && d === dia ? " *" : ""), cls: "izq" }, { t: o ? n0(Math.round(o)) : "" },
-          { t: hay ? n0(v) : "" }, { t: hay && o ? sg(v - Math.round(o)) : "", cls: hay && o ? (v >= Math.round(o) ? "ok" : "mal") : "" },
-          { t: n0(Math.round(oa)) }, { t: hay ? n0(ia) : "" }, { t: hay ? sg(ia - Math.round(oa)) : "", cls: hay ? (ia >= Math.round(oa) ? "ok" : "mal") : "" },
-          { t: hay && cuotaT ? pc(ia / cuotaT) : "" }], dow(mes, d) === 0 || !esVenta(mes, d) ? "domingo" : ""));
-      }
-      const cabD = [[{ t: "Día", cls: "izq" }, { t: "Obj." }, { t: "Inst." }, { t: "Dif." }, { t: "Obj. acum." }, { t: "Inst. acum." }, { t: "Dif. acum." }, { t: "% cuota" }]];
-      grid.append(tarjeta("Día a día contra el objetivo", tabla("i", cabD, filasD), parcial ? "* Día en curso, instaladas hasta las " + hhmm(X.ci) + "." : null, "angosta"));
-      // gráfico acumulado
+        return { d, o, hay, v, oa, ia, dom: !esVenta(mes, d) };
+      });
+      const cls = (x, extra) => (x.dom ? "dom " : "") + (extra || "");
+      const signo = (a, b) => a >= b ? "ok" : "mal";
+      const filaM = (nombre, f, clsFila) => fila([{ t: nombre, cls: "izq" }, ...col.map(f)], clsFila);
+      const totInst = col.filter(x => x.hay).reduce((a, x) => a + x.v, 0);
+      const filasD = [
+        filaM("Objetivo", x => ({ t: x.o ? n0(Math.round(x.o)) : "", cls: cls(x) })),
+        filaM("Instaladas", x => ({ t: x.hay ? n0(x.v) : "", cls: cls(x, "st") })),
+        filaM("Dif.", x => ({ t: x.hay && x.o ? sg(x.v - Math.round(x.o)) : "", cls: cls(x, x.hay && x.o ? signo(x.v, Math.round(x.o)) : "") })),
+        filaM("Objetivo acum.", x => ({ t: n0(Math.round(x.oa)), cls: cls(x, "tenue") })),
+        filaM("Instaladas acum.", x => ({ t: x.hay ? n0(x.ia) : "", cls: cls(x, "st") })),
+        filaM("Dif. acum.", x => ({ t: x.hay ? sg(x.ia - Math.round(x.oa)) : "", cls: cls(x, x.hay ? signo(x.ia, Math.round(x.oa)) : "") })),
+        filaM("% de la cuota", x => ({ t: x.hay && cuotaT ? pc(x.ia / cuotaT) : "", cls: cls(x) }), "total")];
+      filasD.forEach((f, i) => f.celdas.push(i === 0 ? { t: n0(Math.round(oa)), cls: "st" } : i === 1 ? { t: n0(totInst), cls: "st" } :
+        i === 2 ? { t: sg(totInst - Math.round(col.filter(x => x.hay).reduce((a, x) => a + x.o, 0))), cls: "st" } : i === 6 ? { t: pc(cuotaT ? totInst / cuotaT : null) } : { t: "" }));
+      const cabD = [[{ t: nombreMes(mes), cls: "izq" }, ...col.map(x => ({ t: DS[dow(mes, x.d)] + " " + x.d + (parcial && x.d === dia ? "*" : ""), cls: x.dom ? "dom" : "" })), { t: "Mes", cls: "st" }]];
+      cuerpo.append(tarjeta("Día a día contra el objetivo", tabla("i pn-horiz", cabD, filasD),
+        "Objetivo: la cuota repartida en días de venta (lunes a sábado sin feriados)." + (parcial ? " * Día en curso, instaladas hasta las " + hhmm(X.ci) + "." : "")));
+      // gráfico acumulado, debajo
       const et = [], vo = [], vi = []; let a1 = 0, a2 = 0;
       for (let d = S.d1; d <= S.d2; d++) { a1 += esVenta(mes, d) ? porDia : 0; et.push(String(d)); vo.push(Math.round(a1)); if (d <= ult) { a2 += dI.get(d) || 0; vi.push(a2); } else vi.push(null); }
-      grid.append(tarjeta("Instaladas acumuladas contra el objetivo", lineas([{ vals: vo, color: "#B88A0B", nombre: "Objetivo acumulado", guiones: "5 4" },
+      cuerpo.append(tarjeta("Instaladas acumuladas contra el objetivo", lineas([{ vals: vo, color: "#B88A0B", nombre: "Objetivo acumulado", guiones: "5 4" },
         { vals: vi, color: "#443F8F", nombre: "Instaladas acumuladas", punto: true, rotular: true, ancho: 2.5 }], et, 300)));
-      cuerpo.append(grid);
     }
   }
 
