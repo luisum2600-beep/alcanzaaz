@@ -193,21 +193,34 @@
   const RGB = { vent: "248, 195, 44", inst: "68, 63, 143" };
 
   function lineas(series, etiquetas, alto = 210) {
-    const W = Math.max(560, etiquetas.length * 34), H = alto, P = { l: 14, r: 14, t: 22, b: 26 };
+    const W = Math.max(1100, etiquetas.length * 34), H = alto, P = { l: 18, r: 18, t: 24, b: 26 };
     const max = Math.max(1, ...series.flatMap(s => s.vals.filter(v => v !== null)));
     const x = i => P.l + (etiquetas.length === 1 ? (W - P.l - P.r) / 2 : i * (W - P.l - P.r) / (etiquetas.length - 1));
     const y = v => H - P.b - v / max * (H - P.t - P.b);
     const svg = sv("svg", { viewBox: `0 0 ${W} ${H}`, class: "pn-linea", role: "img" });
     svg.append(sv("line", { x1: P.l, x2: W - P.r, y1: H - P.b, y2: H - P.b, stroke: "#DAD9E8" }));
+    const piso = H - P.b;
+    const suave = pts => {
+      if (!pts.length) return "";
+      let d = "M" + pts[0][0].toFixed(1) + "," + pts[0][1].toFixed(1);
+      for (let i = 0; i < pts.length - 1; i++) {
+        const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
+        const c1 = [p1[0] + (p2[0] - p0[0]) / 6, Math.min(piso, p1[1] + (p2[1] - p0[1]) / 6)];
+        const c2 = [p2[0] - (p3[0] - p1[0]) / 6, Math.min(piso, p2[1] - (p3[1] - p1[1]) / 6)];
+        d += " C" + c1.map(v => v.toFixed(1)).join(",") + " " + c2.map(v => v.toFixed(1)).join(",") + " " + p2[0].toFixed(1) + "," + p2[1].toFixed(1);
+      }
+      return d;
+    };
     for (const s of series) {
-      let d = "";
-      s.vals.forEach((v, i) => { if (v === null) return; d += (d ? " L" : "M") + x(i).toFixed(1) + "," + y(v).toFixed(1); });
-      if (!d) continue;
-      svg.append(sv("path", { d, fill: "none", stroke: s.color, "stroke-width": s.ancho || 2, "stroke-dasharray": s.guiones || "" }));
+      const tramos = []; let cur = [];
+      s.vals.forEach((v, i) => { if (v === null) { if (cur.length) tramos.push(cur); cur = []; } else cur.push([x(i), y(v)]); });
+      if (cur.length) tramos.push(cur);
+      if (!tramos.length) continue;
+      svg.append(sv("path", { d: tramos.map(suave).join(" "), fill: "none", stroke: s.color, "stroke-width": s.ancho || 2, "stroke-dasharray": s.guiones || "", "stroke-linecap": "round" }));
       s.vals.forEach((v, i) => {
         if (v === null) return;
-        if (s.punto) svg.append(sv("circle", { cx: x(i), cy: y(v), r: 3.2, fill: s.color }));
-        if (s.rotular) { const t = sv("text", { x: x(i), y: y(v) - 8, class: "pn-lv" }); t.textContent = n0(v); svg.append(t); }
+        svg.append(sv("circle", { cx: x(i), cy: y(v), r: s.rotular ? 3.6 : 2.6, fill: s.color, stroke: "#fff", "stroke-width": 1.2 }));
+        if (s.rotular) { const t = sv("text", { x: x(i), y: y(v) - 9, class: "pn-lv" }); t.textContent = n0(Math.round(v)); svg.append(t); }
       });
     }
     etiquetas.forEach((e, i) => { const t = sv("text", { x: x(i), y: H - 8, class: "pn-lx" }); t.textContent = e; svg.append(t); });
@@ -359,7 +372,8 @@
       const comps = (esV ? X.B.meses_venta : X.B.meses_inst).filter(m => m < k && S.meses.includes(m)).reverse();
       const diasC = comps.map(m => { const o = []; for (let d = 1; d <= diasMes(m); d++) if (dow(m, d) === wd && esVenta(m, d)) o.push(d); return o; });
       const setC = diasC.map(x => new Set(x));
-      const listas = { H: [], A: [] }, full = { H: [], A: [] };
+      const listas = { H: [], A: [] }, full = { H: [], A: [], S: [] };
+      const [ks, ds] = (() => { let [y, m] = parte(k), d = D - 7; if (d < 1) { m -= 1; if (m < 1) { m = 12; y -= 1; } d += diasMes(mk(y, m)); } return [mk(y, m), d]; })();
       comps.forEach((_, i) => { listas["C" + i] = []; full["C" + i] = []; });
       for (const f of X.filas) {
         if (!pasa(f.dim)) continue;
@@ -369,6 +383,10 @@
         else comps.forEach((m, i) => { if (e.m === m && setC[i].has(e.d)) key = "C" + i; });
         if (!key) continue;
         full[key].push(f); if (e.min <= lim) listas[key].push(f);
+      }
+      for (const f of X.filas) {
+        if (!pasa(f.dim)) continue;
+        const e = ev(f); if (e && e.m === ks && e.d === ds) full.S.push(f);
       }
       const conCuota = !esV && k === X.B.mes;
       let share = 1;
@@ -390,12 +408,12 @@
         return fila(cel, cls);
       };
       const filasT = jerarquia(listas, (kk, sb, p) => linea(kk, sb, p), sb => sb.H.length + sb.A.length / 1000).concat([linea("Total", listas, null, "total")]);
-      const cab = [[{ t: nomCol(), cls: "izq" }, { t: ddmm(k, D) + " hasta " + hTxt, cls: "st" }, { t: ddmm(ka, da) }, { t: "Dif." },
+      const cab = [[{ t: nomCol(), cls: "izq" }, { t: ddmm(k, D), cls: "st" }, { t: ddmm(ka, da) }, { t: "Dif." },
         ...comps.flatMap((m, i) => [...diasC[i].map(d => ({ t: ddmm(m, d) })), { t: "Prom. " + MESC[parte(m)[1]].toLowerCase(), cls: "st" }, { t: "Var." }]),
         ...(conCuota ? [{ t: "Obj. a esta hora" }, { t: "% obj." }] : [])]];
       const nom = esV ? "Ventas" : "Instaladas", H = listas.H.length, AY = listas.A.length;
       const proms = comps.map((m, i) => diasC[i].length ? listas["C" + i].length / diasC[i].length : null);
-      kp.append(kpi(nom + " hoy hasta " + hTxt, n0(H), "Ayer " + n0(AY) + (comps.length ? " · " + DLP[wd] + " de " + MESL[parte(comps[0])[1]] + " " + n0r(proms[0]) : ""),
+      kp.append(kpi(nom + " del " + ddmm(k, D), n0(H), "Ayer " + n0(AY) + (comps.length ? " · " + DLP[wd] + " de " + MESL[parte(comps[0])[1]] + " " + n0r(proms[0]) : ""),
         clsVar(comps.length ? varP(H, proms[0]) : varP(H, AY))));
       const l1 = [nom + " del " + DL[wd] + " " + ddmm(k, D) + " hasta las " + hTxt + ": ", { b: n0(H) }, ". Ayer a esa hora: " + n0(AY) + " (", { b: sg(H - AY), cls: H > AY ? "ok" : H < AY ? "mal" : "" }, ")"];
       comps.forEach((m, i) => { l1.push("; los " + DLP[wd] + " de " + MESL[parte(m)[1]] + " iban " + n0r(proms[i]) + " (", { b: flecha(varP(H, proms[i])), cls: clsVar(varP(H, proms[i])) }, ")"); });
@@ -405,12 +423,17 @@
       const mv = moverse(nivel0); if (mv) leer.push([nom + " por " + nomSeg().toLowerCase() + (comps.length ? " contra los " + DLP[wd] + " de " + MESL[parte(comps[0])[1]] : " contra ayer") + ". ", ...mv]);
       pila.append(tarjeta(nom + " de hoy contra ayer y el mismo día de meses anteriores", tabla(esV ? "v" : "i", cab, filasT),
         "Todo hasta la misma hora (" + hTxt + "). Promedio: los " + DLP[wd] + " de venta de cada mes" + (conCuota ? "; objetivo a esta hora: cuota diaria por la parte del día que se instala hasta esa hora en " + MESL[parte(comps[0] || k)[1]] + "." : ".")));
-      const series = [{ vals: curvaHora(full.A, ev, 1), color: "#B9B7D3", nombre: "Ayer " + ddmm(ka, da), ancho: 1.6 },
-        ...comps.map((m, i) => ({ vals: curvaHora(full["C" + i], ev, diasC[i].length), color: i ? "#8F8BC9" : "#B88A0B", nombre: "Prom. " + DLP[wd] + " " + MESC[parte(m)[1]].toLowerCase(), guiones: "5 4", ancho: 1.8 })),
-        { vals: curvaHora(full.H, ev, 1, Math.floor(lim / 60)), color: esV ? "#E8892B" : "#443F8F", nombre: "Hoy", punto: true, rotular: true, ancho: 2.6 }];
-      graf.append(tarjeta(nom + " acumuladas por hora", lineas(series, Array.from({ length: 24 }, (_, i) => pad(i)))));
+      const H0 = 6, hh = Array.from({ length: 24 - H0 }, (_, i) => i + H0);
+      const porHora = (l, n, hasta) => { const a = Array(24).fill(0); for (const f of l) a[Math.min(23, Math.floor(ev(f).min / 60))] += 1;
+        return hh.map(i => hasta !== undefined && i > hasta ? null : a[i] / (n || 1)); };
+      const series = [{ vals: porHora(full.A, 1), color: "#C9C7DE", nombre: "Ayer " + ddmm(ka, da), ancho: 1.6 },
+        { vals: porHora(full.S, 1), color: "#5B7FD6", nombre: "Semana pasada " + ddmm(ks, ds), ancho: 1.6 },
+        ...comps.map((m, i) => ({ vals: porHora(full["C" + i], diasC[i].length), color: i ? "#8F8BC9" : "#B88A0B", nombre: "Prom. " + DLP[wd] + " " + MESC[parte(m)[1]].toLowerCase(), guiones: "5 4", ancho: 1.8 })),
+        { vals: porHora(full.H, 1, Math.floor(lim / 60)), color: esV ? "#E8892B" : "#2E2A62", nombre: "Hoy " + ddmm(k, D), rotular: true, ancho: 3 }];
+      pila.append(tarjeta(nom + " por hora · " + DL[wd] + " " + ddmm(k, D), lineas(series, hh.map(i => pad(i) + " h"), 280),
+        "Cada punto: lo registrado en esa hora. Promedios: los " + DLP[wd] + " de venta de cada mes."));
     }
-    cuerpo.append(kp, conclusiones("Lo que dice el día", leer), pila, graf);
+    cuerpo.append(kp, conclusiones("Lo que dice el día", leer), pila);
   }
 
   // ---------------------------------------------------------------- páginas: ventas e instalaciones (comparación de meses)
@@ -515,7 +538,7 @@
       return { vals: et.map((_, j) => j + 1 <= ult ? (cnt.get(j + 1) || 0) : null), color: m === base ? COLM[2] : i === meses.length - 2 ? COLM[1] : COLM[0],
                nombre: cap(MESL[parte(m)[1]]), punto: m === base, rotular: m === base, ancho: m === base ? 2.6 : 1.6 };
     });
-    cuerpo.append(tarjeta(nom + " por día del mes", lineas(series, et), enCurso && a.parcial ? "El día en curso no se grafica hasta cerrar." : null));
+    cuerpo.append(tarjeta(nom + " por día del mes", lineas(series, et, 260), enCurso && a.parcial ? "El día en curso no se grafica hasta cerrar." : null));
     // día por día del mes en curso, plegado
     const det = c("details", "pn-card pn-det");
     const sm = c("summary"); sm.append(c("h3", null, "Día por día · " + nombreMes(base)), c("span", "pn-nota", "Abrir"));
@@ -722,7 +745,7 @@
       fl.append(b);
     }
     chips.append(c("span", null, "Meses"), fl);
-    const horas = [[24, "Día completo"], ...Array.from({ length: 16 }, (_, i) => [i + 7, "Hasta las " + String(i + 7).padStart(2, "0") + ":00"])];
+    const horas = [[24, S.pag === "pulso" ? "Al corte (" + hhmm(X.cv) + ")" : "Día completo"], ...Array.from({ length: 16 }, (_, i) => [i + 7, "Hasta las " + String(i + 7).padStart(2, "0") + ":00"])];
     const reset = c("button", "pn-limpiar", "Limpiar"); reset.type = "button";
     reset.addEventListener("click", () => { Object.assign(S, { canal: "", jefe: "", sup: "", vend: "", d1: 1, d2: 31, hora: 24 }); pintar(); });
     filtrosEl.replaceChildren(
