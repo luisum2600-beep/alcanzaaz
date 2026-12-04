@@ -379,14 +379,19 @@
       const linea = (nombre, sb, path, cls) => {
         const h = sb.H.length, ay = sb.A.length;
         const cel = [{ t: nombre, cls: "izq" }, { t: n0(h), cls: "st" }, { t: n0(ay) }, dcel(h, ay)];
-        comps.forEach((m, i) => { const pr = diasC[i].length ? sb["C" + i].length / diasC[i].length : null; cel.push({ t: n0r(pr) }, pr !== null && pr >= 1 ? vcel(varP(h, pr)) : { t: "—" }); });
+        comps.forEach((m, i) => {
+          const porDia = contar(sb["C" + i], f => ev(f).d);
+          diasC[i].forEach(d => cel.push({ t: n0(porDia.get(d) || 0), cls: "tenue" }));
+          const pr = diasC[i].length ? sb["C" + i].length / diasC[i].length : null;
+          cel.push({ t: n0r(pr), cls: "st" }, pr !== null && pr >= 1 ? vcel(varP(h, pr)) : { t: "—" });
+        });
         if (conCuota) { const o = !path || esJer() ? objDe(path) : 0; cel.push({ t: o ? n0r(o) : "—" }, { t: o ? pc(h / o) : "—", cls: "pill " + tono(o ? h / o : null) }); }
         if (path && path.length === 1) nivel0.push({ k: nombre, v: comps.length ? varP(h, diasC[0].length ? sb.C0.length / diasC[0].length : null) : varP(h, ay), ref: comps.length ? (diasC[0].length ? sb.C0.length / diasC[0].length : 0) : ay });
         return fila(cel, cls);
       };
       const filasT = jerarquia(listas, (kk, sb, p) => linea(kk, sb, p), sb => sb.H.length + sb.A.length / 1000).concat([linea("Total", listas, null, "total")]);
-      const cab = [[{ t: nomCol(), cls: "izq" }, { t: cap(DL[wd]) + " " + ddmm(k, D) + " · hasta " + hTxt, cls: "st" }, { t: DS[dow(ka, da)] + " " + ddmm(ka, da) }, { t: "Dif." },
-        ...comps.flatMap(m => [{ t: "Prom. " + DLP[wd] + " " + MESC[parte(m)[1]].toLowerCase() }, { t: "Var." }]),
+      const cab = [[{ t: nomCol(), cls: "izq" }, { t: ddmm(k, D) + " hasta " + hTxt, cls: "st" }, { t: ddmm(ka, da) }, { t: "Dif." },
+        ...comps.flatMap((m, i) => [...diasC[i].map(d => ({ t: ddmm(m, d) })), { t: "Prom. " + MESC[parte(m)[1]].toLowerCase(), cls: "st" }, { t: "Var." }]),
         ...(conCuota ? [{ t: "Obj. a esta hora" }, { t: "% obj." }] : [])]];
       const nom = esV ? "Ventas" : "Instaladas", H = listas.H.length, AY = listas.A.length;
       const proms = comps.map((m, i) => diasC[i].length ? listas["C" + i].length / diasC[i].length : null);
