@@ -847,13 +847,13 @@
     const et = dias.map(k => k.slice(8, 10) + "." + k.slice(5, 7)), nombresD = dias.map(k => DS[dow(k.slice(0, 7), +k.slice(8, 10))] + " " + k.slice(8, 10) + "." + k.slice(5, 7));
     const paso = Math.max(1, Math.ceil(dias.length / 31));
     const gVol = lineas([{ vals: mets.map(r => r.ing), color: "#E8B04B", nombre: "Vendidas", ancho: 2.2 }, { vals: mets.map(r => r.ins), color: "#443F8F", nombre: "Instaladas (de esas ventas)", ancho: 2.2 }],
-      et, 270, { px: Math.max(8, Math.floor(1100 / Math.max(1, dias.length))), paso: Math.max(1, Math.ceil(dias.length / 35)), nombres: nombresD });
+      et, 270, { px: Math.max(8, Math.floor(1100 / Math.max(1, dias.length))), paso: Math.max(1, Math.ceil(dias.length / 35)), nombres: nombresD, sinNumeros: dias.length > 45 });
     const madura = mets.map(r => r.p3 !== null);
     const pv = mets.flatMap(r => r.p3 === null ? [] : [r.pIns * 100, r.p3 * 100]);
     const minP = pv.length ? Math.max(0, Math.min(50, Math.floor((Math.min(...pv) - 5) / 10) * 10)) : 0;
     const gPct = lineas([{ vals: mets.map((r, i) => !madura[i] || r.pIns === null ? null : Math.round(r.pIns * 100)), color: "#443F8F", nombre: "% instalado", ancho: 2.2 },
       { vals: mets.map(r => r.p3 === null ? null : Math.round(r.p3 * 100)), color: "#1F9BB0", nombre: "% instalado en 3 días", ancho: 1.8, guiones: "5 4" }],
-      et, 260, { px: Math.max(8, Math.floor(1100 / Math.max(1, dias.length))), paso: Math.max(1, Math.ceil(dias.length / 35)), nombres: nombresD, max: 100, min: minP, ref: { v: 90, txt: "90%" }, fmt: v => Math.round(v) + "%" });
+      et, 260, { px: Math.max(8, Math.floor(1100 / Math.max(1, dias.length))), paso: Math.max(1, Math.ceil(dias.length / 35)), nombres: nombresD, sinNumeros: dias.length > 45, max: 100, min: minP, ref: { v: 90, txt: "90%" }, fmt: v => Math.round(v) + "%" });
     cuerpo.append(kp, conclusiones("Lo que dice la efectividad", leer),
       tarjeta("Vendido contra instalado por día de venta", gVol, "Cada punto es un día de venta; pasa el cursor para ver el detalle. Los días recientes aún tienen ventas por instalar."),
       tarjeta("% instalado por día de venta", gPct, "Línea verde: referencia de Operaciones (90%). Solo días de venta con 3 días o más de antigüedad: los más recientes aún se están instalando."),
@@ -1082,7 +1082,7 @@
     const et = dias.map(k => k.slice(8, 10) + "." + k.slice(5, 7)), nombresD = dias.map(k => DS[dow(k.slice(0, 7), +k.slice(8, 10))] + " " + k.slice(8, 10) + "." + k.slice(5, 7));
     const g = lineas([{ vals: mets.map(r => r.reg), color: "#E8B04B", nombre: "Registradas", ancho: 2.2 }, { vals: mets.map(r => r.val), color: "#443F8F", nombre: "Validadas", ancho: 2.2 },
       { vals: mets.map(r => r.inst), color: "#1F9BB0", nombre: "Instaladas (de esas ventas)", ancho: 1.8, guiones: "5 4" }], et, 260,
-      { px: Math.max(8, Math.floor(1100 / Math.max(1, dias.length))), paso: Math.max(1, Math.ceil(dias.length / 35)), nombres: nombresD });
+      { px: Math.max(8, Math.floor(1100 / Math.max(1, dias.length))), paso: Math.max(1, Math.ceil(dias.length / 35)), nombres: nombresD, sinNumeros: dias.length > 45 });
     // por qué se rechaza y por qué se observa: barras por grupo con su motivo principal
     const INFERIDOS = new Set(["Rechazo automático: el cliente no firmó", "El cliente no firmó el contrato", "Rechazada sin motivo anotado", "Espera la firma del cliente"]);
     const barras = (lista, titulo, color) => {
