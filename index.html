@@ -636,6 +636,12 @@
   .adherencia td.dia { font-weight: 800; font-size: 15px; padding-left: 6px; padding-right: 6px; } .adherencia td.dia.ok { color: #1E9E5A; } .adherencia td.dia.mal { color: #D64535; }
   .pn-mx.pn-horiz td, .pn-mx.pn-horiz th { padding: 5px 7px; min-width: 38px; } .pn-mx.pn-horiz td.dom, .pn-mx.pn-horiz th.dom { background-color: #F6F6FA; color: #A3A1B8; }
   .pn-mx td.hc { font-weight: 700; color: #2E2A62; background-color: #F6F6FB; }
+  .pn-barras-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; } @media (max-width: 900px) { .pn-barras-2 { grid-template-columns: 1fr; } }
+  .pn-barras h4 { margin: 0 0 10px; font-size: 15px; color: #2E2A62; }
+  .pn-barra { display: grid; grid-template-columns: 190px 1fr 92px; column-gap: 10px; align-items: center; margin: 0 0 12px; }
+  .pn-barra-g { font-weight: 700; color: #1E1E28; font-size: 13.5px; } .pn-barra-v { text-align: right; font-size: 13.5px; color: #1E1E28; }
+  .pn-barra-pista { background: #F1F1F5; border-radius: 4px; height: 16px; overflow: hidden; } .pn-barra-relleno { height: 100%; border-radius: 4px; }
+  .pn-barra-m { grid-column: 2 / 4; font-size: 12px; color: #6B6A80; margin-top: 3px; }
   /* portada de ingreso: a pantalla completa, sin la grilla del tablero */
   body.en-login .marco { display: block; max-width: 1180px; padding: 0 20px; }
   body.en-login main { display: block; max-width: none; padding: 0; }
@@ -827,6 +833,6 @@
 </header>
 <div class="marco"><main id="app"><div class="vacio">Cargando tu partida…</div></main><aside id="lado"></aside></div>
 <script src="app.js?v=e0001dbbc2" defer></script>
-<script src="panel.js?v=27445dc3a1" defer></script>
+<script src="panel.js?v=9988d618f3" defer></script>
 </body>
 </html>
