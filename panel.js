@@ -56,9 +56,9 @@
       return { dim: dims[v], tv, ti, e, d: B.distritos[d] || "Sin dato", t: B.tarifas[t] === "SIN DATO" ? "Sin plan registrado" : B.tarifas[t], o: B.origenes[o], red: p ? "Pangea" : "Fiberlux", c,
                vm: mk(a.y, a.m), vd: a.d, vh: a.h, vmin: a.h * 60 + a.mi, vw: dow(mk(a.y, a.m), a.d), iw: b ? dow(mk(b.y, b.m), b.d) : null, im: b ? mk(b.y, b.m) : null, idd: b ? b.d : null, ih: b ? b.h : null, imin: b ? b.h * 60 + b.mi : null };
     });
-    const pre = (B.pre || []).map(([v, tr, ev, ec, sc, fi, mo, cl, tval, tobs]) => {
+    const pre = (B.pre || []).map(([v, tr, ev, ec, sc, fi, mo, cl, tval, tobs, xe]) => {
       const a = fh(tr);
-      return { dim: dims[v], tr, ev, ec, sc, fi, mo: (B.motivos_pre || [])[mo] || "", gm: (B.grupos_mo || [])[mo] || "", cl, tval, tobs, vm: mk(a.y, a.m), vd: a.d, vh: a.h, vmin: a.h * 60 + a.mi, vw: dow(mk(a.y, a.m), a.d) };
+      return { dim: dims[v], tr, ev, ec, sc, fi, mo: (B.motivos_pre || [])[mo] || "", gm: (B.grupos_mo || [])[mo] || "", xe: (B.excepciones_pre || [])[xe] || "", gx: (B.grupos_ex || [])[xe] || "", cl, tval, tobs, vm: mk(a.y, a.m), vd: a.d, vh: a.h, vmin: a.h * 60 + a.mi, vw: dow(mk(a.y, a.m), a.d) };
     });
     const mesesPre = [...new Set(pre.map(f => f.vm))].sort();
     return { B, dims, filas, pre, mesesPre, ci: fh(B.corte_inst), cv: fh(B.corte_venta), cp: B.corte_pre !== undefined ? fh(B.corte_pre) : null };
@@ -847,13 +847,13 @@
     const et = dias.map(k => k.slice(8, 10) + "." + k.slice(5, 7)), nombresD = dias.map(k => DS[dow(k.slice(0, 7), +k.slice(8, 10))] + " " + k.slice(8, 10) + "." + k.slice(5, 7));
     const paso = Math.max(1, Math.ceil(dias.length / 31));
     const gVol = lineas([{ vals: mets.map(r => r.ing), color: "#E8B04B", nombre: "Vendidas", ancho: 2.2 }, { vals: mets.map(r => r.ins), color: "#443F8F", nombre: "Instaladas (de esas ventas)", ancho: 2.2 }],
-      et, 270, { px: 34, paso: 1, nombres: nombresD });
+      et, 270, { px: Math.max(8, Math.floor(1100 / Math.max(1, dias.length))), paso: Math.max(1, Math.ceil(dias.length / 35)), nombres: nombresD });
     const madura = mets.map(r => r.p3 !== null);
     const pv = mets.flatMap(r => r.p3 === null ? [] : [r.pIns * 100, r.p3 * 100]);
     const minP = pv.length ? Math.max(0, Math.min(50, Math.floor((Math.min(...pv) - 5) / 10) * 10)) : 0;
     const gPct = lineas([{ vals: mets.map((r, i) => !madura[i] || r.pIns === null ? null : Math.round(r.pIns * 100)), color: "#443F8F", nombre: "% instalado", ancho: 2.2 },
       { vals: mets.map(r => r.p3 === null ? null : Math.round(r.p3 * 100)), color: "#1F9BB0", nombre: "% instalado en 3 días", ancho: 1.8, guiones: "5 4" }],
-      et, 260, { px: 34, paso: 1, nombres: nombresD, max: 100, min: minP, ref: { v: 90, txt: "90%" }, fmt: v => Math.round(v) + "%" });
+      et, 260, { px: Math.max(8, Math.floor(1100 / Math.max(1, dias.length))), paso: Math.max(1, Math.ceil(dias.length / 35)), nombres: nombresD, max: 100, min: minP, ref: { v: 90, txt: "90%" }, fmt: v => Math.round(v) + "%" });
     cuerpo.append(kp, conclusiones("Lo que dice la efectividad", leer),
       tarjeta("Vendido contra instalado por día de venta", gVol, "Cada punto es un día de venta; pasa el cursor para ver el detalle. Los días recientes aún tienen ventas por instalar."),
       tarjeta("% instalado por día de venta", gPct, "Línea verde: referencia de Operaciones (90%). Solo días de venta con 3 días o más de antigüedad: los más recientes aún se están instalando."),
@@ -916,15 +916,18 @@
     const INF = new Set(["Rechazo automático: el cliente no firmó", "El cliente no firmó el contrato", "Rechazada sin motivo anotado", "Espera la firma del cliente"]);
     const GR = ["Cliente no completó", "Llenado y documentos", "Duplicados y coincidencias", "Política y riesgo", "Sin motivo anotado", "Otros"];
     const vista = S.vistaEmb || "embudo";
+    const GX = ["Recibo de servicio", "Dirección con cliente activo o deuda", "Firma e identidad", "Servicio adicional", "Cobertura y vivienda", "Otros"];
+    const conExc = l => l.filter(f => f.xe);
     const delGrupo = (l, g) => vista === "rech" ? l.filter(f => f.ev === 3 && (f.gm || "Sin motivo anotado") === g).length
                                                : l.filter(f => f.mo && !INF.has(f.mo) && (f.gm || "Otros") === g).length;
-    const gruposV = GR.filter(g => base.some(f => vista === "rech" ? f.ev === 3 && (f.gm || "Sin motivo anotado") === g : f.mo && !INF.has(f.mo) && (f.gm || "Otros") === g));
+    const gruposV = vista === "exc" ? GX.filter(g => base.some(f => f.gx === g)) : GR.filter(g => base.some(f => vista === "rech" ? f.ev === 3 && (f.gm || "Sin motivo anotado") === g : f.mo && !INF.has(f.mo) && (f.gm || "Otros") === g));
     // máximo de cada columna (tasa sobre las ventas de la fila) para el color, entre filas con 20 o más ventas
     const maxTasa = {};
     if (vista !== "embudo") {
       const porJefeSup = new Map();
       for (const f of base) for (const k of ["c|" + f.dim.canal, "j|" + f.dim.jefe, "s|" + f.dim.sup, "v|" + f.dim.n]) { if (!porJefeSup.has(k)) porJefeSup.set(k, []); porJefeSup.get(k).push(f); }
-      for (const g of gruposV) maxTasa[g] = Math.max(0.0001, ...[...porJefeSup.values()].filter(l => l.length >= 20).map(l => delGrupo(l, g) / l.length));
+      for (const g of gruposV) maxTasa[g] = Math.max(0.0001, ...[...porJefeSup.values()].filter(l => l.length >= 20).map(l => (vista === "exc" ? l.filter(f => f.gx === g).length : delGrupo(l, g)) / l.length));
+      maxTasa.__exc = Math.max(0.0001, ...[...porJefeSup.values()].filter(l => l.length >= 20).map(l => conExc(l).length / l.length));
     }
     const RGB_V = vista === "rech" ? "192, 57, 43" : "224, 155, 0";
     const linea = (nombre, sb, path, cls) => {
@@ -933,6 +936,15 @@
         return fila([{ t: nombre, cls: "izq" }, { t: n0(r.reg), cls: "st" }, { t: n0(r.cli) }, { t: n0(r.val) }, { t: pc(r.pVal), cls: "pill " + tInst(r.pVal) },
           { t: n0(r.obs), cls: r.obs ? "medio" : "" }, { t: n0(r.srev) }, { t: n0(r.rech) }, { t: pc(r.pRech), cls: "pill " + tRech(r.pRech) }, { t: pc(r.pRechCli), cls: "pill " + tRech(r.pRechCli) },
           { t: n0(r.inst) }, { t: pc(r.pInst), cls: "pill " + tInst(r.pInst) }, { t: n0(r.sb), cls: r.sb ? "mal" : "" }, { t: n0(r.sinFirma + r.rechSinFirma) }], cls);
+      if (vista === "exc") {
+        const ex = conExc(sb.T), n = ex.length, tasa = r.reg ? n / r.reg : 0;
+        const fin = { ins: ex.filter(instPre).length, sb: ex.filter(f => f.ev === 0 && !instPre(f) && f.sc !== 2 && f.ec === 2).length,
+                      anu: ex.filter(f => f.ev === 0 && f.sc === 2).length, rech: ex.filter(f => f.ev === 3).length };
+        const p = x => n ? n0(x) + " · " + pc(x / n) : "·";
+        return fila([{ t: nombre, cls: "izq" }, { t: n0(r.reg), cls: "st" }, { t: n0(n), bg: n && r.reg >= 5 ? calor(Math.min(tasa, maxTasa.__exc), maxTasa.__exc, "68, 63, 143") : null },
+          { t: pc(r.reg ? tasa : null) }, { t: p(fin.ins), cls: n ? "pill " + tInst(fin.ins / n) : "" }, { t: p(fin.sb), cls: fin.sb ? "medio" : "" }, { t: p(fin.anu), cls: fin.anu ? "mal" : "" }, { t: p(fin.rech) },
+          ...gruposV.map(g => { const k = ex.filter(f => f.gx === g).length; return { t: k ? n0(k) : "·" }; })], cls);
+      }
       const tot = vista === "rech" ? r.rech : sb.T.filter(f => f.mo && !INF.has(f.mo)).length;
       const celdas = gruposV.map(g => {
         const n = delGrupo(sb.T, g), tasa = r.reg ? n / r.reg : 0;
@@ -941,7 +953,11 @@
       return fila([{ t: nombre, cls: "izq" }, { t: n0(r.reg), cls: "st" }, { t: n0(tot) }, { t: pc(r.reg ? tot / r.reg : null), cls: "pill " + (vista === "rech" ? tRech(r.reg ? tot / r.reg : null) : "") }, ...celdas], cls);
     };
     const filasT = jerarquia(listas, (k, sb, p) => linea(k, sb, p), sb => sb.T.length).concat([linea("Total", listas, null, "total")]);
-    const cab = vista === "embudo"
+    const cab = vista === "exc"
+      ? [[{ t: nomCol(), cls: "izq", rows: 2 }, { t: "Ventas", cls: "st", rows: 2 }, { t: "Con excepción", rows: 2 }, { t: "% de sus ventas", rows: 2 },
+          { t: "Cómo terminan las ventas con excepción", span: 4 }, { t: "Tipo de excepción", span: gruposV.length }],
+         [{ t: "Instaladas" }, { t: "Stand by" }, { t: "Anuladas en Scord" }, { t: "Rechazadas" }, ...gruposV.map(g => ({ t: g }))]]
+      : vista === "embudo"
       ? [[{ t: nomCol(), cls: "izq", rows: 2 }, { t: "Registro", span: 2 }, { t: "Mesa de validación", span: 7 }, { t: "Después de validar", span: 3 }, { t: "Firma", span: 1 }],
          [{ t: "Ventas", cls: "st" }, { t: "Clientes" }, { t: "Validadas" }, { t: "% validadas" }, { t: "Observadas" }, { t: "Sin revisar" }, { t: "Rechazadas" }, { t: "% rechazo" }, { t: "% rechazo por cliente" },
           { t: "Instaladas" }, { t: "% instaladas" }, { t: "Stand by" }, { t: "Sin firma" }]]
@@ -949,7 +965,7 @@
           { t: vista === "rech" ? "Por qué se rechaza (ventas · % de sus ventas)" : "Por qué se observa, aunque después pase (ventas · % de sus ventas)", span: gruposV.length }],
          gruposV.map(g => ({ t: g }))];
     const selector = c("div", "pn-chips pn-vistas");
-    for (const [k, txt] of [["embudo", "Embudo"], ["rech", "Por qué se rechaza"], ["obs", "Por qué se observa"]]) {
+    for (const [k, txt] of [["embudo", "Embudo"], ["rech", "Por qué se rechaza"], ["obs", "Por qué se observa"], ["exc", "Excepciones"]]) {
       const b = c("button", vista === k ? "on" : "", txt); b.type = "button";
       b.addEventListener("click", () => { S.vistaEmb = k; pintar(); });
       selector.append(b);
@@ -961,6 +977,14 @@
       const xs = [...m].filter(([, l]) => l.length >= 30).map(([k, l]) => [k, (esRech ? l.filter(f => f.ev === 3 && (f.gm || "Sin motivo anotado") === g) : l.filter(f => f.mo && !INF.has(f.mo) && (f.gm || "Otros") === g)).length, l.length]);
       return xs.sort((a, b) => b[1] / b[2] - a[1] / a[2])[0];
     };
+    {
+      const m = new Map();
+      for (const f of base) { if (!m.has(f.dim.jefe)) m.set(f.dim.jefe, []); m.get(f.dim.jefe).push(f); }
+      const xs = [...m].filter(([, l]) => l.length >= 30).map(([k, l]) => [k, conExc(l).length, l.length]).sort((a, b) => b[1] / b[2] - a[1] / a[2]);
+      const ex = conExc(base), sin = base.filter(f => !f.xe && f.ev === 0), exV = ex.filter(f => f.ev === 0);
+      if (ex.length && xs.length) leer.push(["Ventas con excepción: ", { b: n0(ex.length) + " (" + pc(ex.length / base.length) + ")" }, "; más alto: ", { b: xs[0][0] + " (" + pc(xs[0][1] / xs[0][2]) + " de sus ventas)", cls: "medio" },
+        ". Validadas con excepción que se instalan: ", { b: pc(exV.length ? exV.filter(instPre).length / exV.length : null) }, " frente a " + pc(sin.length ? sin.filter(instPre).length / sin.length : null) + " de las validadas sin excepción."]);
+    }
     const pj = peorDe("jefe", "Cliente no completó", true), pjo = peorDe("jefe", "Llenado y documentos", false);
     if (pj) leer.push(["Más rechazos porque el cliente no completó: ", { b: pj[0] + " (" + n0(pj[1]) + ", " + pc(pj[1] / pj[2]) + " de sus ventas)", cls: "mal" }, "."]);
     if (pjo) leer.push(["Más observaciones por llenado y documentos: ", { b: pjo[0] + " (" + n0(pjo[1]) + ", " + pc(pjo[1] / pjo[2]) + " de sus ventas)", cls: "medio" }, "."]);
@@ -1028,9 +1052,27 @@
       }
       return out;
     };
+    const desplegableExc = () => {
+      const out = [], id = "dia › Excepciones";
+      const [f0, ab0, tot0] = nodoFila("Con excepción", 0, id, true, f => !!f.xe);
+      out.push(f0);
+      if (!ab0) return out;
+      const grupos = new Map();
+      for (const f of base) if (f.xe) grupos.set(f.gx, (grupos.get(f.gx) || 0) + 1);
+      for (const [g] of [...grupos].sort((a, b) => b[1] - a[1])) {
+        const idg = id + " › " + g;
+        const [f1, ab1, tot1] = nodoFila(g, 1, idg, true, f => f.xe && f.gx === g, tot0);
+        out.push(f1);
+        if (!ab1) continue;
+        const tipos = new Map();
+        for (const f of base) if (f.xe && f.gx === g) tipos.set(f.xe, (tipos.get(f.xe) || 0) + 1);
+        for (const [x] of [...tipos].sort((a, b) => b[1] - a[1])) out.push(nodoFila(x, 2, idg + " › " + x, false, f => f.xe === x, tot1)[0]);
+      }
+      return out;
+    };
     const filasD = [filaD("Registradas", r => r.reg, n0), ...desplegableVal(), filaD("% validadas", r => r.pVal, pc, p => "pill " + tInst(p)),
       ...desplegable("Observadas", 1, "dia › Observadas"), ...desplegable("Sin revisar", 2, "dia › Sin revisar"), ...desplegable("Rechazadas", 3, "dia › Rechazadas"),
-      filaD("% rechazo", r => r.pRech, pc, p => "pill " + tRech(p)), filaD("% instaladas", r => r.pInst, pc, p => "pill " + tInst(p))];
+      filaD("% rechazo", r => r.pRech, pc, p => "pill " + tRech(p)), filaD("% instaladas", r => r.pInst, pc, p => "pill " + tInst(p)), ...desplegableExc()];
     const selDia = c("div", "pn-chips pn-vistas");
     for (const [k, txt] of [["agrupado", "Meses agrupados + días de " + nombreMes(mesCurso)], ["dias", "Todos los días"]]) {
       const b = c("button", (S.vistaDia || "agrupado") === k ? "on" : "", txt); b.type = "button";
@@ -1039,7 +1081,8 @@
     }
     const et = dias.map(k => k.slice(8, 10) + "." + k.slice(5, 7)), nombresD = dias.map(k => DS[dow(k.slice(0, 7), +k.slice(8, 10))] + " " + k.slice(8, 10) + "." + k.slice(5, 7));
     const g = lineas([{ vals: mets.map(r => r.reg), color: "#E8B04B", nombre: "Registradas", ancho: 2.2 }, { vals: mets.map(r => r.val), color: "#443F8F", nombre: "Validadas", ancho: 2.2 },
-      { vals: mets.map(r => r.inst), color: "#1F9BB0", nombre: "Instaladas (de esas ventas)", ancho: 1.8, guiones: "5 4" }], et, 260, { px: 34, paso: 1, nombres: nombresD });
+      { vals: mets.map(r => r.inst), color: "#1F9BB0", nombre: "Instaladas (de esas ventas)", ancho: 1.8, guiones: "5 4" }], et, 260,
+      { px: Math.max(8, Math.floor(1100 / Math.max(1, dias.length))), paso: Math.max(1, Math.ceil(dias.length / 35)), nombres: nombresD });
     // por qué se rechaza y por qué se observa: barras por grupo con su motivo principal
     const INFERIDOS = new Set(["Rechazo automático: el cliente no firmó", "El cliente no firmó el contrato", "Rechazada sin motivo anotado", "Espera la firma del cliente"]);
     const barras = (lista, titulo, color) => {
