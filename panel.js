@@ -884,6 +884,15 @@
     r.pRechCli = r.cli ? cr / r.cli : null; r.pInstCli = r.cli ? ci / r.cli : null;
     return r;
   }
+  const conOrden = f => f.ev === 0 && (instPre(f) || f.sc === 1 || f.sc === 2 || (f.sc === 3 && f.ec === 1));  // validada con cupo y orden
+  function pasosPre(l) {
+    const reg = l.length, val = l.filter(f => f.ev === 0), ord = val.filter(conOrden), ins = ord.filter(instPre);
+    return { reg, val: val.length, ord: ord.length, ins: ins.length,
+             rech: l.filter(f => f.ev === 3).length, mesa: l.filter(f => f.ev === 1 || f.ev === 2).length,
+             sb: val.filter(f => !conOrden(f) && f.ec === 2).length, sinCupo: val.filter(f => !conOrden(f) && f.ec !== 2).length,
+             pend: ord.filter(f => !instPre(f) && f.sc !== 2).length, anu: ord.filter(f => !instPre(f) && f.sc === 2).length };
+  }
+  const tPaso = (p, ok, medio) => p === null || !isFinite(p) ? "" : p >= ok ? "ok" : p >= medio ? "medio" : "mal";
   const tRech = p => p === null ? "" : p <= 0.25 ? "ok" : p <= 0.35 ? "medio" : "mal";
   const tInst = p => p === null ? "" : p >= 0.65 ? "ok" : p >= 0.55 ? "medio" : "mal";
   function pagEmbudo(cuerpo) {
@@ -892,6 +901,21 @@
     const base = X.pre.filter(f => pasa(f.dim) && S.meses.includes(f.vm) && f.vd >= S.d1 && f.vd <= S.d2 && okW(f.vw) && okHora(f.vmin));
     if (!base.length) { cuerpo.append(c("div", "vacio", "No hay ventas registradas en la mesa de validación con estos filtros.")); return; }
     const T = medirPre(base);
+    const P = pasosPre(base), q = (a, b) => b ? a / b : null;
+    const flujo = c("div", "emb-flujo");
+    const paso = (num, rot, n, sub, fin) => { const x = c("div", "emb-paso" + (fin ? " fin" : "")); x.append(c("small", null, num), c("b", null, n0(n)), c("span", null, rot), c("em", null, sub)); return x; };
+    const flecha = (pasa, tono, fugas) => {
+      const x = c("div", "emb-flecha"); x.append(c("strong", "pasa " + tono, "pasa " + pc(pasa)), c("i", null, "→"));
+      for (const [txt, n] of fugas) if (n) x.append(c("span", "fuga", "−" + n0(n) + " " + txt));
+      return x;
+    };
+    flujo.append(paso("1", "Registradas en el SIG", P.reg, n0(T.cli) + " clientes"),
+      flecha(q(P.val, P.reg), tPaso(q(P.val, P.reg), 0.7, 0.6), [["rechazadas", P.rech], ["siguen en la mesa", P.mesa]]),
+      paso("2", "Validadas", P.val, pc(q(P.val, P.reg)) + " de las registradas"),
+      flecha(q(P.ord, P.val), tPaso(q(P.ord, P.val), 0.9, 0.8), [["en stand by", P.sb], ["sin cupo", P.sinCupo]]),
+      paso("3", "Con orden en Scord", P.ord, pc(q(P.ord, P.reg)) + " de las registradas"),
+      flecha(q(P.ins, P.ord), tPaso(q(P.ins, P.ord), 0.9, 0.8), [["por instalar", P.pend], ["anuladas en Scord", P.anu]]),
+      paso("4", "Instaladas", P.ins, pc(q(P.ins, P.reg)) + " de las registradas", true));
     const kp = c("div", "pn-kpis");
     kp.append(kpi("Ventas registradas", n0(T.reg), n0(T.cli) + " clientes"),
       kpi("Validadas", pc(T.pVal), n0(T.val) + " ventas", tInst(T.pVal)),
@@ -937,12 +961,10 @@
       const scord = l => { const e = enScord(l); return { n: e.length, ins: e.filter(f => f.sc === 0).length, pend: e.filter(f => f.sc === 1).length, anu: e.filter(f => f.sc === 2).length }; };
       const np = (n, base) => n ? n0(n) + " · " + pc(base ? n / base : null) : "·";
       if (vista === "embudo") {
-        // instaladas: orden descargada en Scord o cupo instalado en el SIG (el extractor de Scord empieza en octubre)
-        const pend = sb.T.filter(f => f.ev === 0 && !instPre(f) && f.sc !== 2 && (f.sc === 1 || (f.sc === 3 && f.ec === 1))).length;
-        const sc = { ins: r.inst, pend, anu: sb.T.filter(f => f.ev === 0 && f.sc === 2).length };
-        return fila([{ t: nombre, cls: "izq" }, { t: n0(r.reg), cls: "st" },
-          { t: np(r.val, r.reg), cls: "pill " + tInst(r.pVal) }, { t: np(r.rech, r.reg), cls: "pill " + tRech(r.pRech) }, { t: r.obs + r.srev ? n0(r.obs + r.srev) : "·", cls: r.obs + r.srev ? "medio" : "" },
-          { t: np(sc.ins, r.reg), cls: "pill " + tInst(r.reg ? sc.ins / r.reg : null) }, { t: sc.pend ? n0(sc.pend) : "·" }, { t: sc.anu ? n0(sc.anu) : "·", cls: sc.anu ? "mal" : "" }], cls);
+        const x = pasosPre(sb.T), qq = (a, b) => b ? a / b : null, np2 = (n, b) => n0(n) + " · " + pc(qq(n, b));
+        return fila([{ t: nombre, cls: "izq" }, { t: n0(x.reg), cls: "st" },
+          { t: np2(x.val, x.reg), cls: "pill " + tPaso(qq(x.val, x.reg), 0.7, 0.6) }, { t: np2(x.ord, x.val), cls: "pill " + tPaso(qq(x.ord, x.val), 0.9, 0.8) },
+          { t: np2(x.ins, x.ord), cls: "pill " + tPaso(qq(x.ins, x.ord), 0.9, 0.8) }, { t: pc(qq(x.ins, x.reg)), cls: "st pill " + tInst(qq(x.ins, x.reg)) }], cls);
       }
       if (vista === "exc") {
         const ex = conExc(sb.T), sinEx = sb.T.filter(f => !f.xe), a = scord(ex), b = scord(sinEx);
@@ -964,8 +986,8 @@
       ? [[{ t: nomCol(), cls: "izq", rows: 2 }, { t: "Ventas", cls: "st", rows: 2 }, { t: "SIG", span: 1 }, { t: "Scord: cómo terminan las excepciones", span: 4 }, { t: "Comparar", span: 1 }],
          [{ t: "Con excepción · % de sus ventas" }, { t: "Llegaron a Scord" }, { t: "Instaladas" }, { t: "Por instalar" }, { t: "Anuladas" }, { t: "% instaladas sin excepción" }]]
       : vista === "embudo"
-      ? [[{ t: nomCol(), cls: "izq", rows: 2 }, { t: "Registradas", cls: "st", rows: 2 }, { t: "SIG · mesa de validación", span: 3 }, { t: "Scord", span: 3 }],
-         [{ t: "Validadas" }, { t: "Rechazadas" }, { t: "Siguen en la mesa" }, { t: "Instaladas · % de registradas" }, { t: "Por instalar" }, { t: "Anuladas" }]]
+      ? [[{ t: nomCol(), cls: "izq", rows: 2 }, { t: "1 · SIG", cls: "st" }, { t: "2 · SIG" }, { t: "3 · Scord" }, { t: "4 · Scord" }, { t: "De punta a punta", cls: "st" }],
+         [{ t: "Registradas", cls: "st" }, { t: "Validadas · % que pasa" }, { t: "Con orden · % que pasa" }, { t: "Instaladas · % que pasa" }, { t: "Instaladas ÷ registradas", cls: "st" }]]
       : [[{ t: nomCol(), cls: "izq", rows: 2 }, { t: "Ventas", cls: "st", rows: 2 }, { t: vista === "rech" ? "Rechazadas" : "Con observación", rows: 2 }, { t: "%", rows: 2 },
           { t: vista === "rech" ? "Por qué se rechaza (ventas · % de sus ventas)" : "Por qué se observa, aunque después pase (ventas · % de sus ventas)", span: gruposV.length }],
          gruposV.map(g => ({ t: g }))];
@@ -1114,9 +1136,9 @@
     const motivosCaja = c("div", "pn-barras-2");
     motivosCaja.append(barras(base.filter(f => f.ev === 3), "Por qué se rechaza", "#C0392B"),
       barras(base.filter(f => f.mo && !INFERIDOS.has(f.mo)), "Por qué se observa (aunque después pase)", "#E09B00"));
-    cuerpo.append(kp, conclusiones("Lo que dice el embudo de validación", leer),
+    cuerpo.append(flujo, conclusiones("Lo que dice el embudo de validación", leer),
       tarjeta("Embudo por " + nomSeg().toLowerCase(), [selector, tabla("n", cab, filasT)],
-        (vista === "embudo" ? "Cada venta pasa primero por la mesa del SIG y, si se valida, recibe su orden en Scord. Cada celda: ventas · % de las registradas. Siguen en la mesa: observadas o sin revisar."
+        (vista === "embudo" ? "El recorrido de la venta en cuatro pasos. Cada celda: ventas que llegaron a ese paso · % que pasó desde el paso anterior. La última columna: de cada 100 registradas, cuántas se instalaron."
          : vista === "exc" ? "Ventas a las que el SIG aprobó una excepción y qué pasó con su orden en Scord (% sobre las que llegaron). A la derecha, el mismo % de las ventas sin excepción del mismo equipo, para comparar."
          : "Cada celda: ventas con ese motivo · % de las ventas registradas de la fila; más intenso, tasa más alta.")),
       tarjeta("Día a día", [selDia, tabla("i pn-horiz pn-emb", cabD, filasD)], "Por fecha de registro de la venta en la mesa de validación. Los días recientes aún tienen ventas en la mesa."),

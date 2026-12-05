@@ -638,6 +638,16 @@
   .pn-mx.pn-horiz td, .pn-mx.pn-horiz th { padding: 5px 7px; min-width: 38px; } .pn-mx.pn-horiz td.dom, .pn-mx.pn-horiz th.dom { background-color: #F6F6FA; color: #A3A1B8; }
   .pn-mx td.hc { font-weight: 700; color: #2E2A62; background-color: #F6F6FB; }
   .pn-mx.pn-emb td.izq, .pn-mx.pn-emb th.izq { min-width: 340px; max-width: none; white-space: nowrap; overflow: visible; text-overflow: clip; }
+  .emb-flujo { display: flex; align-items: stretch; gap: 0; background: #fff; border-radius: 16px; padding: 18px; margin: 0 0 16px; box-shadow: 0 2px 10px rgba(46, 42, 98, .07); }
+  .emb-paso { flex: 1; min-width: 130px; background: #F3F2FA; border-radius: 12px; padding: 12px 10px; text-align: center; display: flex; flex-direction: column; justify-content: center; }
+  .emb-paso small { font-weight: 800; color: #8F8BC9; font-size: 12px; } .emb-paso b { font-size: 30px; color: #2E2A62; line-height: 1.1; }
+  .emb-paso span { font-weight: 700; color: #2E2A62; font-size: 13.5px; } .emb-paso em { font-style: normal; color: #6B6A80; font-size: 12px; margin-top: 2px; }
+  .emb-paso.fin { background: #2E2A62; } .emb-paso.fin b, .emb-paso.fin span { color: #fff; } .emb-paso.fin em, .emb-paso.fin small { color: #F8C32C; }
+  .emb-flecha { width: 175px; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 0 8px; text-align: center; }
+  .emb-flecha i { font-style: normal; font-size: 26px; color: #8F8BC9; line-height: 1; } .emb-flecha .pasa { font-size: 14px; }
+  .emb-flecha .pasa.ok { color: #1F7A4A; } .emb-flecha .pasa.medio { color: #B88A0B; } .emb-flecha .pasa.mal { color: #C0392B; }
+  .emb-flecha .fuga { font-size: 12px; color: #C0392B; }
+  @media (max-width: 900px) { .emb-flujo { flex-direction: column; } .emb-flecha { width: auto; padding: 6px 0; } }
   .pn-vistas { margin: 0 0 12px; }
   .pn-mx td.mesg { background-color: #F1F0FA; font-weight: 700; } .pn-mx th.mesg { background-color: #2E2A62; color: #fff; }
   .pn-barras-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; } @media (max-width: 900px) { .pn-barras-2 { grid-template-columns: 1fr; } }
@@ -837,6 +847,6 @@
 </header>
 <div class="marco"><main id="app"><div class="vacio">Cargando tu partida…</div></main><aside id="lado"></aside></div>
 <script src="app.js?v=3000e1f598" defer></script>
-<script src="panel.js?v=a0955c46c9" defer></script>
+<script src="panel.js?v=656a21947b" defer></script>
 </body>
 </html>
