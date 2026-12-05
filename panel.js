@@ -9,7 +9,7 @@
   const FRANJAS = [[0, 9, "00 a 09 h"], [9, 12, "09 a 12 h"], [12, 15, "12 a 15 h"], [15, 18, "15 a 18 h"], [18, 21, "18 a 21 h"], [21, 24, "21 a 24 h"]];
   const RANGOS_H = [[0, 3, "Menos de 3 h"], [3, 6, "3 a 6 h"], [6, 12, "6 a 12 h"], [12, 18, "12 a 18 h"], [18, 24, "18 a 24 h"], [24, 48, "24 a 48 h"], [48, 1e9, "Más de 48 h"]];
   const TRAMOS = [[0, 3, "0 a 3 días"], [4, 7, "4 a 7 días"], [8, 15, "8 a 15 días"], [16, 30, "16 a 30 días"], [31, 1e9, "Más de 30 días"]];
-  const PAGINAS = [["pulso", "Pulso del día", "rayo"], ["meta", "Meta y avance", "diana"], ["venta", "Ventas", "recibo"], ["inst", "Instalaciones", "trofeo"], ["efect", "Efectividad", "sube"],
+  const PAGINAS = [["pulso", "Pulso del día", "rayo"], ["meta", "Meta y avance", "diana"], ["venta", "Ventas", "recibo"], ["inst", "Instalaciones", "trofeo"], ["efect", "Efectividad", "sube"], ["embudo", "Embudo de validación", "embudo"],
                    ["tiempo", "Tiempo de instalación", "fuego"],
                    ["backlog", "Por instalar", "candado"], ["planes", "Planes", "personas"]];
   const SEGS = [["canal", "Canal"], ["jefe", "Jefe"], ["sup", "Supervisor"], ["vend", "Vendedor"], ["distrito", "Distrito"], ["plan", "Plan"], ["origen", "Origen"], ["red", "Red"]];
@@ -56,7 +56,11 @@
       return { dim: dims[v], tv, ti, e, d: B.distritos[d] || "Sin dato", t: B.tarifas[t] === "SIN DATO" ? "Sin plan registrado" : B.tarifas[t], o: B.origenes[o], red: p ? "Pangea" : "Fiberlux", c,
                vm: mk(a.y, a.m), vd: a.d, vh: a.h, vmin: a.h * 60 + a.mi, vw: dow(mk(a.y, a.m), a.d), iw: b ? dow(mk(b.y, b.m), b.d) : null, im: b ? mk(b.y, b.m) : null, idd: b ? b.d : null, ih: b ? b.h : null, imin: b ? b.h * 60 + b.mi : null };
     });
-    return { B, dims, filas, ci: fh(B.corte_inst), cv: fh(B.corte_venta) };
+    const pre = (B.pre || []).map(([v, tr, ev, ec, sc, fi, mo, cl, tval, tobs]) => {
+      const a = fh(tr);
+      return { dim: dims[v], tr, ev, ec, sc, fi, mo: (B.motivos_pre || [])[mo] || "", cl, tval, tobs, vm: mk(a.y, a.m), vd: a.d, vh: a.h, vmin: a.h * 60 + a.mi, vw: dow(mk(a.y, a.m), a.d) };
+    });
+    return { B, dims, filas, pre, ci: fh(B.corte_inst), cv: fh(B.corte_venta), cp: B.corte_pre !== undefined ? fh(B.corte_pre) : null };
   }
 
   // ---------------------------------------------------------------- estado y filtros
@@ -237,6 +241,7 @@
     const sups = new Set(), vends = new Set();
     for (const u of X.B.unidades) if (u.sup) { sups.add(u.canal + "|" + u.sup); if (u.n) vends.add(u.canal + "|" + u.n); }
     for (const f of X.filas) if (f.vm === X.B.mes || f.im === X.B.mes) { sups.add(f.dim.canal + "|" + f.dim.sup); vends.add(f.dim.canal + "|" + f.dim.n); }
+    for (const f of X.pre) if (f.vm === X.B.mes) { sups.add(f.dim.canal + "|" + f.dim.sup); vends.add(f.dim.canal + "|" + f.dim.n); }
     _vig = { sups, vends };
     return _vig;
   }
@@ -805,6 +810,97 @@
         "Vendidas: todas las órdenes registradas (incluye anuladas). En 3 días: instaladas dentro de las 72 horas de la venta, sobre las ventas con 3 días o más. Verde desde 90%, ámbar desde 80%."));
   }
 
+  // ---------------------------------------------------------------- página: embudo de validación (preevaluaciones)
+  const EV_TXT = ["Validada", "Observada", "Sin revisar", "Rechazada"];
+  const instPre = f => f.ev === 0 && (f.sc === 0 || f.ec === 0);
+  function medirPre(l) {
+    const r = { reg: l.length, val: 0, obs: 0, srev: 0, rech: 0, inst: 0, sb: 0, anu: 0, sinFirma: 0, rechSinFirma: 0 };
+    const mejor = new Map();  // mejor resultado de cada cliente: 4 instalada, 3 validada, 2 en la mesa, 1 rechazada
+    for (const f of l) {
+      if (f.ev === 0) r.val++; else if (f.ev === 1) r.obs++; else if (f.ev === 2) r.srev++; else r.rech++;
+      const ins = instPre(f);
+      if (ins) r.inst++;
+      else if (f.ev === 0 && f.sc === 2) r.anu++;
+      else if (f.ev === 0 && f.ec === 2) r.sb++;
+      if (f.ev === 2 && !f.fi) r.sinFirma++;
+      if (f.ev === 3 && !f.fi) r.rechSinFirma++;
+      const nivel = ins ? 4 : f.ev === 0 ? 3 : f.ev === 3 ? 1 : 2;
+      mejor.set(f.cl, Math.max(mejor.get(f.cl) || 0, nivel));
+    }
+    r.cli = mejor.size;
+    let cr = 0, ci = 0; for (const v of mejor.values()) { if (v === 1) cr++; if (v === 4) ci++; }
+    r.pVal = r.reg ? r.val / r.reg : null; r.pRech = r.reg ? r.rech / r.reg : null; r.pInst = r.reg ? r.inst / r.reg : null;
+    r.pRechCli = r.cli ? cr / r.cli : null; r.pInstCli = r.cli ? ci / r.cli : null;
+    return r;
+  }
+  const tRech = p => p === null ? "" : p <= 0.25 ? "ok" : p <= 0.35 ? "medio" : "mal";
+  const tInst = p => p === null ? "" : p >= 0.65 ? "ok" : p >= 0.55 ? "medio" : "mal";
+  function pagEmbudo(cuerpo) {
+    if (!X.pre.length) { cuerpo.append(c("div", "vacio", "Aún no hay datos de la mesa de validación. Pega el archivo en Info ZaaZ/Preevaluaciones.")); return; }
+    if (!esJer()) S.seg = "canal";
+    const base = X.pre.filter(f => pasa(f.dim) && S.meses.includes(f.vm) && f.vd >= S.d1 && f.vd <= S.d2 && okW(f.vw) && okHora(f.vmin));
+    if (!base.length) { cuerpo.append(c("div", "vacio", "No hay ventas registradas en la mesa de validación con estos filtros.")); return; }
+    const T = medirPre(base);
+    const kp = c("div", "pn-kpis");
+    kp.append(kpi("Ventas registradas", n0(T.reg), n0(T.cli) + " clientes"),
+      kpi("Validadas", pc(T.pVal), n0(T.val) + " ventas", tInst(T.pVal)),
+      kpi("Observadas", n0(T.obs), "por corregir", T.obs ? "medio" : ""),
+      kpi("Sin revisar", n0(T.srev), n0(T.sinFirma) + " sin firma del cliente", T.srev ? "medio" : ""),
+      kpi("Rechazadas", pc(T.pRech), pc(T.pRechCli) + " de los clientes", tRech(T.pRech)),
+      kpi("Instaladas", pc(T.pInst), pc(T.pInstCli) + " de los clientes", tInst(T.pInst)));
+    // motivos
+    const mot = new Map();
+    for (const f of base) { if (!f.mo) continue; if (!mot.has(f.mo)) mot.set(f.mo, { obs: 0, rech: 0, val: 0, n: 0 }); const m = mot.get(f.mo); m.n++; if (f.ev === 1) m.obs++; else if (f.ev === 3) m.rech++; else if (f.ev === 0) m.val++; }
+    const motOrd = [...mot].sort((a, b) => b[1].n - a[1].n);
+    const leer = [];
+    leer.push(["De ", { b: n0(T.reg) }, " ventas registradas (" + n0(T.cli) + " clientes) se validó el ", { b: pc(T.pVal), cls: tInst(T.pVal) }, " y se instaló el ", { b: pc(T.pInst), cls: tInst(T.pInst) },
+      " (" + pc(T.pInstCli) + " de los clientes: hay ventas que se registran más de una vez)."]);
+    leer.push(["Rechazadas: ", { b: n0(T.rech) + " (" + pc(T.pRech) + ")", cls: tRech(T.pRech) }, "; ", { b: n0(T.rechSinFirma) }, " de ellas sin contrato firmado por el cliente."]);
+    if (T.obs || T.srev) leer.push(["Siguen en la mesa: ", { b: n0(T.obs) + " observadas", cls: T.obs ? "mal" : "" }, " que el vendedor debe corregir y ", { b: n0(T.srev) + " sin revisar" },
+      " (" + n0(T.sinFirma) + " esperan la firma del cliente)."]);
+    if (T.sb || T.anu) leer.push(["Validadas que no se instalan: ", { b: n0(T.sb) + " en stand by", cls: T.sb ? "mal" : "" }, " y " + n0(T.anu) + " anuladas en Scord."]);
+    if (motOrd.length) leer.push(["Motivo más frecuente: ", { b: motOrd[0][0] + " (" + n0(motOrd[0][1].n) + ")" }, "."]);
+    // tabla por canal, jefe, supervisor y vendedor
+    const listas = { T: base };
+    const linea = (nombre, sb, path, cls) => {
+      const r = medirPre(sb.T);
+      return fila([{ t: nombre, cls: "izq" }, { t: n0(r.reg), cls: "st" }, { t: n0(r.cli) }, { t: n0(r.val) }, { t: pc(r.pVal), cls: "pill " + tInst(r.pVal) },
+        { t: n0(r.obs), cls: r.obs ? "medio" : "" }, { t: n0(r.srev) }, { t: n0(r.rech) }, { t: pc(r.pRech), cls: "pill " + tRech(r.pRech) }, { t: pc(r.pRechCli), cls: "pill " + tRech(r.pRechCli) },
+        { t: n0(r.inst) }, { t: pc(r.pInst), cls: "pill " + tInst(r.pInst) }, { t: n0(r.sb), cls: r.sb ? "mal" : "" }, { t: n0(r.sinFirma + r.rechSinFirma) }], cls);
+    };
+    const filasT = jerarquia(listas, (k, sb, p) => linea(k, sb, p), sb => sb.T.length).concat([linea("Total", listas, null, "total")]);
+    const cab = [[{ t: nomCol(), cls: "izq", rows: 2 }, { t: "Registro", span: 2 }, { t: "Mesa de validación", span: 7 }, { t: "Después de validar", span: 3 }, { t: "Firma", span: 1 }],
+      [{ t: "Ventas", cls: "st" }, { t: "Clientes" }, { t: "Validadas" }, { t: "% validadas" }, { t: "Observadas" }, { t: "Sin revisar" }, { t: "Rechazadas" }, { t: "% rechazo" }, { t: "% rechazo por cliente" },
+        { t: "Instaladas" }, { t: "% instaladas" }, { t: "Stand by" }, { t: "Sin firma" }]];
+    // día a día
+    const porDia = new Map();
+    for (const f of base) { const k = f.vm + "-" + pad(f.vd); if (!porDia.has(k)) porDia.set(k, []); porDia.get(k).push(f); }
+    const dias = [...porDia.keys()].sort(), mets = dias.map(k => medirPre(porDia.get(k)));
+    const domingo = k => dow(k.slice(0, 7), +k.slice(8, 10)) === 0;
+    const cabD = [[{ t: "Por día de registro", cls: "izq" }, ...dias.map(k => ({ t: DS[dow(k.slice(0, 7), +k.slice(8, 10))] + " " + k.slice(8, 10) + "." + k.slice(5, 7), cls: domingo(k) ? "dom" : "" })), { t: "Total", cls: "st" }]];
+    const filaD = (rot, fn, fmt, clsFn) => fila([{ t: rot, cls: "izq" }, ...mets.map((r, i) => ({ t: fmt(fn(r)), cls: (domingo(dias[i]) ? "dom " : "") + (clsFn ? clsFn(fn(r)) : "") })), { t: fmt(fn(T)), cls: "st" }]);
+    const filasD = [filaD("Registradas", r => r.reg, n0), filaD("Validadas", r => r.val, n0), filaD("% validadas", r => r.pVal, pc, p => "pill " + tInst(p)),
+      filaD("Observadas", r => r.obs, n0), filaD("Sin revisar", r => r.srev, n0), filaD("Rechazadas", r => r.rech, n0), filaD("% rechazo", r => r.pRech, pc, p => "pill " + tRech(p)),
+      filaD("Instaladas", r => r.inst, n0), filaD("Stand by", r => r.sb, n0)];
+    const et = dias.map(k => k.slice(8, 10) + "." + k.slice(5, 7)), nombresD = dias.map(k => DS[dow(k.slice(0, 7), +k.slice(8, 10))] + " " + k.slice(8, 10) + "." + k.slice(5, 7));
+    const g = lineas([{ vals: mets.map(r => r.reg), color: "#E8B04B", nombre: "Registradas", ancho: 2.2 }, { vals: mets.map(r => r.val), color: "#443F8F", nombre: "Validadas", ancho: 2.2 },
+      { vals: mets.map(r => r.inst), color: "#1F9BB0", nombre: "Instaladas (de esas ventas)", ancho: 1.8, guiones: "5 4" }], et, 260, { px: 34, paso: 1, nombres: nombresD });
+    // motivos (Pareto)
+    const totMot = motOrd.reduce((a, [, m]) => a + m.n, 0);
+    let acum = 0;
+    const filasM = motOrd.map(([k, m]) => { acum += m.n; return fila([{ t: k, cls: "izq" }, { t: n0(m.n), cls: "st" }, { t: n0(m.obs) }, { t: n0(m.rech) }, { t: n0(m.val) }, { t: pc(totMot ? acum / totMot : null) }]); });
+    const rsm = base.filter(f => f.ev === 3 && !f.mo);
+    filasM.push(fila([{ t: "Rechazada sin motivo registrado", cls: "izq" }, { t: n0(rsm.length), cls: "st" }, { t: "" }, { t: n0(rsm.length) }, { t: "" }, { t: n0(rsm.filter(f => !f.fi).length) + " sin firma" }], "total"));
+    const cabM = [[{ t: "Motivo de la mesa", cls: "izq" }, { t: "Ventas", cls: "st" }, { t: "Siguen observadas" }, { t: "Rechazadas" }, { t: "Validadas después" }, { t: "% acumulado" }]];
+    cuerpo.append(kp, conclusiones("Lo que dice el embudo de validación", leer),
+      tarjeta("Embudo por " + nomSeg().toLowerCase(), tabla("n", cab, filasT),
+        "Ventas: registros en la mesa de validación por fecha de registro. Clientes: documentos distintos (una venta puede registrarse más de una vez). Rechazo por cliente: clientes cuyo mejor intento fue rechazado. " +
+        "Instaladas: validadas con orden descargada en Scord. Stand by: validadas con el cupo en espera. Sin firma: sin revisar o rechazadas sin contrato firmado. Verde: rechazo hasta 25% e instalado desde 65%."),
+      tarjeta("Día a día", tabla("i pn-horiz", cabD, filasD), "Por fecha de registro de la venta en la mesa de validación. Los días recientes aún tienen ventas en la mesa."),
+      tarjeta("Registradas, validadas e instaladas por día", g, "Cada punto es un día de registro; pasa el cursor para ver el detalle."),
+      tarjeta("Motivos de la mesa", tabla("n", cabM, filasM), "Motivo anotado por la mesa al observar o rechazar. Validadas después: la venta se corrigió y pasó. El % acumulado muestra cuántos motivos explican la mayoría (Pareto)."));
+  }
+
   // ---------------------------------------------------------------- página: tiempo de instalación
   const PLAZOS = [[0, 24, "Menos de 24 h"], [24, 48, "24 a 48 h"], [48, 1e9, "Más de 48 h"]];
   const horasDe = f => (f.ti - f.tv) / 60;
@@ -1003,7 +1099,7 @@
     const pag = PAGINAS.find(p => p[0] === S.pag);
     subtitulo.textContent = pag[1];
     cuerpo.replaceChildren();
-    const fn = { pulso: pagPulso, meta: pagMeta, venta: x => pagDiaria(x, "vent"), inst: x => pagDiaria(x, "inst"), efect: pagEfect, tiempo: pagTiempo, backlog: pagBacklog, planes: pagPlanes }[S.pag];
+    const fn = { pulso: pagPulso, meta: pagMeta, venta: x => pagDiaria(x, "vent"), inst: x => pagDiaria(x, "inst"), efect: pagEfect, embudo: pagEmbudo, tiempo: pagTiempo, backlog: pagBacklog, planes: pagPlanes }[S.pag];
     try { fn(cuerpo); } catch (e) { console.error(e); cuerpo.append(c("div", "vacio", "No se pudo armar esta página. Intenta con otros filtros.")); }
   }
 
@@ -1034,7 +1130,8 @@
     tit.append(c("h1", null, "Informe de gestión comercial"), subtitulo);
     const act = c("div", "pn-act");
     act.append(c("span", null, "Actualizado al"), c("b", null, "Ventas " + ddmm(mk(X.cv.y, X.cv.m), X.cv.d) + " " + hhmm(X.cv)),
-      c("b", null, "Instaladas " + ddmm(mk(X.ci.y, X.ci.m), X.ci.d) + " " + hhmm(X.ci)));
+      c("b", null, "Instaladas " + ddmm(mk(X.ci.y, X.ci.m), X.ci.d) + " " + hhmm(X.ci)),
+      ...(X.cp ? [c("b", null, "Mesa " + ddmm(mk(X.cp.y, X.cp.m), X.cp.d) + " " + hhmm(X.cp))] : []));
     head.append(tit, act);
     filtrosEl = c("div", "pn-filtros");
     cuerpo = c("div", "pn-cuerpo");
