@@ -860,18 +860,59 @@
       " (" + n0(T.sinFirma) + " esperan la firma del cliente)."]);
     if (T.sb || T.anu) leer.push(["Validadas que no se instalan: ", { b: n0(T.sb) + " en stand by", cls: T.sb ? "mal" : "" }, " y " + n0(T.anu) + " anuladas en Scord."]);
     if (motOrd.length) leer.push(["Motivo más frecuente: ", { b: motOrd[0][0] + " (" + n0(motOrd[0][1].n) + ")" }, "."]);
-    // tabla por canal, jefe, supervisor y vendedor
+    // tabla por canal, jefe, supervisor y vendedor: tres vistas (embudo, por qué se rechaza, por qué se observa)
     const listas = { T: base };
+    const INF = new Set(["Rechazo automático: el cliente no firmó", "El cliente no firmó el contrato", "Rechazada sin motivo anotado", "Espera la firma del cliente"]);
+    const GR = ["Cliente no completó", "Llenado y documentos", "Duplicados y coincidencias", "Política y riesgo", "Sin motivo anotado", "Otros"];
+    const vista = S.vistaEmb || "embudo";
+    const delGrupo = (l, g) => vista === "rech" ? l.filter(f => f.ev === 3 && (f.gm || "Sin motivo anotado") === g).length
+                                               : l.filter(f => f.mo && !INF.has(f.mo) && (f.gm || "Otros") === g).length;
+    const gruposV = GR.filter(g => base.some(f => vista === "rech" ? f.ev === 3 && (f.gm || "Sin motivo anotado") === g : f.mo && !INF.has(f.mo) && (f.gm || "Otros") === g));
+    // máximo de cada columna (tasa sobre las ventas de la fila) para el color, entre filas con 20 o más ventas
+    const maxTasa = {};
+    if (vista !== "embudo") {
+      const porJefeSup = new Map();
+      for (const f of base) for (const k of ["c|" + f.dim.canal, "j|" + f.dim.jefe, "s|" + f.dim.sup, "v|" + f.dim.n]) { if (!porJefeSup.has(k)) porJefeSup.set(k, []); porJefeSup.get(k).push(f); }
+      for (const g of gruposV) maxTasa[g] = Math.max(0.0001, ...[...porJefeSup.values()].filter(l => l.length >= 20).map(l => delGrupo(l, g) / l.length));
+    }
+    const RGB_V = vista === "rech" ? "192, 57, 43" : "224, 155, 0";
     const linea = (nombre, sb, path, cls) => {
       const r = medirPre(sb.T);
-      return fila([{ t: nombre, cls: "izq" }, { t: n0(r.reg), cls: "st" }, { t: n0(r.cli) }, { t: n0(r.val) }, { t: pc(r.pVal), cls: "pill " + tInst(r.pVal) },
-        { t: n0(r.obs), cls: r.obs ? "medio" : "" }, { t: n0(r.srev) }, { t: n0(r.rech) }, { t: pc(r.pRech), cls: "pill " + tRech(r.pRech) }, { t: pc(r.pRechCli), cls: "pill " + tRech(r.pRechCli) },
-        { t: n0(r.inst) }, { t: pc(r.pInst), cls: "pill " + tInst(r.pInst) }, { t: n0(r.sb), cls: r.sb ? "mal" : "" }, { t: n0(r.sinFirma + r.rechSinFirma) }], cls);
+      if (vista === "embudo")
+        return fila([{ t: nombre, cls: "izq" }, { t: n0(r.reg), cls: "st" }, { t: n0(r.cli) }, { t: n0(r.val) }, { t: pc(r.pVal), cls: "pill " + tInst(r.pVal) },
+          { t: n0(r.obs), cls: r.obs ? "medio" : "" }, { t: n0(r.srev) }, { t: n0(r.rech) }, { t: pc(r.pRech), cls: "pill " + tRech(r.pRech) }, { t: pc(r.pRechCli), cls: "pill " + tRech(r.pRechCli) },
+          { t: n0(r.inst) }, { t: pc(r.pInst), cls: "pill " + tInst(r.pInst) }, { t: n0(r.sb), cls: r.sb ? "mal" : "" }, { t: n0(r.sinFirma + r.rechSinFirma) }], cls);
+      const tot = vista === "rech" ? r.rech : sb.T.filter(f => f.mo && !INF.has(f.mo)).length;
+      const celdas = gruposV.map(g => {
+        const n = delGrupo(sb.T, g), tasa = r.reg ? n / r.reg : 0;
+        return { t: n ? n0(n) + " · " + pc(tasa) : "·", bg: n && r.reg >= 5 ? calor(Math.min(tasa, maxTasa[g]), maxTasa[g], RGB_V) : null };
+      });
+      return fila([{ t: nombre, cls: "izq" }, { t: n0(r.reg), cls: "st" }, { t: n0(tot) }, { t: pc(r.reg ? tot / r.reg : null), cls: "pill " + (vista === "rech" ? tRech(r.reg ? tot / r.reg : null) : "") }, ...celdas], cls);
     };
     const filasT = jerarquia(listas, (k, sb, p) => linea(k, sb, p), sb => sb.T.length).concat([linea("Total", listas, null, "total")]);
-    const cab = [[{ t: nomCol(), cls: "izq", rows: 2 }, { t: "Registro", span: 2 }, { t: "Mesa de validación", span: 7 }, { t: "Después de validar", span: 3 }, { t: "Firma", span: 1 }],
-      [{ t: "Ventas", cls: "st" }, { t: "Clientes" }, { t: "Validadas" }, { t: "% validadas" }, { t: "Observadas" }, { t: "Sin revisar" }, { t: "Rechazadas" }, { t: "% rechazo" }, { t: "% rechazo por cliente" },
-        { t: "Instaladas" }, { t: "% instaladas" }, { t: "Stand by" }, { t: "Sin firma" }]];
+    const cab = vista === "embudo"
+      ? [[{ t: nomCol(), cls: "izq", rows: 2 }, { t: "Registro", span: 2 }, { t: "Mesa de validación", span: 7 }, { t: "Después de validar", span: 3 }, { t: "Firma", span: 1 }],
+         [{ t: "Ventas", cls: "st" }, { t: "Clientes" }, { t: "Validadas" }, { t: "% validadas" }, { t: "Observadas" }, { t: "Sin revisar" }, { t: "Rechazadas" }, { t: "% rechazo" }, { t: "% rechazo por cliente" },
+          { t: "Instaladas" }, { t: "% instaladas" }, { t: "Stand by" }, { t: "Sin firma" }]]
+      : [[{ t: nomCol(), cls: "izq", rows: 2 }, { t: "Ventas", cls: "st", rows: 2 }, { t: vista === "rech" ? "Rechazadas" : "Con observación", rows: 2 }, { t: "%", rows: 2 },
+          { t: vista === "rech" ? "Por qué se rechaza (ventas · % de sus ventas)" : "Por qué se observa, aunque después pase (ventas · % de sus ventas)", span: gruposV.length }],
+         gruposV.map(g => ({ t: g }))];
+    const selector = c("div", "pn-chips pn-vistas");
+    for (const [k, txt] of [["embudo", "Embudo"], ["rech", "Por qué se rechaza"], ["obs", "Por qué se observa"]]) {
+      const b = c("button", vista === k ? "on" : "", txt); b.type = "button";
+      b.addEventListener("click", () => { S.vistaEmb = k; pintar(); });
+      selector.append(b);
+    }
+    // quién concentra más: jefe y supervisor con la tasa más alta en el grupo principal (con 30 o más ventas)
+    const peorDe = (nivel, g, esRech) => {
+      const m = new Map();
+      for (const f of base) { const k = nivel === "jefe" ? f.dim.jefe : f.dim.sup; if (!m.has(k)) m.set(k, []); m.get(k).push(f); }
+      const xs = [...m].filter(([, l]) => l.length >= 30).map(([k, l]) => [k, (esRech ? l.filter(f => f.ev === 3 && (f.gm || "Sin motivo anotado") === g) : l.filter(f => f.mo && !INF.has(f.mo) && (f.gm || "Otros") === g)).length, l.length]);
+      return xs.sort((a, b) => b[1] / b[2] - a[1] / a[2])[0];
+    };
+    const pj = peorDe("jefe", "Cliente no completó", true), pjo = peorDe("jefe", "Llenado y documentos", false);
+    if (pj) leer.push(["Más rechazos porque el cliente no completó: ", { b: pj[0] + " (" + n0(pj[1]) + ", " + pc(pj[1] / pj[2]) + " de sus ventas)", cls: "mal" }, "."]);
+    if (pjo) leer.push(["Más observaciones por llenado y documentos: ", { b: pjo[0] + " (" + n0(pjo[1]) + ", " + pc(pjo[1] / pjo[2]) + " de sus ventas)", cls: "medio" }, "."]);
     // día a día
     const porDia = new Map();
     for (const f of base) { const k = f.vm + "-" + pad(f.vd); if (!porDia.has(k)) porDia.set(k, []); porDia.get(k).push(f); }
@@ -933,7 +974,8 @@
     motivosCaja.append(barras(base.filter(f => f.ev === 3), "Por qué se rechaza", "#C0392B"),
       barras(base.filter(f => f.mo && !INFERIDOS.has(f.mo)), "Por qué se observa (aunque después pase)", "#E09B00"));
     cuerpo.append(kp, conclusiones("Lo que dice el embudo de validación", leer),
-      tarjeta("Embudo por " + nomSeg().toLowerCase(), tabla("n", cab, filasT),
+      tarjeta("Embudo por " + nomSeg().toLowerCase(), [selector, tabla("n", cab, filasT)],
+        (vista !== "embudo" ? "Cada celda: ventas con ese motivo y su % sobre las ventas registradas de la fila; más intenso, tasa más alta. " : "") +
         "Ventas: registros en la mesa de validación por fecha de registro. Clientes: documentos distintos (una venta puede registrarse más de una vez). Rechazo por cliente: clientes cuyo mejor intento fue rechazado. " +
         "Instaladas: validadas con orden descargada en Scord. Stand by: validadas con el cupo en espera. Sin firma: sin revisar o rechazadas sin contrato firmado. Verde: rechazo hasta 25% e instalado desde 65%."),
       tarjeta("Día a día", tabla("i pn-horiz pn-emb", cabD, filasD), "Por fecha de registro de la venta en la mesa de validación. Los días recientes aún tienen ventas en la mesa."),
@@ -1150,7 +1192,7 @@
     try { B = await cargar(); } catch (e) { B = null; }
     if (!B) { app.replaceChildren(c("div", "vacio", "No pudimos cargar el tablero. Intenta otra vez en un momento.")); return; }
     X = preparar(B);
-    S = { pag: "pulso", mes: B.mes, meses: [...B.meses_venta], hora: 24, dows: [0, 1, 2, 3, 4, 5, 6], d1: 1, d2: 31, canal: "", jefe: "", sup: "", vend: "", seg: "canal", modo: "dia", mirada: "vent", abiertos: new Set(), cerrados: new Set(), todo: false };
+    S = { pag: "pulso", mes: B.mes, meses: [...B.meses_venta], hora: 24, dows: [0, 1, 2, 3, 4, 5, 6], d1: 1, d2: 31, canal: "", jefe: "", sup: "", vend: "", seg: "canal", modo: "dia", mirada: "vent", vistaEmb: "embudo", abiertos: new Set(), cerrados: new Set(), todo: false };
     raiz = c("div", "pn");
     const nav = c("nav", "pn-nav");
     const logo = c("img", "pn-logo"); logo.src = "logo-alcanzaaz.png"; logo.alt = "AlcanZAAZ";
