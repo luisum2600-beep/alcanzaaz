@@ -731,7 +731,7 @@
     const dm = diasMes(base);
     const hastaV = X.cv.y === parte(base)[0] && X.cv.m === parte(base)[1] ? X.cv.d : dm;
     const hastaI = X.ci.y === parte(base)[0] && X.ci.m === parte(base)[1] ? X.ci.d : dm;
-    const ult = Math.min(Math.max(hastaV, hastaI), S.d2), ini = Math.max(1, S.d1);
+    const ult = Math.min(hastaV, hastaI, S.d2), ini = Math.max(1, S.d1);  // hasta el último día con venta e instalación al corte
     const ven = new Array(dm + 1).fill(0), ins = new Array(dm + 1).fill(0);
     for (const f of X.filas) {
       if (!pasa(f.dim)) continue;
