@@ -933,7 +933,8 @@
     leer.push(["Rechazadas: ", { b: n0(T.rech) + " (" + pc(T.pRech) + ")", cls: tRech(T.pRech) }, "; ", { b: n0(T.rechSinFirma) }, " de ellas sin contrato firmado por el cliente."]);
     if (T.obs || T.srev) leer.push(["Siguen en la mesa: ", { b: n0(T.obs) + " observadas", cls: T.obs ? "mal" : "" }, " que el vendedor debe corregir y ", { b: n0(T.srev) + " sin revisar" },
       " (" + n0(T.sinFirma) + " esperan la firma del cliente)."]);
-    if (T.sb || T.anu) leer.push(["Validadas que no se instalan: ", { b: n0(T.sb) + " en stand by", cls: T.sb ? "mal" : "" }, " y " + n0(T.anu) + " anuladas en Scord."]);
+    if (P.sb + P.sinCupo + P.pend + P.anu) leer.push(["Validadas que no llegan a instalarse: ", { b: n0(P.sb) + " en stand by", cls: P.sb ? "mal" : "" }, " y " + n0(P.sinCupo) + " sin cupo antes de Scord; ya en Scord, ",
+      { b: n0(P.pend) + " por instalar" }, " y " + n0(P.anu) + " anuladas."]);
     if (motOrd.length) leer.push(["Motivo más frecuente: ", { b: motOrd[0][0] + " (" + n0(motOrd[0][1].n) + ")" }, "."]);
     // tabla por canal, jefe, supervisor y vendedor: tres vistas (embudo, por qué se rechaza, por qué se observa)
     const listas = { T: base };
