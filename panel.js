@@ -932,16 +932,16 @@
     const RGB_V = vista === "rech" ? "192, 57, 43" : "224, 155, 0";
     const linea = (nombre, sb, path, cls) => {
       const r = medirPre(sb.T);
+      // ventas del SIG que llegaron a Scord (tienen orden) y cómo terminaron allá
+      const enScord = l => l.filter(f => f.sc !== 3);
+      const scord = l => { const e = enScord(l); return { n: e.length, ins: e.filter(f => f.sc === 0).length, pend: e.filter(f => f.sc === 1).length, anu: e.filter(f => f.sc === 2).length }; };
+      const np = (n, base) => n ? n0(n) + " · " + pc(base ? n / base : null) : "·";
       if (vista === "embudo") {
         const sc = scord(sb.T);
         return fila([{ t: nombre, cls: "izq" }, { t: n0(r.reg), cls: "st" },
           { t: np(r.val, r.reg), cls: "pill " + tInst(r.pVal) }, { t: np(r.rech, r.reg), cls: "pill " + tRech(r.pRech) }, { t: r.obs + r.srev ? n0(r.obs + r.srev) : "·", cls: r.obs + r.srev ? "medio" : "" },
           { t: np(sc.ins, r.reg), cls: "pill " + tInst(r.reg ? sc.ins / r.reg : null) }, { t: sc.pend ? n0(sc.pend) : "·" }, { t: sc.anu ? n0(sc.anu) : "·", cls: sc.anu ? "mal" : "" }], cls);
       }
-      // ventas del SIG que llegaron a Scord (tienen orden) y cómo terminaron allá
-      const enScord = l => l.filter(f => f.sc !== 3);
-      const scord = l => { const e = enScord(l); return { n: e.length, ins: e.filter(f => f.sc === 0).length, pend: e.filter(f => f.sc === 1).length, anu: e.filter(f => f.sc === 2).length }; };
-      const np = (n, base) => n ? n0(n) + " · " + pc(base ? n / base : null) : "·";
       if (vista === "exc") {
         const ex = conExc(sb.T), sinEx = sb.T.filter(f => !f.xe), a = scord(ex), b = scord(sinEx);
         const pIns = a.n ? a.ins / a.n : null, pInsSin = b.n ? b.ins / b.n : null;
