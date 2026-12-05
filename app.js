@@ -207,7 +207,9 @@ function vistaVendedor(d) {
   }
   jug.append(quien, proximoNivel(d, v), nivel);
   nodos.push(jug);
-  if (d.pendiente) nodos.push(el("div", "aviso ancha", "Tu avance de " + d.mes.toLowerCase() + " se carga apenas llegue el primer reporte de instalaciones. Tu cuota y tu nivel ya están listos."));
+  const avisoV = d.pendiente ? el("div", "aviso ancha", "Tu avance de " + d.mes.toLowerCase() + " se carga apenas llegue el primer reporte de instalaciones. Tu cuota y tu nivel ya están listos.") : null;
+  const filaAv = filaAvance(d, v.avance ? { yo: v.avance, miembros: null } : null, avisoV);
+  if (filaAv) nodos.push(filaAv); else if (avisoV) nodos.push(avisoV);
 
   // barra de experiencia hacia la cuota
   const xp = bloque("ancha xp-bloque");
@@ -447,9 +449,9 @@ function vistaEquipo(d) {
   quien.append(el("div", "hola", d.nombre), el("div", "sub", sub));
   cab.append(quien, mezclaNiveles(d.vendedores));
   nodos.push(cab);
-  if (d.pendiente) {
-    nodos.push(el("div", "aviso ancha", "El avance de " + d.mes.toLowerCase() + " se carga apenas llegue el primer reporte de instalaciones. Las cuotas y los niveles ya están listos."));
-  }
+  const avisoE = d.pendiente ? el("div", "aviso ancha", "El avance de " + d.mes.toLowerCase() + " se carga apenas llegue el primer reporte de instalaciones. Las cuotas y los niveles ya están listos.") : null;
+  const filaAv = filaAvance(d, avanceEquipo(d), avisoE);
+  if (filaAv) nodos.push(filaAv); else if (avisoE) nodos.push(avisoE);
   nodos.push(resumenEquipo(d));
 
   const tb = bloque("ancha tabla", "Tabla de posiciones", "trofeo");
@@ -517,6 +519,160 @@ function vistaEquipo(d) {
   nodos.push(tb);
   nodos.push(pie(d));
   app.replaceChildren(...nodos);
+}
+
+// ------------------------------------------------------------------------------------- mi avance del mes (preventas, programadas e instaladas)
+// Cada métrica llega como [mes a la fecha, hoy, ayer a la misma hora, al día D, al día D del mes pasado, al día D de hace dos meses];
+// D es el último día cerrado (ayer), así la comparación con los meses anteriores es siempre de días completos.
+const AV_METRICAS = [["pre", "Preventas", "registradas en el SIG"], ["prog", "Programadas", "con cupo de instalación"], ["inst", "Instaladas", "ejecutadas en Scord"]];
+const AV_I = { mtd: 0, hoy: 1, ayer: 2, act: 3, m1: 4, m2: 5 };
+
+function sumarAvance(lista) {
+  const out = {};
+  for (const [k] of AV_METRICAS) out[k] = [0, 0, 0, 0, 0, 0];
+  for (const a of lista) for (const [k] of AV_METRICAS) (a[k] || []).forEach((x, i) => { out[k][i] += x || 0; });
+  return out;
+}
+
+// supervisor: sus asesores; jefe: sus supervisores; gerencia: sus jefes
+function avanceEquipo(d) {
+  const con = d.vendedores.filter(v => v.avance);
+  if (!d.avance_meta || !con.length) return null;
+  const por = d.alcance === "gerencia" ? "jefe" : d.alcance === "jefe" ? "supervisor" : "nombre";
+  const grupos = new Map();
+  for (const v of con) {
+    const k = v[por];
+    if (!grupos.has(k)) grupos.set(k, []);
+    grupos.get(k).push(v.avance);
+  }
+  const miembros = [...grupos].map(([nombre, l]) => ({ nombre, av: sumarAvance(l), n: l.length }));
+  const titulo = por === "jefe" ? "Por jefe" : por === "supervisor" ? "Por supervisor" : "Por asesor";
+  return { yo: sumarAvance(con.map(v => v.avance)), miembros, titulo, porPersona: por === "nombre" };
+}
+
+const varPct = (a, b) => b ? a / b - 1 : null;
+
+function flecha(a, b, txt) {
+  const s = el("span", "av-flecha " + (a > b ? "sube" : a < b ? "baja" : "igual"));
+  s.textContent = (a > b ? "▲ " : a < b ? "▼ " : "= ") + txt;
+  return s;
+}
+
+// la frase de cómo va: instaladas si ya hay, si no programadas, si no preventas
+function fraseAvance(m, av, esEquipo) {
+  const quien = esEquipo ? "El equipo va" : "Vas";
+  if (!m.dia) return { tono: "", txt: "Empieza el mes: desde mañana comparamos tu avance con " + m.m1 + " y " + m.m2 + " a los mismos días de venta." };
+  const clave = ["inst", "prog", "pre"].find(k => av[k][AV_I.act] || av[k][AV_I.m1]);
+  if (!clave) {
+    return { tono: "", txt: esEquipo ? "El equipo aún no registra preventas este mes. La primera de hoy lo pone en juego."
+      : "Aún no registras preventas este mes. ¡La primera de hoy te pone en juego!" };
+  }
+  const nombre = AV_METRICAS.find(x => x[0] === clave)[1].toLowerCase();
+  const act = av[clave][AV_I.act], ant = av[clave][AV_I.m1], al = m.dv + (m.dv === 1 ? " día" : " días") + " de venta de cada mes";
+  if (!ant) return { tono: "sube", txt: (esEquipo ? "El equipo ya lleva " : "Ya llevas ") + act + " " + nombre + " en " + m.dv + (m.dv === 1 ? " día" : " días") + " de venta; a esa altura de " + m.m1 + " no había ninguna." };
+  const v = varPct(act, ant);
+  if (v >= 0.05) return { tono: "sube", txt: quien + " " + pct(v) + " arriba de " + m.m1 + " a la misma altura en " + nombre + " (" + act + " contra " + ant + ", " + al + ")." };
+  if (v <= -0.05) return { tono: "baja", txt: quien + " " + pct(-v) + " debajo de " + m.m1 + " a la misma altura en " + nombre + " (" + act + " contra " + ant + "). Con " +
+    (ant - act) + " más " + (esEquipo ? "lo iguala." : "lo igualas.") };
+  return { tono: "igual", txt: quien + " igual que " + m.m1 + " a la misma altura en " + nombre + " (" + act + " contra " + ant + ", " + al + ")." };
+}
+
+function tarjetaMetrica(m, k, nombre, sub, a) {
+  const t = el("div", "av-tarjeta av-" + k);
+  const cab = el("div", "av-cab");
+  cab.append(el("b", null, nombre), el("span", null, sub));
+  const num = el("div", "av-num", String(a[AV_I.mtd]));
+  const hoy = el("div", "av-hoy");
+  hoy.append(el("span", null, "Hoy " + a[AV_I.hoy]), flecha(a[AV_I.hoy], a[AV_I.ayer], "ayer " + a[AV_I.ayer]));
+  t.append(cab, num, hoy);
+  if (m.dia) {
+    // barras al mismo día: este mes, el anterior y el de hace dos meses
+    const filas = [[m.mes_c, a[AV_I.act], "act"], [m.m1_c, a[AV_I.m1], "m1"], [m.m2_c, a[AV_I.m2], "m2"]];
+    const max = Math.max(1, ...filas.map(x => x[1]));
+    const g = el("div", "av-barras");
+    g.title = "A los " + m.dv + " días de venta de cada mes: hasta el " + m.hasta.act + ", el " + m.hasta.m1 + " y el " + m.hasta.m2;
+    for (const [mes, n, cls] of filas) {
+      const f = el("div", "av-barra " + cls);
+      const i = el("i"); i.style.setProperty("--p", n / max);
+      const pista = el("div", "av-pista"); pista.append(i);
+      f.append(el("span", null, mes), pista, el("b", null, String(n)));
+      g.append(f);
+    }
+    const vs = el("div", "av-vs");
+    for (const [lbl, ant] of [[m.m1_c, a[AV_I.m1]], [m.m2_c, a[AV_I.m2]]]) {
+      const v = varPct(a[AV_I.act], ant);
+      vs.append(flecha(a[AV_I.act], ant, "vs " + lbl + " " + (v === null ? (a[AV_I.act] ? "nuevo" : "—") : (v > 0 ? "+" : "") + pct(v))));
+    }
+    t.append(g, vs);
+  }
+  return t;
+}
+
+function listaAvance(m, eq) {
+  const caja = el("details", "av-lista");
+  caja.open = !esCelular() || eq.miembros.length <= 8;
+  const sum = el("summary");
+  sum.append(el("span", null, eq.titulo + " · " + eq.miembros.length), el("small", null, "ordenados de más a menos"));
+  const seg = el("div", "av-seg");
+  const filas = el("div", "av-filas");
+  let clave = "inst";
+  const pintar = () => {
+    for (const b of seg.children) b.classList.toggle("activa", b.dataset.k === clave);
+    const orden = [...eq.miembros].sort((x, y) => y.av[clave][AV_I.mtd] - x.av[clave][AV_I.mtd] || y.av.inst[AV_I.mtd] - x.av.inst[AV_I.mtd] ||
+      y.av.pre[AV_I.mtd] - x.av.pre[AV_I.mtd] || x.nombre.localeCompare(y.nombre));
+    filas.replaceChildren(...orden.map((p, i) => {
+      const f = el("div", "av-fila");
+      const quien = el("div", "av-quien");
+      quien.append(el("b", null, p.nombre), el("small", null, eq.porPersona ? "" : p.n + (p.n === 1 ? " asesor" : " asesores")));
+      const nums = el("div", "av-nums");
+      for (const [k, nombre] of AV_METRICAS) {
+        const c = el("div", "av-n" + (k === clave ? " sel" : ""));
+        c.append(el("b", null, String(p.av[k][AV_I.mtd])), el("span", null, nombre.slice(0, 4) + "."));
+        nums.append(c);
+      }
+      const a = p.av[clave];
+      const fl = el("div", "av-fl");
+      fl.append(flecha(a[AV_I.hoy], a[AV_I.ayer], "hoy " + a[AV_I.hoy]));
+      if (m.dia) {
+        const v = varPct(a[AV_I.act], a[AV_I.m1]);
+        fl.append(flecha(a[AV_I.act], a[AV_I.m1], m.m1_c + " " + (v === null ? (a[AV_I.act] ? "nuevo" : "—") : (v > 0 ? "+" : "") + pct(v))));
+      }
+      f.append(el("div", "rank", String(i + 1)), quien, nums, fl);
+      return f;
+    }));
+  };
+  for (const [k, nombre] of AV_METRICAS) {
+    const b = el("button", null, nombre);
+    b.type = "button";
+    b.dataset.k = k;
+    b.addEventListener("click", () => { clave = k; pintar(); });
+    seg.append(b);
+  }
+  caja.append(sum, seg, filas);
+  pintar();
+  return caja;
+}
+
+// bloque "Mi avance del mes" (o "Avance del equipo"); devuelve null si el paquete aún no trae estos datos
+function filaAvance(d, eq, aviso) {
+  const m = d.avance_meta;
+  if (!m || !eq) return null;
+  const esEquipo = d.tipo !== "vendedor";
+  const fila = el("div", "avance-fila ancha");
+  if (aviso) fila.append(aviso);
+  const b = bloque("avance", (esEquipo ? "Avance del equipo en " : "Mi avance de ") + m.mes, "sube");
+  const fr = fraseAvance(m, eq.yo, esEquipo);
+  const frase = el("div", "av-frase " + fr.tono, fr.txt);
+  const tarjetas = el("div", "av-tarjetas");
+  for (const [k, nombre, sub] of AV_METRICAS) tarjetas.append(tarjetaMetrica(m, k, nombre, sub, eq.yo[k]));
+  b.append(frase, tarjetas);
+  if (eq.miembros && eq.miembros.length) b.append(listaAvance(m, eq));
+  const horas = m.hora_pre === m.hora_inst ? "hasta las " + m.hora_pre : "(preventas hasta las " + m.hora_pre + ", instaladas hasta las " + m.hora_inst + ")";
+  b.append(el("div", "nota", "Hoy " + horas + " frente a ayer (" + m.ayer + ") a la misma hora. " +
+    (m.dia ? "Barras: cada mes a los mismos " + m.dv + " días de venta, solo días cerrados (hasta el " + m.hasta.act + ", el " + m.hasta.m1 + " y el " + m.hasta.m2 + "). " : "") +
+    "Preventas: un cliente por día. Programadas: preventas que recibieron cupo, por fecha del cupo. Instaladas: por fecha de instalación."));
+  fila.append(b);
+  return fila;
 }
 
 // ------------------------------------------------------------------------------------- oferta y niveles
