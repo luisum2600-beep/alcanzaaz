@@ -936,7 +936,7 @@
       tarjeta("Embudo por " + nomSeg().toLowerCase(), tabla("n", cab, filasT),
         "Ventas: registros en la mesa de validación por fecha de registro. Clientes: documentos distintos (una venta puede registrarse más de una vez). Rechazo por cliente: clientes cuyo mejor intento fue rechazado. " +
         "Instaladas: validadas con orden descargada en Scord. Stand by: validadas con el cupo en espera. Sin firma: sin revisar o rechazadas sin contrato firmado. Verde: rechazo hasta 25% e instalado desde 65%."),
-      tarjeta("Día a día", tabla("i pn-horiz", cabD, filasD), "Por fecha de registro de la venta en la mesa de validación. Los días recientes aún tienen ventas en la mesa."),
+      tarjeta("Día a día", tabla("i pn-horiz pn-emb", cabD, filasD), "Por fecha de registro de la venta en la mesa de validación. Los días recientes aún tienen ventas en la mesa."),
       tarjeta("Registradas, validadas e instaladas por día", g, "Cada punto es un día de registro; pasa el cursor para ver el detalle."),
       tarjeta("Por qué se rechaza y por qué se observa", motivosCaja, "Motivos de la mesa agrupados por cercanía. Rechazadas sin motivo anotado: si el cliente no firmó, el motivo es la firma (el sistema las rechaza solo); si firmó, quedan como sin motivo anotado. Debajo de cada barra, sus dos motivos principales. En la tabla día a día, abre Observadas, Sin revisar o Rechazadas para ver cada grupo y motivo por día."));
   }
