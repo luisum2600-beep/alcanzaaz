@@ -964,40 +964,79 @@
     const pj = peorDe("jefe", "Cliente no completó", true), pjo = peorDe("jefe", "Llenado y documentos", false);
     if (pj) leer.push(["Más rechazos porque el cliente no completó: ", { b: pj[0] + " (" + n0(pj[1]) + ", " + pc(pj[1] / pj[2]) + " de sus ventas)", cls: "mal" }, "."]);
     if (pjo) leer.push(["Más observaciones por llenado y documentos: ", { b: pjo[0] + " (" + n0(pjo[1]) + ", " + pc(pjo[1] / pjo[2]) + " de sus ventas)", cls: "medio" }, "."]);
-    // día a día
+    // día a día: meses anteriores agrupados + días del mes en curso, o todos los días
     const porDia = new Map();
     for (const f of base) { const k = f.vm + "-" + pad(f.vd); if (!porDia.has(k)) porDia.set(k, []); porDia.get(k).push(f); }
     const dias = [...porDia.keys()].sort(), mets = dias.map(k => medirPre(porDia.get(k)));
     const domingo = k => dow(k.slice(0, 7), +k.slice(8, 10)) === 0;
-    const cabD = [[{ t: "Por día de registro", cls: "izq" }, ...dias.map(k => ({ t: DS[dow(k.slice(0, 7), +k.slice(8, 10))] + " " + k.slice(8, 10) + "." + k.slice(5, 7), cls: domingo(k) ? "dom" : "" })), { t: "Total", cls: "st" }]];
-    const filaD = (rot, fn, fmt, clsFn) => fila([{ t: rot, cls: "izq" }, ...mets.map((r, i) => ({ t: fmt(fn(r)), cls: (domingo(dias[i]) ? "dom " : "") + (clsFn ? clsFn(fn(r)) : "") })), { t: fmt(fn(T)), cls: "st" }]);
-    // estado desplegable: estado ▸ grupo de motivo ▸ motivo, contado por día
-    const listasDia = dias.map(k => porDia.get(k));
+    const rotDia = k => DS[dow(k.slice(0, 7), +k.slice(8, 10))] + " " + k.slice(8, 10) + "." + k.slice(5, 7);
+    const mesCurso = S.mes, agrupar = (S.vistaDia || "agrupado") === "agrupado";
+    const cols = [];
+    if (agrupar) {
+      const porMes = new Map();
+      for (const f of base) if (f.vm < mesCurso) { if (!porMes.has(f.vm)) porMes.set(f.vm, []); porMes.get(f.vm).push(f); }
+      for (const m of [...porMes.keys()].sort()) cols.push({ rot: nombreMes(m), l: porMes.get(m), mes: true });
+      for (const k of dias) if (k.slice(0, 7) === mesCurso) cols.push({ rot: rotDia(k), l: porDia.get(k), dom: domingo(k) });
+    } else for (const k of dias) cols.push({ rot: rotDia(k), l: porDia.get(k), dom: domingo(k) });
+    const mc = cols.map(cl => medirPre(cl.l));
+    const clsC = i => cols[i].dom ? "dom " : cols[i].mes ? "mesg " : "";
+    const cabD = [[{ t: agrupar ? "Por mes y día de registro" : "Por día de registro", cls: "izq" }, ...cols.map((cl, i) => ({ t: cl.rot, cls: clsC(i).trim() })), { t: "Total", cls: "st" }]];
+    const filaD = (rot, fn, fmt, clsFn) => fila([{ t: rot, cls: "izq" }, ...mc.map((r, i) => ({ t: fmt(fn(r)), cls: (clsC(i) + (clsFn ? clsFn(fn(r)) : "")).trim() })), { t: fmt(fn(T)), cls: "st" }]);
+    // fila desplegable genérica: cuenta por columna con un filtro; devuelve [fila, abierta, total]
+    const nodoFila = (rot, nivel, id, hijos, fn, ref) => {
+      const vals = cols.map(cl => cl.l.filter(fn).length), tot = base.filter(fn).length, ab = hijos && abierto(id);
+      const fl = fila([{ t: rot, cls: "izq", nodo: { id, nivel, hijos, ab } }, ...vals.map((v, i) => ({ t: v ? n0(v) : "·", cls: clsC(i).trim() })),
+        { t: n0(tot) + (ref ? " · " + pc(tot / ref) : ""), cls: "st" }], (nivel ? "sub n" + nivel : "n0") + (ab ? " abierta" : ""));
+      return [fl, ab, tot];
+    };
+    // observadas, sin revisar y rechazadas: estado ▸ grupo de motivo ▸ motivo
     const desplegable = (rot, ev, id) => {
-      const out = [];
-      const cuenta = fn => listasDia.map(l => l.filter(f => f.ev === ev && fn(f)).length);
-      const totEst = base.filter(f => f.ev === ev).length;
-      const celdas = (vals, tot, ref) => [...vals.map((v, i) => ({ t: v ? n0(v) : "·", cls: domingo(dias[i]) ? "dom" : "" })),
-        { t: n0(tot) + (ref ? " · " + pc(tot / ref) : ""), cls: "st" }];
-      const ab0 = abierto(id);
-      out.push(fila([{ t: rot, cls: "izq", nodo: { id, nivel: 0, hijos: true, ab: ab0 } }, ...celdas(cuenta(() => true), totEst)], "n0" + (ab0 ? " abierta" : "")));
+      const out = [], gm = f => f.gm || "Sin motivo anotado", mo = f => f.mo || "Sin motivo anotado";
+      const [f0, ab0, tot0] = nodoFila(rot, 0, id, true, f => f.ev === ev);
+      out.push(f0);
       if (!ab0) return out;
       const grupos = new Map();
-      for (const f of base) if (f.ev === ev) { const g = f.gm || "Sin motivo anotado"; grupos.set(g, (grupos.get(g) || 0) + 1); }
-      for (const [g, ng] of [...grupos].sort((a, b) => b[1] - a[1])) {
-        const idg = id + " › " + g, abg = abierto(idg);
-        out.push(fila([{ t: g, cls: "izq", nodo: { id: idg, nivel: 1, hijos: true, ab: abg } }, ...celdas(cuenta(f => (f.gm || "Sin motivo anotado") === g), ng, totEst)], "sub n1" + (abg ? " abierta" : "")));
-        if (!abg) continue;
+      for (const f of base) if (f.ev === ev) grupos.set(gm(f), (grupos.get(gm(f)) || 0) + 1);
+      for (const [g] of [...grupos].sort((a, b) => b[1] - a[1])) {
+        const idg = id + " › " + g;
+        const [f1, ab1, tot1] = nodoFila(g, 1, idg, true, f => f.ev === ev && gm(f) === g, tot0);
+        out.push(f1);
+        if (!ab1) continue;
         const mots = new Map();
-        for (const f of base) if (f.ev === ev && (f.gm || "Sin motivo anotado") === g) { const m = f.mo || "Sin motivo anotado"; mots.set(m, (mots.get(m) || 0) + 1); }
-        for (const [m, nm] of [...mots].sort((a, b) => b[1] - a[1]))
-          out.push(fila([{ t: m, cls: "izq", nodo: { id: idg + " › " + m, nivel: 2, hijos: false, ab: false } }, ...celdas(cuenta(f => (f.gm || "Sin motivo anotado") === g && (f.mo || "Sin motivo anotado") === m), nm, ng)], "sub n2"));
+        for (const f of base) if (f.ev === ev && gm(f) === g) mots.set(mo(f), (mots.get(mo(f)) || 0) + 1);
+        for (const [m] of [...mots].sort((a, b) => b[1] - a[1])) out.push(nodoFila(m, 2, idg + " › " + m, false, f => f.ev === ev && gm(f) === g && mo(f) === m, tot1)[0]);
       }
       return out;
     };
-    const filasD = [filaD("Registradas", r => r.reg, n0), filaD("Validadas", r => r.val, n0), filaD("% validadas", r => r.pVal, pc, p => "pill " + tInst(p)),
+    // validadas: qué pasó después (instalada, programada, stand by, anulada, sin cupo) y si pasó por una observación antes
+    const obsAntes = f => f.ev === 0 && f.mo && !INF.has(f.mo);
+    const estVal = f => instPre(f) ? "Instaladas" : f.sc === 2 ? "Anuladas en Scord" : f.ec === 2 ? "Stand by" : f.ec === 1 ? "Programadas para instalar" : "Sin cupo";
+    const desplegableVal = () => {
+      const out = [], id = "dia › Validadas";
+      const [f0, ab0, tot0] = nodoFila("Validadas", 0, id, true, f => f.ev === 0);
+      out.push(f0);
+      if (!ab0) return out;
+      for (const e of ["Instaladas", "Programadas para instalar", "Stand by", "Anuladas en Scord", "Sin cupo"]) {
+        const fe = f => f.ev === 0 && estVal(f) === e;
+        if (!base.some(fe)) continue;
+        const ide = id + " › " + e;
+        const [f1, ab1, tot1] = nodoFila(e, 1, ide, true, fe, tot0);
+        out.push(f1);
+        if (!ab1) continue;
+        out.push(nodoFila("Directo, sin observación", 2, ide + " › directo", false, f => fe(f) && !obsAntes(f), tot1)[0]);
+        out.push(nodoFila("Tras corregir una observación", 2, ide + " › corregida", false, f => fe(f) && obsAntes(f), tot1)[0]);
+      }
+      return out;
+    };
+    const filasD = [filaD("Registradas", r => r.reg, n0), ...desplegableVal(), filaD("% validadas", r => r.pVal, pc, p => "pill " + tInst(p)),
       ...desplegable("Observadas", 1, "dia › Observadas"), ...desplegable("Sin revisar", 2, "dia › Sin revisar"), ...desplegable("Rechazadas", 3, "dia › Rechazadas"),
-      filaD("% rechazo", r => r.pRech, pc, p => "pill " + tRech(p)), filaD("Instaladas", r => r.inst, n0), filaD("Stand by", r => r.sb, n0)];
+      filaD("% rechazo", r => r.pRech, pc, p => "pill " + tRech(p)), filaD("% instaladas", r => r.pInst, pc, p => "pill " + tInst(p))];
+    const selDia = c("div", "pn-chips pn-vistas");
+    for (const [k, txt] of [["agrupado", "Meses agrupados + días de " + nombreMes(mesCurso)], ["dias", "Todos los días"]]) {
+      const b = c("button", (S.vistaDia || "agrupado") === k ? "on" : "", txt); b.type = "button";
+      b.addEventListener("click", () => { S.vistaDia = k; pintar(); });
+      selDia.append(b);
+    }
     const et = dias.map(k => k.slice(8, 10) + "." + k.slice(5, 7)), nombresD = dias.map(k => DS[dow(k.slice(0, 7), +k.slice(8, 10))] + " " + k.slice(8, 10) + "." + k.slice(5, 7));
     const g = lineas([{ vals: mets.map(r => r.reg), color: "#E8B04B", nombre: "Registradas", ancho: 2.2 }, { vals: mets.map(r => r.val), color: "#443F8F", nombre: "Validadas", ancho: 2.2 },
       { vals: mets.map(r => r.inst), color: "#1F9BB0", nombre: "Instaladas (de esas ventas)", ancho: 1.8, guiones: "5 4" }], et, 260, { px: 34, paso: 1, nombres: nombresD });
@@ -1029,7 +1068,7 @@
         (vista !== "embudo" ? "Cada celda: ventas con ese motivo y su % sobre las ventas registradas de la fila; más intenso, tasa más alta. " : "") +
         "Ventas: registros en la mesa de validación por fecha de registro. Clientes: documentos distintos (una venta puede registrarse más de una vez). Rechazo por cliente: clientes cuyo mejor intento fue rechazado. " +
         "Instaladas: validadas con orden descargada en Scord. Stand by: validadas con el cupo en espera. Sin firma: sin revisar o rechazadas sin contrato firmado. Verde: rechazo hasta 25% e instalado desde 65%."),
-      tarjeta("Día a día", tabla("i pn-horiz pn-emb", cabD, filasD), "Por fecha de registro de la venta en la mesa de validación. Los días recientes aún tienen ventas en la mesa."),
+      tarjeta("Día a día", [selDia, tabla("i pn-horiz pn-emb", cabD, filasD)], "Por fecha de registro de la venta en la mesa de validación. Los días recientes aún tienen ventas en la mesa."),
       tarjeta("Registradas, validadas e instaladas por día", g, "Cada punto es un día de registro; pasa el cursor para ver el detalle."),
       tarjeta("Por qué se rechaza y por qué se observa", motivosCaja, "Motivos de la mesa agrupados por cercanía. Rechazadas sin motivo anotado: si el cliente no firmó, el motivo es la firma (el sistema las rechaza solo); si firmó, quedan como sin motivo anotado. Debajo de cada barra, sus dos motivos principales. En la tabla día a día, abre Observadas, Sin revisar o Rechazadas para ver cada grupo y motivo por día."));
   }
@@ -1243,7 +1282,7 @@
     try { B = await cargar(); } catch (e) { B = null; }
     if (!B) { app.replaceChildren(c("div", "vacio", "No pudimos cargar el tablero. Intenta otra vez en un momento.")); return; }
     X = preparar(B);
-    S = { pag: "pulso", mes: B.mes, meses: [...new Set([...B.meses_venta, ...X.mesesPre])].sort(), hora: 24, dows: [0, 1, 2, 3, 4, 5, 6], d1: 1, d2: 31, canal: "", jefe: "", sup: "", vend: "", seg: "canal", modo: "dia", mirada: "vent", vistaEmb: "embudo", abiertos: new Set(), cerrados: new Set(), todo: false };
+    S = { pag: "pulso", mes: B.mes, meses: [...new Set([...B.meses_venta, ...X.mesesPre])].sort(), hora: 24, dows: [0, 1, 2, 3, 4, 5, 6], d1: 1, d2: 31, canal: "", jefe: "", sup: "", vend: "", seg: "canal", modo: "dia", mirada: "vent", vistaEmb: "embudo", vistaDia: "agrupado", abiertos: new Set(), cerrados: new Set(), todo: false };
     raiz = c("div", "pn");
     const nav = c("nav", "pn-nav");
     const logo = c("img", "pn-logo"); logo.src = "logo-alcanzaaz.png"; logo.alt = "AlcanZAAZ";
