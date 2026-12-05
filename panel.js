@@ -60,7 +60,8 @@
       const a = fh(tr);
       return { dim: dims[v], tr, ev, ec, sc, fi, mo: (B.motivos_pre || [])[mo] || "", gm: (B.grupos_mo || [])[mo] || "", cl, tval, tobs, vm: mk(a.y, a.m), vd: a.d, vh: a.h, vmin: a.h * 60 + a.mi, vw: dow(mk(a.y, a.m), a.d) };
     });
-    return { B, dims, filas, pre, ci: fh(B.corte_inst), cv: fh(B.corte_venta), cp: B.corte_pre !== undefined ? fh(B.corte_pre) : null };
+    const mesesPre = [...new Set(pre.map(f => f.vm))].sort();
+    return { B, dims, filas, pre, mesesPre, ci: fh(B.corte_inst), cv: fh(B.corte_venta), cp: B.corte_pre !== undefined ? fh(B.corte_pre) : null };
   }
 
   // ---------------------------------------------------------------- estado y filtros
@@ -1139,7 +1140,7 @@
     const canales = X.B.orden_canales.filter(k => D.some(d => d.canal === k));
     const dm = Math.max(...S.meses.map(diasMes)), dias = Array.from({ length: dm }, (_, i) => [i + 1, String(i + 1)]);
     const chips = c("div", "pn-f pn-meses"), fl = c("div", "pn-chips");
-    for (const k of X.B.meses_venta) {
+    for (const k of (S.pag === "embudo" ? [...new Set([...X.B.meses_venta, ...X.mesesPre])].sort() : X.B.meses_venta)) {
       const b = c("button", S.meses.includes(k) ? "on" : "", nombreMes(k)); b.type = "button";
       b.addEventListener("click", () => {
         const st = new Set(S.meses); if (st.has(k)) { if (st.size > 1) st.delete(k); } else st.add(k);
@@ -1192,7 +1193,7 @@
     try { B = await cargar(); } catch (e) { B = null; }
     if (!B) { app.replaceChildren(c("div", "vacio", "No pudimos cargar el tablero. Intenta otra vez en un momento.")); return; }
     X = preparar(B);
-    S = { pag: "pulso", mes: B.mes, meses: [...B.meses_venta], hora: 24, dows: [0, 1, 2, 3, 4, 5, 6], d1: 1, d2: 31, canal: "", jefe: "", sup: "", vend: "", seg: "canal", modo: "dia", mirada: "vent", vistaEmb: "embudo", abiertos: new Set(), cerrados: new Set(), todo: false };
+    S = { pag: "pulso", mes: B.mes, meses: [...new Set([...B.meses_venta, ...X.mesesPre])].sort(), hora: 24, dows: [0, 1, 2, 3, 4, 5, 6], d1: 1, d2: 31, canal: "", jefe: "", sup: "", vend: "", seg: "canal", modo: "dia", mirada: "vent", vistaEmb: "embudo", abiertos: new Set(), cerrados: new Set(), todo: false };
     raiz = c("div", "pn");
     const nav = c("nav", "pn-nav");
     const logo = c("img", "pn-logo"); logo.src = "logo-alcanzaaz.png"; logo.alt = "AlcanZAAZ";
