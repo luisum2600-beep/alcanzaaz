@@ -462,7 +462,7 @@
         i === 2 ? { t: sg(totInst - Math.round(col.filter(x => x.hay).reduce((a, x) => a + x.o, 0))), cls: "st" } : i === 6 ? { t: pc(cuotaT ? totInst / cuotaT : null) } : { t: "" }));
       const cabD = [[{ t: nombreMes(mes), cls: "izq" }, ...col.map(x => ({ t: DS[dow(mes, x.d)] + " " + x.d + (parcial && x.d === dia ? "*" : ""), cls: x.dom ? "dom" : "" })), { t: "Mes", cls: "st" }]];
       cuerpo.append(tarjeta("Día a día contra el objetivo", tabla("i pn-horiz", cabD, filasD),
-        "Objetivo: la cuota repartida en días de venta (lunes a sábado sin feriados)." + (parcial ? " * Día en curso, instaladas hasta las " + hhmm(X.ci) + "." : "")));
+        "Objetivo: la cuota repartida en días de venta (lunes a sábado sin feriados)." + (parcial ? " * Día en curso: aún no cierra." : "")));
       // gráfico acumulado, debajo
       const et = [], vo = [], vi = []; let a1 = 0, a2 = 0;
       for (let d = S.d1; d <= S.d2; d++) { a1 += esVenta(mes, d) ? porDia : 0; et.push(String(d)); vo.push(Math.round(a1)); if (d <= ult) { a2 += dI.get(d) || 0; vi.push(a2); } else vi.push(null); }
@@ -680,7 +680,7 @@
         ...r.prev.flatMap(p => [{ t: n0(p.alt) }, vcel(varP(r.act, p.alt)), ...(enCurso ? [{ t: n0(p.full) }] : [])])], cls);
     };
     const filasT = jerarquia(listas, (k, sb, p) => linea(k, sb, p), sb => sb["A" + base].length + sb["C" + (previos[0] || base)].length / 1e4).concat([linea("Total", listas, null, "total")]);
-    const alTxt = enCurso ? "al " + ddmm(base, a.dia) + " " + hhmm(a.corte) : "mes completo";
+    const alTxt = enCurso ? "al " + ddmm(base, a.dia) : "mes completo";
     const nB = (enCurso ? 3 : 2) + (conCuota ? 2 : 0), nP = enCurso ? 3 : 2;
     const cab = [[{ t: nomCol(), cls: "izq", rows: 2 }, { t: nombreMes(base) + " · " + alTxt, span: nB, cls: "st" }, ...previos.map(m => ({ t: nombreMes(m) + (enCurso ? " · misma altura" : ""), span: nP }))],
       [{ t: enCurso ? "A la fecha" : "Total", cls: "st" }, { t: "Por día" }, ...(enCurso ? [{ t: "Proyección" }] : []), ...(conCuota ? [{ t: "Cuota" }, { t: "% proy." }] : []),
@@ -688,7 +688,7 @@
     // lectura
     const T = calc(listas, null), leer = [];
     const mB = MESL[parte(base)[1]];
-    leer.push([cap(mB) + (enCurso ? " lleva " : " cerró con "), { b: n0(T.act) }, " " + nom.toLowerCase() + (enCurso ? " en " + a.n + " días de venta (hasta las " + hhmm(a.corte) + " del " + ddmm(base, a.dia) + ")" : "") + ": ", { b: n0r(T.ritmo) + " por día" }, "."]);
+    leer.push([cap(mB) + (enCurso ? " lleva " : " cerró con "), { b: n0(T.act) }, " " + nom.toLowerCase() + (enCurso ? " en " + a.n + " días de venta (al " + ddmm(base, a.dia) + ")" : "") + ": ", { b: n0r(T.ritmo) + " por día" }, "."]);
     previos.forEach((m, i) => { const p = T.prev[i], v = varP(T.act, p.alt);
       leer.push([(enCurso ? "A la misma altura, " : "") + MESL[parte(m)[1]] + (enCurso ? " llevaba " : " cerró con ") + n0(p.alt) + ": ", { b: flecha(v), cls: clsVar(v) }, enCurso ? ". Cerró el mes con " + n0(p.full) + "." : "."]); });
     if (enCurso) {
@@ -706,7 +706,7 @@
     cuerpo.append(conclusiones("Lo que dicen las " + nom.toLowerCase(), leer));
     if (!esV) cuerpo.append(...ventaContraInstalacion(base));
     cuerpo.append(tarjeta(nom + " · comparación de meses" + (enCurso ? " a la misma altura" : ""), tabla(esV ? "v" : "i", cab, filasT),
-      (enCurso ? "Misma altura: los primeros " + a.n + " días de venta de cada mes, hasta las " + hhmm(a.corte) + " del último día. Por día: promedio de los días completos. Proyección: ese ritmo por los días de venta que quedan." : "Meses completos.") +
+      (enCurso ? "Misma altura: los primeros " + a.n + " días de venta de cada mes, a la misma hora del último día. Por día: promedio de los días completos. Proyección: ese ritmo por los días de venta que quedan." : "Meses completos.") +
       (S.hora < 24 ? " Solo lo registrado hasta las " + pad(S.hora) + ":00 de cada día." : "") + (S.dows.length < 7 ? " Solo " + S.dows.map(w => DLP[w]).join(", ") + "." : "") +
       (esV ? " Ventas sin anuladas, por fecha de venta. La cuota es la de instaladas: la venta debe superarla para cubrir lo que no se instala." : " Instaladas por fecha de instalación.")));
     // gráfico por día de los meses elegidos
@@ -932,18 +932,23 @@
     const RGB_V = vista === "rech" ? "192, 57, 43" : "224, 155, 0";
     const linea = (nombre, sb, path, cls) => {
       const r = medirPre(sb.T);
-      if (vista === "embudo")
-        return fila([{ t: nombre, cls: "izq" }, { t: n0(r.reg), cls: "st" }, { t: n0(r.cli) }, { t: n0(r.val) }, { t: pc(r.pVal), cls: "pill " + tInst(r.pVal) },
-          { t: n0(r.obs), cls: r.obs ? "medio" : "" }, { t: n0(r.srev) }, { t: n0(r.rech) }, { t: pc(r.pRech), cls: "pill " + tRech(r.pRech) }, { t: pc(r.pRechCli), cls: "pill " + tRech(r.pRechCli) },
-          { t: n0(r.inst) }, { t: pc(r.pInst), cls: "pill " + tInst(r.pInst) }, { t: n0(r.sb), cls: r.sb ? "mal" : "" }, { t: n0(r.sinFirma + r.rechSinFirma) }], cls);
+      if (vista === "embudo") {
+        const sc = scord(sb.T);
+        return fila([{ t: nombre, cls: "izq" }, { t: n0(r.reg), cls: "st" },
+          { t: np(r.val, r.reg), cls: "pill " + tInst(r.pVal) }, { t: np(r.rech, r.reg), cls: "pill " + tRech(r.pRech) }, { t: r.obs + r.srev ? n0(r.obs + r.srev) : "·", cls: r.obs + r.srev ? "medio" : "" },
+          { t: np(sc.ins, r.reg), cls: "pill " + tInst(r.reg ? sc.ins / r.reg : null) }, { t: sc.pend ? n0(sc.pend) : "·" }, { t: sc.anu ? n0(sc.anu) : "·", cls: sc.anu ? "mal" : "" }], cls);
+      }
+      // ventas del SIG que llegaron a Scord (tienen orden) y cómo terminaron allá
+      const enScord = l => l.filter(f => f.sc !== 3);
+      const scord = l => { const e = enScord(l); return { n: e.length, ins: e.filter(f => f.sc === 0).length, pend: e.filter(f => f.sc === 1).length, anu: e.filter(f => f.sc === 2).length }; };
+      const np = (n, base) => n ? n0(n) + " · " + pc(base ? n / base : null) : "·";
       if (vista === "exc") {
-        const ex = conExc(sb.T), n = ex.length, tasa = r.reg ? n / r.reg : 0;
-        const fin = { ins: ex.filter(instPre).length, sb: ex.filter(f => f.ev === 0 && !instPre(f) && f.sc !== 2 && f.ec === 2).length,
-                      anu: ex.filter(f => f.ev === 0 && f.sc === 2).length, rech: ex.filter(f => f.ev === 3).length };
-        const p = x => n ? n0(x) + " · " + pc(x / n) : "·";
-        return fila([{ t: nombre, cls: "izq" }, { t: n0(r.reg), cls: "st" }, { t: n0(n), bg: n && r.reg >= 5 ? calor(Math.min(tasa, maxTasa.__exc), maxTasa.__exc, "68, 63, 143") : null },
-          { t: pc(r.reg ? tasa : null) }, { t: p(fin.ins), cls: n ? "pill " + tInst(fin.ins / n) : "" }, { t: p(fin.sb), cls: fin.sb ? "medio" : "" }, { t: p(fin.anu), cls: fin.anu ? "mal" : "" }, { t: p(fin.rech) },
-          ...gruposV.map(g => { const k = ex.filter(f => f.gx === g).length; return { t: k ? n0(k) : "·" }; })], cls);
+        const ex = conExc(sb.T), sinEx = sb.T.filter(f => !f.xe), a = scord(ex), b = scord(sinEx);
+        const pIns = a.n ? a.ins / a.n : null, pInsSin = b.n ? b.ins / b.n : null;
+        return fila([{ t: nombre, cls: "izq" }, { t: n0(r.reg), cls: "st" },
+          { t: np(ex.length, r.reg), bg: ex.length && r.reg >= 5 ? calor(Math.min(ex.length / r.reg, maxTasa.__exc), maxTasa.__exc, "68, 63, 143") : null },
+          { t: a.n ? n0(a.n) : "·" }, { t: np(a.ins, a.n), cls: a.n ? "pill " + tInst(pIns) : "" }, { t: np(a.pend, a.n) }, { t: np(a.anu, a.n), cls: a.anu ? "mal" : "" },
+          { t: pc(pInsSin), cls: "tenue" }], cls);
       }
       const tot = vista === "rech" ? r.rech : sb.T.filter(f => f.mo && !INF.has(f.mo)).length;
       const celdas = gruposV.map(g => {
@@ -954,13 +959,11 @@
     };
     const filasT = jerarquia(listas, (k, sb, p) => linea(k, sb, p), sb => sb.T.length).concat([linea("Total", listas, null, "total")]);
     const cab = vista === "exc"
-      ? [[{ t: nomCol(), cls: "izq", rows: 2 }, { t: "Ventas", cls: "st", rows: 2 }, { t: "Con excepción", rows: 2 }, { t: "% de sus ventas", rows: 2 },
-          { t: "Cómo terminan las ventas con excepción", span: 4 }, { t: "Tipo de excepción", span: gruposV.length }],
-         [{ t: "Instaladas" }, { t: "Stand by" }, { t: "Anuladas en Scord" }, { t: "Rechazadas" }, ...gruposV.map(g => ({ t: g }))]]
+      ? [[{ t: nomCol(), cls: "izq", rows: 2 }, { t: "Ventas", cls: "st", rows: 2 }, { t: "SIG", span: 1 }, { t: "Scord: cómo terminan las excepciones", span: 4 }, { t: "Comparar", span: 1 }],
+         [{ t: "Con excepción · % de sus ventas" }, { t: "Llegaron a Scord" }, { t: "Instaladas" }, { t: "Por instalar" }, { t: "Anuladas" }, { t: "% instaladas sin excepción" }]]
       : vista === "embudo"
-      ? [[{ t: nomCol(), cls: "izq", rows: 2 }, { t: "Registro", span: 2 }, { t: "Mesa de validación", span: 7 }, { t: "Después de validar", span: 3 }, { t: "Firma", span: 1 }],
-         [{ t: "Ventas", cls: "st" }, { t: "Clientes" }, { t: "Validadas" }, { t: "% validadas" }, { t: "Observadas" }, { t: "Sin revisar" }, { t: "Rechazadas" }, { t: "% rechazo" }, { t: "% rechazo por cliente" },
-          { t: "Instaladas" }, { t: "% instaladas" }, { t: "Stand by" }, { t: "Sin firma" }]]
+      ? [[{ t: nomCol(), cls: "izq", rows: 2 }, { t: "Registradas", cls: "st", rows: 2 }, { t: "SIG · mesa de validación", span: 3 }, { t: "Scord", span: 3 }],
+         [{ t: "Validadas" }, { t: "Rechazadas" }, { t: "Siguen en la mesa" }, { t: "Instaladas · % de registradas" }, { t: "Por instalar" }, { t: "Anuladas" }]]
       : [[{ t: nomCol(), cls: "izq", rows: 2 }, { t: "Ventas", cls: "st", rows: 2 }, { t: vista === "rech" ? "Rechazadas" : "Con observación", rows: 2 }, { t: "%", rows: 2 },
           { t: vista === "rech" ? "Por qué se rechaza (ventas · % de sus ventas)" : "Por qué se observa, aunque después pase (ventas · % de sus ventas)", span: gruposV.length }],
          gruposV.map(g => ({ t: g }))];
@@ -978,12 +981,15 @@
       return xs.sort((a, b) => b[1] / b[2] - a[1] / a[2])[0];
     };
     {
+      const ex = conExc(base), exS = ex.filter(f => f.sc !== 3), sinS = base.filter(f => !f.xe && f.sc !== 3);
+      const pI = l => l.length ? l.filter(f => f.sc === 0).length / l.length : null, pA = l => l.length ? l.filter(f => f.sc === 2).length / l.length : null;
+      if (ex.length) leer.push(["Excepciones aprobadas en el SIG: ", { b: n0(ex.length) }, "; llegaron a Scord ", n0(exS.length), ". En Scord se instaló el ", { b: pc(pI(exS)), cls: tInst(pI(exS)) },
+        " y se anuló el ", { b: pc(pA(exS)), cls: pA(exS) > pA(sinS) ? "mal" : "" }, " (sin excepción: " + pc(pI(sinS)) + " instaladas y " + pc(pA(sinS)) + " anuladas)."]);
       const m = new Map();
       for (const f of base) { if (!m.has(f.dim.jefe)) m.set(f.dim.jefe, []); m.get(f.dim.jefe).push(f); }
-      const xs = [...m].filter(([, l]) => l.length >= 30).map(([k, l]) => [k, conExc(l).length, l.length]).sort((a, b) => b[1] / b[2] - a[1] / a[2]);
-      const ex = conExc(base), sin = base.filter(f => !f.xe && f.ev === 0), exV = ex.filter(f => f.ev === 0);
-      if (ex.length && xs.length) leer.push(["Ventas con excepción: ", { b: n0(ex.length) + " (" + pc(ex.length / base.length) + ")" }, "; más alto: ", { b: xs[0][0] + " (" + pc(xs[0][1] / xs[0][2]) + " de sus ventas)", cls: "medio" },
-        ". Validadas con excepción que se instalan: ", { b: pc(exV.length ? exV.filter(instPre).length / exV.length : null) }, " frente a " + pc(sin.length ? sin.filter(instPre).length / sin.length : null) + " de las validadas sin excepción."]);
+      const xs = [...m].filter(([, l]) => l.length >= 30 && conExc(l).length >= 10).map(([k, l]) => [k, conExc(l), l]).sort((a, b) => b[1].length / b[2].length - a[1].length / a[2].length);
+      if (xs.length) { const [k, e, l] = xs[0], eS = e.filter(f => f.sc !== 3), sS = l.filter(f => !f.xe && f.sc !== 3);
+        leer.push(["Jefe con más excepciones: ", { b: k + " (" + pc(e.length / l.length) + " de sus ventas)", cls: "medio" }, "; en Scord instaló el " + pc(pI(eS)) + " de ellas (sin excepción: " + pc(pI(sS)) + ")."]); }
     }
     const pj = peorDe("jefe", "Cliente no completó", true), pjo = peorDe("jefe", "Llenado y documentos", false);
     if (pj) leer.push(["Más rechazos porque el cliente no completó: ", { b: pj[0] + " (" + n0(pj[1]) + ", " + pc(pj[1] / pj[2]) + " de sus ventas)", cls: "mal" }, "."]);
@@ -1108,9 +1114,9 @@
       barras(base.filter(f => f.mo && !INFERIDOS.has(f.mo)), "Por qué se observa (aunque después pase)", "#E09B00"));
     cuerpo.append(kp, conclusiones("Lo que dice el embudo de validación", leer),
       tarjeta("Embudo por " + nomSeg().toLowerCase(), [selector, tabla("n", cab, filasT)],
-        (vista !== "embudo" ? "Cada celda: ventas con ese motivo y su % sobre las ventas registradas de la fila; más intenso, tasa más alta. " : "") +
-        "Ventas: registros en la mesa de validación por fecha de registro. Clientes: documentos distintos (una venta puede registrarse más de una vez). Rechazo por cliente: clientes cuyo mejor intento fue rechazado. " +
-        "Instaladas: validadas con orden descargada en Scord. Stand by: validadas con el cupo en espera. Sin firma: sin revisar o rechazadas sin contrato firmado. Verde: rechazo hasta 25% e instalado desde 65%."),
+        (vista === "embudo" ? "Cada venta pasa primero por la mesa del SIG y, si se valida, recibe su orden en Scord. Cada celda: ventas · % de las registradas. Siguen en la mesa: observadas o sin revisar."
+         : vista === "exc" ? "Ventas a las que el SIG aprobó una excepción y qué pasó con su orden en Scord (% sobre las que llegaron). A la derecha, el mismo % de las ventas sin excepción del mismo equipo, para comparar."
+         : "Cada celda: ventas con ese motivo · % de las ventas registradas de la fila; más intenso, tasa más alta.")),
       tarjeta("Día a día", [selDia, tabla("i pn-horiz pn-emb", cabD, filasD)], "Por fecha de registro de la venta en la mesa de validación. Los días recientes aún tienen ventas en la mesa."),
       tarjeta("Registradas, validadas e instaladas por día", g, "Cada punto es un día de registro; pasa el cursor para ver el detalle."),
       tarjeta("Por qué se rechaza y por qué se observa", motivosCaja, "Motivos de la mesa agrupados por cercanía. Rechazadas sin motivo anotado: si el cliente no firmó, el motivo es la firma (el sistema las rechaza solo); si firmó, quedan como sin motivo anotado. Debajo de cada barra, sus dos motivos principales. En la tabla día a día, abre Observadas, Sin revisar o Rechazadas para ver cada grupo y motivo por día."));
