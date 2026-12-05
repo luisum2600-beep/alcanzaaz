@@ -624,6 +624,25 @@
   .pn-linea .pn-bp { font-size: 12px; font-weight: 800; fill: #1F1C4D; text-anchor: middle; }
   .pn-linea .pn-bp.ok { fill: #1E9E5A; } .pn-linea .pn-bp.medio { fill: #B88A0B; } .pn-linea .pn-bp.mal { fill: #D64535; }
   .pn-mx td.tenue { color: #8A87AA; }
+  .pn-multi { position: relative; }
+  .pn-multi-b { font: inherit; font-size: 13px; font-weight: 600; color: #1F1C4D; background: #F6F6FB; border: 1px solid #DAD9E8; border-radius: 8px; padding: 6px 26px 6px 8px;
+                min-width: 120px; max-width: 220px; text-align: left; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; position: relative; }
+  .pn-multi-b::after { content: "▾"; position: absolute; right: 8px; top: 50%; transform: translateY(-50%); color: #6E6B92; font-size: 11px; }
+  .pn-multi-b.con { background: #EEEDF8; border-color: #443F8F; color: #2E2A62; }
+  .pn-multi-b:focus-visible { outline: 2px solid #443F8F; outline-offset: 1px; }
+  .pn-multi-p { position: absolute; top: calc(100% + 4px); left: 0; z-index: 40; min-width: 240px; max-width: 320px; max-height: 340px; overflow: auto; background: #fff;
+                border: 1px solid #DAD9E8; border-radius: 10px; box-shadow: 0 10px 28px rgba(31, 28, 77, .18); padding: 6px; display: grid; gap: 1px; }
+  .pn-multi-q { font: inherit; font-size: 13px; padding: 6px 8px; border: 1px solid #DAD9E8; border-radius: 7px; margin: 0 0 4px; position: sticky; top: 0; background: #fff; }
+  .pn-multi-o { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 6px; font-size: 13px; font-weight: 600; color: #1F1C4D; cursor: pointer; }
+  .pn-multi-o:hover { background: #F3F2FA; }
+  .pn-multi-o input { accent-color: #443F8F; width: 15px; height: 15px; margin: 0; }
+  .pn-multi-o.todos { border-bottom: 1px solid #ECEBF5; border-radius: 6px 6px 0 0; }
+  .pn-multi-o.grupo { font-weight: 800; color: #443F8F; margin-top: 4px; }
+  .pn-multi-o.sub { padding-left: 24px; font-weight: 500; }
+  .pn-multi-o[hidden] { display: none; }
+  .pn-mx th.pn-mes-tg { cursor: pointer; white-space: nowrap; }
+  .pn-mx th.pn-mes-tg[colspan] { text-align: left; padding-left: 12px; } .pn-mx th.pn-mes-tg[colspan] > span { position: sticky; left: 300px; }
+  .pn-mx th .pn-tg-mes { background: #F8C32C; color: #2E2A62; font-weight: 800; }
   .pn-rango-cajas { display: flex; align-items: center; gap: 6px; }
   .pn-rango-cajas span { font-size: 12px; font-weight: 700; color: #8A87AA; }
   .pn-rango input { width: 54px; font: inherit; font-size: 14px; font-weight: 700; color: #1F1C4D; text-align: center; background: #F6F6FB; border: 1px solid #DAD9E8;
@@ -847,6 +866,6 @@
 </header>
 <div class="marco"><main id="app"><div class="vacio">Cargando tu partida…</div></main><aside id="lado"></aside></div>
 <script src="app.js?v=3000e1f598" defer></script>
-<script src="panel.js?v=0f3abfc4b9" defer></script>
+<script src="panel.js?v=5096d28862" defer></script>
 </body>
 </html>
