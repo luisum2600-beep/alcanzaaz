@@ -168,7 +168,7 @@
   }
   // ---- foto del cuadro (PNG) para WhatsApp: se dibuja celda por celda con sus colores reales
   function resumenFiltros() {
-    const p = [S.meses.map(nombreMes).join(", ")];
+    const p = [S.pag === "pulso" && S.fechaPulso ? "Fecha " + S.fechaPulso.slice(8, 10) + "." + S.fechaPulso.slice(5, 7) : S.meses.map(nombreMes).join(", ")];
     if (S.diasSel.length) p.push(S.diasSel.length <= 6 ? S.diasSel.map(k => k.slice(8, 10) + "." + k.slice(5, 7)).join(" ") : S.diasSel.length + " días");
     if (S.dows.length < 7) p.push(S.dows.map(w => DS[w]).join(" "));
     if (S.hora < 24) p.push("hasta las " + String(S.hora).padStart(2, "0") + ":00");
@@ -496,8 +496,14 @@
   const evento = esV => esV ? (f => f.e !== 2 ? { m: f.vm, d: f.vd, min: f.vmin } : null) : (f => f.e === 0 && f.im ? { m: f.im, d: f.idd, min: f.imin } : null);
   const mesesDe = esV => S.meses.filter(m => esV ? X.B.meses_venta.includes(m) : instOk(m));
   function diaN(m, n) { let k = 0; const dm = diasMes(m); for (let d = 1; d <= dm; d++) if (esVenta(m, d) && ++k >= n) return d; return dm; }
-  function altura(esV, esP) {
-    const ct = esP ? X.cp : esV ? X.cv : X.ci, k = mk(ct.y, ct.m);
+  function altura(esV, esP, libre) {
+    const ct = esP ? X.cp : esV ? X.cv : X.ci;
+    if (libre && S.fechaPulso) {  // fecha elegida en el pulso: día completo, salvo que sea el día del corte
+      const k = S.fechaPulso.slice(0, 7), d = +S.fechaPulso.slice(8, 10), esCorte = k === mk(ct.y, ct.m) && d === ct.d;
+      const corte = esCorte ? ct : { ...ct, y: parte(k)[0], m: parte(k)[1], d, h: 23, mi: 59 };
+      return { k, dia: d, lim: corte.h * 60 + corte.mi, n: nVenta(k, 1, d), parcial: esCorte && ct.h < 20, corte };
+    }
+    const k = mk(ct.y, ct.m);
     return { k, dia: ct.d, lim: ct.h * 60 + ct.mi, n: nVenta(k, 1, ct.d), parcial: ct.h < 20, corte: ct };
   }
   const antesDe = (e, L) => e.d < L.dia || (e.d === L.dia && e.min <= L.lim);
@@ -533,10 +539,11 @@
   }
   function pagPulso(cuerpo) {
     const kp = c("div", "pn-kpis"), pila = c("div", "pn-pila"), graf = c("div", "pn-grid2 pareja"), leer = [];
+    const txtAy = S.fechaPulso ? "Día anterior" : "Ayer";
     // en el orden del proceso: preventas (SIG) → ventas (Scord) → instaladas
     for (const tipo of [...(X.cp && X.pre.length ? ["P"] : []), "V", "I"]) {
       const esP = tipo === "P", esV = tipo !== "I", src = esP ? X.pre : X.filas;
-      const a = altura(esV, esP), k = a.k, D = a.dia, ev = esP ? (f => ({ m: f.vm, d: f.vd, min: f.vmin })) : evento(esV);
+      const a = altura(esV, esP, true), k = a.k, D = a.dia, ev = esP ? (f => ({ m: f.vm, d: f.vd, min: f.vmin })) : evento(esV);
       const lim = S.hora < 24 ? S.hora * 60 : a.lim, hTxt = S.hora < 24 ? pad(S.hora) + ":00" : hhmm(a.corte);
       const [ka, da] = diaAnterior(k, D), wd = dow(k, D);
       const comps = (esP ? X.mesesPre : esV ? X.B.meses_venta : X.B.meses_inst).filter(m => m < k && S.meses.includes(m)).reverse();
@@ -603,23 +610,23 @@
         ...(conCuota ? [{ t: "Obj. a esta hora" }, { t: "% obj." }] : [])]];
       const nom = esP ? "Preventas" : esV ? "Ventas" : "Instaladas", H = listas.H.length, AY = listas.A.length;
       const proms = comps.map((m, i) => diasC[i].length ? ent(listas["C" + i].length / diasC[i].length) : null);
-      kp.append(kpi(nom + " del " + ddmm(k, D), n0(H), "Ayer " + n0(AY) + (comps.length ? " · " + DLP[wd] + " de " + MESL[parte(comps[0])[1]] + " " + n0r(proms[0]) : ""),
+      kp.append(kpi(nom + " del " + ddmm(k, D), n0(H), txtAy + " " + n0(AY) + (comps.length ? " · " + DLP[wd] + " de " + MESL[parte(comps[0])[1]] + " " + n0r(proms[0]) : ""),
         clsVar(comps.length ? varP(H, proms[0]) : varP(H, AY))));
-      const l1 = [nom + " del " + DL[wd] + " " + ddmm(k, D) + " hasta las " + hTxt + ": ", { b: n0(H) }, ". Ayer a esa hora: " + n0(AY) + " (", { b: sg(H - AY), cls: H > AY ? "ok" : H < AY ? "mal" : "" }, ")"];
+      const l1 = [nom + " del " + DL[wd] + " " + ddmm(k, D) + " hasta las " + hTxt + ": ", { b: n0(H) }, ". " + txtAy + " a esa hora: " + n0(AY) + " (", { b: sg(H - AY), cls: H > AY ? "ok" : H < AY ? "mal" : "" }, ")"];
       comps.forEach((m, i) => { l1.push("; los " + DLP[wd] + " de " + MESL[parte(m)[1]] + " iban " + n0r(proms[i]) + " (", { b: flecha(varP(H, proms[i])), cls: clsVar(varP(H, proms[i])) }, ")"); });
       l1.push(".");
       leer.push(l1);
-      if (conCuota) { const o = ent(objDe(null)); leer.push(["Objetivo de instaladas a esta hora: " + n0r(o) + " (la cuota del día repartida según cómo se instala por hora). Vamos en ", { b: pc(o ? H / o : null), cls: tono(o ? H / o : null) }, "."]); }
+      if (conCuota) { const o = ent(objDe(null)); leer.push([(lim >= 1439 ? "Objetivo de instaladas del día: " + n0r(o) + " (la cuota repartida en días de venta). Se hizo el " : "Objetivo de instaladas a esta hora: " + n0r(o) + " (la cuota del día repartida según cómo se instala por hora). Vamos en "), { b: pc(o ? H / o : null), cls: tono(o ? H / o : null) }, "."]); }
       const mv = moverse(nivel0); if (mv) leer.push([nom + " por " + nomSeg().toLowerCase() + (comps.length ? " contra los " + DLP[wd] + " de " + MESL[parte(comps[0])[1]] : " contra ayer") + ". ", ...mv]);
-      pila.append(tarjeta(nom + " de hoy contra ayer y el mismo día de meses anteriores", tabla(esP ? "p" : esV ? "v" : "i", cab, filasT),
+      pila.append(tarjeta(nom + (S.fechaPulso ? " del " + ddmm(k, D) + " contra el día anterior" : " de hoy contra ayer") + " y el mismo día de meses anteriores", tabla(esP ? "p" : esV ? "v" : "i", cab, filasT),
         (esP ? "Preventas: lo que entró al SIG para validarse, llegue o no a ser venta. " : "") + "Todo hasta la misma hora (" + hTxt + "). Promedio: los " + DLP[wd] + " de venta de cada mes. HC: padrón con cuota (CCI y Dealer: quien vendió en el mes). HC s/" + (esP ? "preventa" : esV ? "venta" : "inst.") + ": sin " + (esP ? "preventa" : esV ? "venta" : "instalación") + " el " + ddmm(k, D) + "; %: sobre el HC" + (conCuota ? "; objetivo a esta hora: cuota diaria por la parte del día que se instala hasta esa hora en " + MESL[parte(comps[0] || k)[1]] + "." : ".")));
       const H0 = 6, hh = Array.from({ length: 24 - H0 }, (_, i) => i + H0);
       const porHora = (l, n, hasta) => { const a = Array(24).fill(0); for (const f of l) a[Math.min(23, Math.floor(ev(f).min / 60))] += 1;
         return hh.map(i => hasta !== undefined && i > hasta ? null : a[i] / (n || 1)); };
-      const series = [{ vals: porHora(full.A, 1), color: "#C9C7DE", nombre: "Ayer " + ddmm(ka, da), ancho: 1.6 },
+      const series = [{ vals: porHora(full.A, 1), color: "#C9C7DE", nombre: txtAy + " " + ddmm(ka, da), ancho: 1.6 },
         { vals: porHora(full.S, 1), color: "#5B7FD6", nombre: "Semana pasada " + ddmm(ks, ds), ancho: 1.6 },
         ...comps.map((m, i) => ({ vals: porHora(full["C" + i], diasC[i].length), color: i ? "#8F8BC9" : "#B88A0B", nombre: "Prom. " + DLP[wd] + " " + MESC[parte(m)[1]].toLowerCase(), guiones: "5 4", ancho: 1.8 })),
-        { vals: porHora(full.H, 1, Math.floor(lim / 60)), color: esP ? "#1F9BB0" : esV ? "#E8892B" : "#2E2A62", nombre: "Hoy " + ddmm(k, D), rotular: true, ancho: 3 }];
+        { vals: porHora(full.H, 1, Math.floor(lim / 60)), color: esP ? "#1F9BB0" : esV ? "#E8892B" : "#2E2A62", nombre: (S.fechaPulso ? "Día " : "Hoy ") + ddmm(k, D), rotular: true, ancho: 3 }];
       pila.append(tarjeta(nom + " por hora · " + DL[wd] + " " + ddmm(k, D), lineas(series, hh.map(i => pad(i) + " h"), 280),
         "Cada punto: lo registrado en esa hora. Promedios: los " + DLP[wd] + " de venta de cada mes."));
     }
@@ -1392,14 +1399,16 @@
     // días con fecha (día y mes), agrupados por mes, hasta el corte
     const mesCorte = mk(X.cv.y, X.cv.m), opDias = [];
     for (const m of S.meses) { const tope = m === mesCorte ? X.cv.d : m > mesCorte ? 0 : diasMes(m); for (let d = 1; d <= tope; d++) opDias.push([m + "-" + pad(d), DS[dow(m, d)] + " " + ddmm(m, d), nombreMes(m)]); }
-    const horas = [[24, S.pag === "pulso" ? "Al corte (" + hhmm(X.cv) + ")" : "Día completo"], ...Array.from({ length: 16 }, (_, i) => [i + 7, "Hasta las " + String(i + 7).padStart(2, "0") + ":00"])];
+    const horas = [[24, S.pag === "pulso" && !S.fechaPulso ? "Al corte (" + hhmm(X.cv) + ")" : "Día completo"], ...Array.from({ length: 16 }, (_, i) => [i + 7, "Hasta las " + String(i + 7).padStart(2, "0") + ":00"])];
     const reset = c("button", "pn-limpiar", "Limpiar"); reset.type = "button";
-    reset.addEventListener("click", () => { Object.assign(S, { canal: [], jefe: [], sup: [], vend: [], diasSel: [], hora: 24, dows: [0, 1, 2, 3, 4, 5, 6], multiAb: null }); pintar(); });
+    reset.addEventListener("click", () => { Object.assign(S, { canal: [], jefe: [], sup: [], vend: [], diasSel: [], fechaPulso: null, hora: 24, dows: [0, 1, 2, 3, 4, 5, 6], multiAb: null }); pintar(); });
     const lista = arr => arr.map(k => [k, k]);
     filtrosEl.replaceChildren(
       multi("meses", "Meses", selMes.length === disp.length ? [] : selMes, disp.map(m => [m, nombreMes(m)]),
         v => { S.meses = (v.length ? v : disp).slice().sort(); S.mes = S.meses[S.meses.length - 1]; pintar(); }),
-      multi("dias", "Días", S.diasSel, opDias, v => { S.diasSel = v.slice().sort(); pintar(); }),
+      S.pag === "pulso"
+        ? select("Fecha", S.fechaPulso || "", opDias.filter(o => opDias.length).slice().reverse().map(o => [o[0], o[1]]), "Último día (al corte)", v => { S.fechaPulso = v || null; pintar(); })
+        : multi("dias", "Días", S.diasSel, opDias, v => { S.diasSel = v.slice().sort(); pintar(); }),
       ...(S.pag === "pulso" ? [] : [multi("dows", "Día de la semana", S.dows.length === 7 ? [] : S.dows, [1, 2, 3, 4, 5, 6, 0].map(w => [w, cap(DL[w])]),
         v => { S.dows = v.length ? v : [0, 1, 2, 3, 4, 5, 6]; pintar(); })]),
       select("Hora", S.hora, horas, null, v => { S.hora = +v; pintar(); }),
@@ -1412,6 +1421,7 @@
   }
   function pintar() {
     S.diasSel = S.diasSel.filter(k => S.meses.includes(k.slice(0, 7)));
+    if (S.fechaPulso && !S.meses.includes(S.fechaPulso.slice(0, 7))) S.fechaPulso = null;
     diasSet = S.diasSel.length ? new Set(S.diasSel) : null;
     if (diasSet) { const ds = S.diasSel.map(k => +k.slice(8, 10)); S.d1 = Math.min(...ds); S.d2 = Math.max(...ds); } else { S.d1 = 1; S.d2 = 31; }
     if (S.d2 > Math.max(...S.meses.map(diasMes))) S.d2 = Math.max(...S.meses.map(diasMes));
@@ -1431,7 +1441,7 @@
     try { B = await cargar(); } catch (e) { B = null; }
     if (!B) { app.replaceChildren(c("div", "vacio", "No pudimos cargar el tablero. Intenta otra vez en un momento.")); return; }
     X = preparar(B);
-    S = { pag: "pulso", mes: B.mes, meses: [...new Set([...B.meses_venta, ...X.mesesPre])].sort(), hora: 24, dows: [0, 1, 2, 3, 4, 5, 6], d1: 1, d2: 31, diasSel: [], canal: [], jefe: [], sup: [], vend: [], multiAb: null, mesAb: {}, seg: "canal", modo: "dia", mirada: "vent", vistaEmb: "embudo", vistaDia: "agrupado", abiertos: new Set(), cerrados: new Set(), todo: false };
+    S = { pag: "pulso", mes: B.mes, meses: [...new Set([...B.meses_venta, ...X.mesesPre])].sort(), hora: 24, dows: [0, 1, 2, 3, 4, 5, 6], d1: 1, d2: 31, diasSel: [], fechaPulso: null, canal: [], jefe: [], sup: [], vend: [], multiAb: null, mesAb: {}, seg: "canal", modo: "dia", mirada: "vent", vistaEmb: "embudo", vistaDia: "agrupado", abiertos: new Set(), cerrados: new Set(), todo: false };
     raiz = c("div", "pn");
     if (!window.__pnMultiCerrar) {  // un clic fuera de la lista o Esc la cierra
       window.__pnMultiCerrar = true;
