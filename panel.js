@@ -704,6 +704,7 @@
     }
     const mv = moverse(nivel0); if (mv) leer.push(["Por " + nomSeg().toLowerCase() + " contra " + MESL[parte(previos[0])[1]] + " a la misma altura. ", ...mv]);
     cuerpo.append(conclusiones("Lo que dicen las " + nom.toLowerCase(), leer));
+    if (!esV) cuerpo.append(...ventaContraInstalacion(base));
     cuerpo.append(tarjeta(nom + " · comparación de meses" + (enCurso ? " a la misma altura" : ""), tabla(esV ? "v" : "i", cab, filasT),
       (enCurso ? "Misma altura: los primeros " + a.n + " días de venta de cada mes, hasta las " + hhmm(a.corte) + " del último día. Por día: promedio de los días completos. Proyección: ese ritmo por los días de venta que quedan." : "Meses completos.") +
       (S.hora < 24 ? " Solo lo registrado hasta las " + pad(S.hora) + ":00 de cada día." : "") + (S.dows.length < 7 ? " Solo " + S.dows.map(w => DLP[w]).join(", ") + "." : "") +
@@ -723,6 +724,55 @@
     const w = c("div", "pn-scroll"); w.append(matrizDias(base, esV));
     det.append(sm, w);
     cuerpo.append(det);
+  }
+
+  // ---- venta contra instalación por día: cuánto de lo que se vende se instala cada día (pedido de gerencia, 05.12.2026)
+  function ventaContraInstalacion(base) {
+    const dm = diasMes(base);
+    const hastaV = X.cv.y === parte(base)[0] && X.cv.m === parte(base)[1] ? X.cv.d : dm;
+    const hastaI = X.ci.y === parte(base)[0] && X.ci.m === parte(base)[1] ? X.ci.d : dm;
+    const ult = Math.min(Math.max(hastaV, hastaI), S.d2), ini = Math.max(1, S.d1);
+    const ven = new Array(dm + 1).fill(0), ins = new Array(dm + 1).fill(0);
+    for (const f of X.filas) {
+      if (!pasa(f.dim)) continue;
+      if (f.e !== 2 && f.vm === base && okW(f.vw) && okHora(f.vmin)) ven[f.vd]++;
+      if (f.e === 0 && f.im === base && okW(f.iw) && okHora(f.imin)) ins[f.idd]++;
+    }
+    const dias = []; for (let d = ini; d <= ult; d++) dias.push(d);
+    if (!dias.length) return [];
+    const tR = p => p === null || !isFinite(p) ? "" : p >= 0.9 ? "ok" : p >= 0.7 ? "medio" : "mal";
+    let aV = 0, aI = 0;
+    const acum = dias.map(d => { aV += ven[d]; aI += ins[d]; return { v: aV, i: aI }; });
+    const dom = d => dow(base, d) === 0 ? "dom" : "";
+    const cab = [[{ t: "Día", cls: "izq" }, ...dias.map(d => ({ t: DS[dow(base, d)] + " " + ddmm(base, d), cls: dom(d) })), { t: "Mes", cls: "st" }]];
+    const r = (v, i) => v ? i / v : null;
+    const filasR = [
+      fila([{ t: "Vendidas", cls: "izq" }, ...dias.map(d => ({ t: n0(ven[d]), cls: dom(d) })), { t: n0(aV), cls: "st" }]),
+      fila([{ t: "Instaladas", cls: "izq" }, ...dias.map(d => ({ t: n0(ins[d]), cls: dom(d) })), { t: n0(aI), cls: "st" }]),
+      fila([{ t: "Instaladas ÷ vendidas", cls: "izq" }, ...dias.map(d => { const p = r(ven[d], ins[d]); return { t: pc(p), cls: (dom(d) + " pill " + tR(p)).trim() }; }), { t: pc(r(aV, aI)), cls: "st pill " + tR(r(aV, aI)) }], "total"),
+      fila([{ t: "Acumulado: vendidas", cls: "izq" }, ...acum.map((x, k) => ({ t: n0(x.v), cls: dom(dias[k]) })), { t: "" }]),
+      fila([{ t: "Acumulado: instaladas", cls: "izq" }, ...acum.map((x, k) => ({ t: n0(x.i), cls: dom(dias[k]) })), { t: "" }]),
+      fila([{ t: "Acumulado: instaladas ÷ vendidas", cls: "izq" }, ...acum.map((x, k) => { const p = r(x.v, x.i); return { t: pc(p), cls: (dom(dias[k]) + " pill " + tR(p)).trim() }; }), { t: "" }])];
+    // el último día completo de venta (ayer si el día en curso no ha cerrado)
+    const hoyEnCurso = X.cv.y === parte(base)[0] && X.cv.m === parte(base)[1] && X.cv.d === ult;
+    const dRef = dias.filter(d => !(hoyEnCurso && d === ult) && dow(base, d) !== 0).pop();
+    const leer = [];
+    if (dRef) { const p = r(ven[dRef], ins[dRef]);
+      leer.push(["El " + DL[dow(base, dRef)] + " " + ddmm(base, dRef) + " se vendieron ", { b: n0(ven[dRef]) }, " y se instalaron ", { b: n0(ins[dRef]) }, ": ", { b: pc(p) + " de lo vendido", cls: tR(p) }, "."]); }
+    leer.push(["En lo que va de " + MESL[parte(base)[1]] + ": ", { b: n0(aV) + " vendidas" }, " y ", { b: n0(aI) + " instaladas" }, " (", { b: pc(r(aV, aI)), cls: tR(r(aV, aI)) },
+      "). La diferencia, " + n0(Math.max(0, aV - aI)) + ", es venta que sigue por instalar o que se cae."]);
+    const et = dias.map(d => ddmm(base, d)), nombres = dias.map(d => DS[dow(base, d)] + " " + ddmm(base, d));
+    const gVol = lineas([{ vals: dias.map(d => ven[d]), color: "#E8B04B", nombre: "Vendidas", ancho: 2.4, punto: true, rotular: true },
+      { vals: dias.map(d => ins[d]), color: "#443F8F", nombre: "Instaladas", ancho: 2.4, punto: true, rotular: true }], et, 250, { px: 46, paso: 1, nombres });
+    const gPct = lineas([{ vals: dias.map(d => ven[d] ? Math.round(ins[d] / ven[d] * 100) : null), color: "#C0392B", nombre: "Instaladas ÷ vendidas del día", ancho: 2.2, punto: true, rotular: true },
+      { vals: acum.map(x => x.v ? Math.round(x.i / x.v * 100) : null), color: "#443F8F", nombre: "Acumulado del mes", ancho: 2, guiones: "5 4" }],
+      et, 230, { px: 46, paso: 1, nombres, ref: { v: 90, txt: "90%" }, fmt: v => Math.round(v) + "%" });
+    return [conclusiones("Venta contra instalación", leer),
+      tarjeta("Venta e instalación por día · " + nombreMes(base), tabla("i pn-horiz", cab, filasR),
+        "Vendidas: órdenes registradas en Scord ese día, sin anuladas (fecha de venta). Instaladas: órdenes instaladas ese día (fecha de instalación), de cualquier día de venta. " +
+        "El ratio compara lo que entra con lo que sale cada día: debajo de 100% el pendiente por instalar crece. Verde desde 90%, ámbar desde 70%."),
+      tarjeta("Vendidas e instaladas por día", gVol, null),
+      tarjeta("Instaladas ÷ vendidas", gPct, "Línea roja: el día; línea punteada: acumulado del mes. Referencia de Operaciones: 90%.")];
   }
 
   // ---------------------------------------------------------------- página: efectividad (de la venta a la instalación)
