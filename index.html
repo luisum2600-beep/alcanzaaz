@@ -858,6 +858,40 @@
   .avance-fila { display: grid; row-gap: 14px; min-width: 0; }
   .avance-fila > .aviso { grid-row: auto; grid-column: auto; }
   .avance { background: linear-gradient(135deg, rgba(68, 63, 143, .55), rgba(46, 42, 98, .35)); }
+  .avs-cuerpo { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 12px; margin-top: 10px; align-items: stretch; }
+  .avs-camino { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 6px;
+    background: rgba(255, 255, 255, .05); border-radius: 14px; padding: 12px; }
+  .avs-tit { grid-column: 1 / -1; font-size: 12px; font-weight: 700; color: var(--tenue); margin-bottom: 2px; }
+  .avs-paso { text-align: center; min-width: 0; }
+  .avs-nom { display: block; font-size: 13px; font-weight: 800; color: var(--lavanda-cl); }
+  .avs-n { display: block; font-size: 40px; font-weight: 900; font-style: italic; line-height: 1.05; }
+  .avs-inst .avs-n, .avs-inst .avs-nom { color: var(--amarillo); }
+  .avs-hoy { display: inline-block; font-size: 11px; font-weight: 700; color: var(--tenue); background: rgba(255, 255, 255, .07); border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
+  .avs-hoy.sube { color: var(--verde); background: rgba(61, 220, 132, .14); }
+  .avs-flecha { font-size: 22px; font-weight: 900; color: var(--lavanda); }
+  .avs-tabla { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .avs-tabla th { font-size: 11px; font-weight: 800; color: var(--tenue); text-align: center; padding: 4px 6px; }
+  .avs-tabla th:first-child { text-align: left; }
+  .avs-tabla td { padding: 6px; border-top: 1px solid var(--borde); }
+  .avs-tabla td.num { text-align: center; font-weight: 800; font-size: 15px; }
+  .avs-tabla td small { color: var(--tenue); font-size: 11px; }
+  .avs-tabla tr.act td { color: var(--amarillo); background: rgba(248, 195, 44, .08); }
+  .avs-tabla td.fuerte { color: var(--amarillo); }
+  .avs-tabla td.sube { color: var(--verde); } .avs-tabla td.baja { color: var(--amarillo); }
+  .avs-diario .avs-tabla { margin-top: 6px; }
+  .avs-diario tr.viejo { display: none; } .avs-diario.todo tr.viejo { display: table-row; }
+  .avs-diario tr.dom td { opacity: .55; }
+  .avs-ver { font: inherit; font-size: 12px; font-weight: 800; margin-top: 6px; padding: 5px 12px; border: 0; border-radius: 999px;
+    background: rgba(255, 255, 255, .08); color: var(--lavanda-cl); cursor: pointer; }
+  .avs-ver:focus-visible { outline: 2px solid var(--blanco); outline-offset: 2px; }
+  .avs-tabla td.marco-i, .avs-tabla th.marco-i { background: rgba(248, 195, 44, .07); box-shadow: inset 1px 0 0 rgba(248, 195, 44, .5), inset -1px 0 0 rgba(248, 195, 44, .5); }
+  .avs-tabla tr.var td { font-size: 12px; border-top: 1px dashed var(--borde); }
+  .avs-tabla tr.var td:first-child { color: var(--tenue); font-weight: 700; }
+  .avs-tabla tr.var td.num b { font-size: 13px; } .avs-tabla tr.var td.num small { color: inherit; opacity: .8; }
+  .avs-miembros { margin-top: 8px; } .avs-miembros td b { font-size: 13px; }
+  .av-lista .avs-miembros { display: table; }
+  @media (max-width: 760px) { .avs-cuerpo { grid-template-columns: 1fr; } .avs-n { font-size: 34px; } .avs-hoy { font-size: 10px; padding: 2px 5px; }
+    .avs-camino { padding: 10px 8px; gap: 2px; } .avs-flecha { font-size: 16px; } }
   .av-frase { font-size: 17px; font-weight: 800; line-height: 1.25; padding: 10px 12px; border-radius: 12px; background: rgba(255, 255, 255, .06);
               border-left: 4px solid var(--lavanda); }
   .av-frase.sube { border-left-color: var(--verde); } .av-frase.baja { border-left-color: var(--amarillo); }
@@ -928,7 +962,7 @@
   <div class="der"><button id="salir" class="salir-top" hidden>Salir</button></div>
 </header>
 <div class="marco"><main id="app"><div class="vacio">Cargando tu partida…</div></main><aside id="lado"></aside></div>
-<script src="app.js?v=24a2f9d842" defer></script>
+<script src="app.js?v=08d905416d" defer></script>
 <script src="panel.js?v=fdb1ce98bb" defer></script>
 </body>
 </html>
