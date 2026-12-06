@@ -304,6 +304,8 @@ function vistaVendedor(d) {
   re.append(el("div", "regla-txt", txt), medidor,
     el("div", "nota", "Bonus: cada plan de S/ 99 sobre tu cuota te suma " + soles(R.extra_plan99) + " más. Llevas " + ventas(v.plan99_extra || 0) + " (" + soles(v.ganado_plan99) + ")."));
   nodos.push(re);
+  const bp = bloqueProgramadas(d, v);
+  if (bp) nodos.push(bp);
   nodos.push(bloqueVentas(d, v));
 
   nodos.push(pie(d));
@@ -854,6 +856,45 @@ function bloqueVentas(d, v) {
   bono.append(el("b", null, "Plan de S/ 99 (1000 Mbps) sobre tu cuota: "), document.createTextNode(n99 + (n99 === 1 ? " venta" : " ventas") + " × " +
     soles(d.reglas.extra_plan99) + " = "), el("b", null, soles(n99 * d.reglas.extra_plan99) + " extra"));
   caja.append(bono, t, el("div", "nota", "Todo por fecha de instalación. ARPU de lista promedio: " + fmtSoles1(prom("arpu")) + "."));
+  det.append(caja);
+  return det;
+}
+
+// mis programadas: cada orden con su fecha de programación y estado; pendientes primero
+function bloqueProgramadas(d, v) {
+  const lista = v.programadas;
+  if (!lista) return null;
+  const pend = lista.filter(x => x.pendiente), venc = lista.filter(x => x.vencida);
+  const det = el("details", "bloque ancha ventas-det prog-det");
+  const sum = el("summary");
+  const tit = el("span", "ventas-tit");
+  tit.append(icono("recibo"), el("span", null, "Mis programadas en " + d.mes.split(" ")[0].toLowerCase()));
+  sum.append(tit, el("span", "chip " + (venc.length ? "mal" : pend.length ? "" : "bien"),
+    pend.length ? pend.length + (pend.length === 1 ? " pendiente" : " pendientes") + (venc.length ? " · " + venc.length + " ya pasó su fecha" : "")
+      : lista.length ? "todas instaladas" : "sin programadas"),
+    el("span", "ventas-ver", lista.length ? "Ver detalle" : "Aún sin programadas"));
+  det.append(sum);
+  if (!lista.length) {
+    det.append(el("div", "nota", "Aquí verás cada preventa que recibió fecha de instalación, con su orden de servicio y si ya se instaló."));
+    return det;
+  }
+  const caja = el("div", "ventas-caja");
+  if (venc.length) caja.append(el("div", "aviso-prog", "Tienes " + venc.length + (venc.length === 1 ? " orden que pasó su fecha" : " órdenes que pasaron su fecha") +
+    " sin instalarse. Llama a tu cliente y pide a tu supervisor reprogramarla."));
+  const t = el("table", "tabla-simple");
+  const cab = el("tr");
+  for (const [h, c] of [["Orden (OS)", "c"], ["Preventa", "c"], ["Programada para", "c"], ["Horario", "c"], ["Plan", ""], ["Distrito", ""], ["Estado", "c"]]) cab.append(el("th", c || null, h));
+  const thead = el("thead"); thead.append(cab);
+  const tbody = el("tbody");
+  for (const x of lista) {
+    const f = el("tr", x.vencida ? "vencida" : x.pendiente ? "pendiente" : "");
+    f.append(el("td", "c mono", x.os || "—"), el("td", "c", x.preventa), el("td", "c fuerte", x.programada), el("td", "c", x.horario || "—"),
+      el("td", null, x.plan || "—"), el("td", null, x.distrito || "—"),
+      el("td", "c " + (x.vencida || x.anulada ? "mal" : x.pendiente ? "" : "ok"), x.estado + (x.vencida ? " · pasó su fecha" : "")));
+    tbody.append(f);
+  }
+  t.append(thead, tbody);
+  caja.append(t, el("div", "nota", "Programadas de este mes (por fecha en que recibieron cupo) y las pendientes del mes pasado. Instalada: la orden ya figura ejecutada en Scord."));
   det.append(caja);
   return det;
 }
