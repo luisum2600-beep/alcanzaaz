@@ -1324,11 +1324,22 @@ async function mantenerPantalla(on) {
   } catch (e) { /* el navegador no lo permite: se sigue sin bloqueo de pantalla */ }
 }
 
+let ubReloj = null;
 function iniciarEnvio(d, estado) {
   if (ubWatch !== null || !navigator.geolocation) return;
-  ubWatch = navigator.geolocation.watchPosition(async pos => {
+  // watchPosition solo avisa cuando el celular se mueve: un reloj pide la posición cada 2 minutos aunque esté quieto
+  ubReloj = setInterval(() => navigator.geolocation.getCurrentPosition(p => enviarPos(d, estado, p), () => {}, { enableHighAccuracy: true, maximumAge: 20000, timeout: 30000 }), UB_CADA);
+  ubWatch = navigator.geolocation.watchPosition(pos => enviarPos(d, estado, pos), err => {
+    estado.textContent = err.code === 1 ? "El celular no dio permiso de ubicación. Actívalo en la configuración del navegador." : "No se pudo leer la ubicación: " + err.message;
+  }, { enableHighAccuracy: true, maximumAge: 30000, timeout: 30000 });
+  mantenerPantalla(true);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && ubWatch !== null) mantenerPantalla(true); });
+}
+
+async function enviarPos(d, estado, pos) {
+  {
     const ahora = Date.now();
-    if (ahora - ubUltimo < UB_CADA) return;
+    if (ahora - ubUltimo < UB_CADA - 5000) return;
     ubUltimo = ahora;
     const ok = await llamarBuzon(d, "registrar_ubicacion", { p_usuario: d.yo.usuario, p_firma: d.yo.firma,
       p_lat: pos.coords.latitude, p_lon: pos.coords.longitude, p_precision: Math.round(pos.coords.accuracy) });
@@ -1336,16 +1347,14 @@ function iniciarEnvio(d, estado) {
     estado.textContent = ok ? "Activa · última ubicación enviada a las " + h + " (precisión " + Math.round(pos.coords.accuracy) + " m)"
       : "Activa · no se pudo enviar a las " + h + "; se reintenta en 2 minutos";
     if (!ok) ubUltimo = ahora - UB_CADA + 30000;
-  }, err => {
-    estado.textContent = err.code === 1 ? "El celular no dio permiso de ubicación. Actívalo en la configuración del navegador." : "No se pudo leer la ubicación: " + err.message;
-  }, { enableHighAccuracy: true, maximumAge: 30000, timeout: 30000 });
-  mantenerPantalla(true);
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && ubWatch !== null) mantenerPantalla(true); });
+  }
 }
 
 function detenerEnvio() {
   if (ubWatch !== null) navigator.geolocation.clearWatch(ubWatch);
+  if (ubReloj !== null) clearInterval(ubReloj);
   ubWatch = null;
+  ubReloj = null;
   mantenerPantalla(false);
 }
 
