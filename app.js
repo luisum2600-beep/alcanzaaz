@@ -738,6 +738,61 @@ function mostrar(d, ops) {
   const s = document.getElementById("salir");
   s.hidden = false;
   s.onclick = salir;
+  alertaSinVenta(d);
+}
+
+// ------------------------------------------------------------------------------------- alerta de días sin venta
+// "Venta" = preventa registrada en el SIG. Sale una vez al día por usuario cuando hay más de 2 días de venta seguidos sin registrar.
+const LIMITE_SIN_VENTA = 2;
+function alertaSinVenta(d) {
+  const hoy = new Date().toISOString().slice(0, 10);
+  const clave = "alcanzaaz-sinventa-" + ((d.yo && d.yo.usuario) || d.nombre || (d.vendedor && d.vendedor.nombre)) + "-" + hoy;
+  try { if (localStorage.getItem(clave)) return; } catch (e) { /* sin almacenamiento: se muestra igual */ }
+  const dias = n => n + (n === 1 ? " día" : " días") + " de venta";
+  const caja = el("div", "alerta-sv");
+  if (d.tipo === "vendedor") {
+    const a = d.vendedor.avance;
+    if (!a || a.sin_dias <= LIMITE_SIN_VENTA) return;
+    caja.append(el("div", "alerta-ico", "⏰"), el("h3", null, "Llevas " + (a.sin_dias >= 30 ? "más de 30 días" : dias(a.sin_dias)) + " sin registrar una preventa"),
+      el("p", null, (a.ult_pre ? "Tu última preventa fue el " + a.ult_pre + ". " : "") + "Cada día sin venta te aleja de tu cuota y de tu acelerador. ¡Hoy es el día para cortar la racha!"));
+  } else {
+    const con = d.vendedores.filter(v => v.avance && v.avance.sin_dias > LIMITE_SIN_VENTA);
+    if (!con.length) return;
+    const t = el("table", "avs-tabla");
+    const cab = el("tr");
+    if (d.alcance === "supervisor") {
+      cab.append(el("th", null, "Asesor"), el("th", null, "Días sin venta"), el("th", null, "Última preventa"));
+      t.append(cab);
+      for (const v of con.sort((x, y) => y.avance.sin_dias - x.avance.sin_dias)) {
+        const tr = el("tr");
+        tr.append(el("td", null, v.nombre), el("td", "num", v.avance.sin_dias >= 30 ? "30+" : String(v.avance.sin_dias)), el("td", "num", v.avance.ult_pre || "—"));
+        t.append(tr);
+      }
+      caja.append(el("div", "alerta-ico", "⏰"), el("h3", null, con.length + (con.length === 1 ? " asesor lleva" : " asesores llevan") + " más de 2 días de venta sin registrar preventas"),
+        el("p", null, "Habla hoy con " + (con.length === 1 ? "él o ella" : "ellos") + " y acompáñalos en campo."), t);
+    } else {
+      const por = new Map();
+      for (const v of d.vendedores) {
+        if (!por.has(v.supervisor)) por.set(v.supervisor, { total: 0, sin: 0 });
+        const g = por.get(v.supervisor);
+        g.total++;
+        if (v.avance && v.avance.sin_dias > LIMITE_SIN_VENTA) g.sin++;
+      }
+      const filas = [...por].filter(([, g]) => g.sin).sort((x, y) => y[1].sin / y[1].total - x[1].sin / x[1].total);
+      cab.append(el("th", null, "Supervisor"), el("th", null, "Asesores sin venta"), el("th", null, "De su equipo"));
+      t.append(cab);
+      for (const [sup, g] of filas) {
+        const tr = el("tr", g.sin === g.total ? "todo-sin" : "");
+        tr.append(el("td", null, sup + (g.sin === g.total ? " · todo el equipo" : "")), el("td", "num", String(g.sin)), el("td", "num", Math.round(g.sin / g.total * 100) + "%"));
+        t.append(tr);
+      }
+      caja.append(el("div", "alerta-ico", "⏰"), el("h3", null, con.length + " asesores de " + filas.length + (filas.length === 1 ? " supervisor llevan" : " supervisores llevan") + " más de 2 días de venta sin registrar preventas"),
+        el("p", null, "Primero los equipos con más gente parada."), t);
+    }
+  }
+  caja.append(el("div", "nota", "Días de venta: lunes a sábado sin feriados, ya cerrados. Venta: preventa registrada en el SIG."));
+  try { localStorage.setItem(clave, "1"); } catch (e) { /* nada */ }
+  abrirModal(caja);
 }
 
 function panelOferta(d) {
