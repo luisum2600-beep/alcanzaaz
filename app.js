@@ -739,6 +739,8 @@ function mostrar(d, ops) {
   s.hidden = false;
   s.onclick = salir;
   alertaSinVenta(d);
+  const bu = bloqueUbicacion(d);
+  if (bu) app.insertBefore(bu, app.querySelector(".pie") || null);
 }
 
 // ------------------------------------------------------------------------------------- alerta de días sin venta
@@ -1304,3 +1306,126 @@ function volverEquipos() {
 }
 
 cargar();
+
+
+// ------------------------------------------------------------------------------------- ubicación en ruta (prueba)
+// Con el permiso del usuario: la posición viaja firmada a Supabase cada 2 minutos mientras la página esté abierta.
+// La web no puede seguir enviando con el celular bloqueado o la página cerrada; eso lo hará la app.
+const UB_CADA = 120000;
+const UB_CLAVE = "alcanzaaz-ubicacion";
+let ubWatch = null, ubUltimo = 0, ubWake = null;
+
+function ubicacionActiva() { try { return localStorage.getItem(UB_CLAVE) === "1"; } catch (e) { return false; } }
+
+async function mantenerPantalla(on) {
+  try {
+    if (on && "wakeLock" in navigator && !ubWake) ubWake = await navigator.wakeLock.request("screen");
+    if (!on && ubWake) { await ubWake.release(); ubWake = null; }
+  } catch (e) { /* el navegador no lo permite: se sigue sin bloqueo de pantalla */ }
+}
+
+function iniciarEnvio(d, estado) {
+  if (ubWatch !== null || !navigator.geolocation) return;
+  ubWatch = navigator.geolocation.watchPosition(async pos => {
+    const ahora = Date.now();
+    if (ahora - ubUltimo < UB_CADA) return;
+    ubUltimo = ahora;
+    const ok = await llamarBuzon(d, "registrar_ubicacion", { p_usuario: d.yo.usuario, p_firma: d.yo.firma,
+      p_lat: pos.coords.latitude, p_lon: pos.coords.longitude, p_precision: Math.round(pos.coords.accuracy) });
+    const h = new Date().toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit" });
+    estado.textContent = ok ? "Activa · última ubicación enviada a las " + h + " (precisión " + Math.round(pos.coords.accuracy) + " m)"
+      : "Activa · no se pudo enviar a las " + h + "; se reintenta en 2 minutos";
+    if (!ok) ubUltimo = ahora - UB_CADA + 30000;
+  }, err => {
+    estado.textContent = err.code === 1 ? "El celular no dio permiso de ubicación. Actívalo en la configuración del navegador." : "No se pudo leer la ubicación: " + err.message;
+  }, { enableHighAccuracy: true, maximumAge: 30000, timeout: 30000 });
+  mantenerPantalla(true);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && ubWatch !== null) mantenerPantalla(true); });
+}
+
+function detenerEnvio() {
+  if (ubWatch !== null) navigator.geolocation.clearWatch(ubWatch);
+  ubWatch = null;
+  mantenerPantalla(false);
+}
+
+function bloqueUbicacion(d) {
+  if (!d.yo || !d.buzon) return null;
+  const b = bloque("ancha ubicacion", "Mi ubicación en ruta (prueba)", "rayo");
+  const estado = el("div", "ub-estado");
+  const txt = el("p", "ub-txt", "Si la activas, AlcanZAAZ envía tu ubicación cada 2 minutos mientras tengas esta página abierta. Zaaz la usa solo para la gestión comercial: " +
+    "ver tu ruta de trabajo y apoyarte en campo. No se comparte con nadie fuera de la empresa y puedes desactivarla cuando quieras.");
+  const btn = el("button", "ub-btn");
+  btn.type = "button";
+  const pintar = () => {
+    const on = ubicacionActiva();
+    btn.textContent = on ? "Desactivar mi ubicación" : "Acepto y activo mi ubicación";
+    btn.classList.toggle("on", on);
+    if (!on) estado.textContent = "Desactivada.";
+  };
+  btn.addEventListener("click", () => {
+    if (ubicacionActiva()) {
+      try { localStorage.removeItem(UB_CLAVE); } catch (e) { /* nada */ }
+      detenerEnvio();
+      llamarBuzon(d, "registrar_consentimiento_ubicacion", { p_usuario: d.yo.usuario, p_firma: d.yo.firma, p_acepta: false, p_dispositivo: esCelular() ? "celular" : "computadora" });
+      pintar();
+      return;
+    }
+    if (!navigator.geolocation) { estado.textContent = "Este navegador no permite compartir la ubicación."; return; }
+    estado.textContent = "Pidiendo permiso al celular…";
+    navigator.geolocation.getCurrentPosition(async () => {
+      const ok = await llamarBuzon(d, "registrar_consentimiento_ubicacion", { p_usuario: d.yo.usuario, p_firma: d.yo.firma, p_acepta: true, p_dispositivo: esCelular() ? "celular" : "computadora" });
+      if (!ok) { estado.textContent = "No se pudo registrar tu consentimiento. Revisa tu conexión e inténtalo otra vez."; return; }
+      try { localStorage.setItem(UB_CLAVE, "1"); } catch (e) { /* nada */ }
+      ubUltimo = 0;
+      pintar();
+      estado.textContent = "Activa · enviando la primera ubicación…";
+      iniciarEnvio(d, estado);
+    }, err => {
+      estado.textContent = err.code === 1 ? "No diste permiso de ubicación. Si cambias de idea, actívalo en la configuración del navegador y vuelve a tocar el botón." : "No se pudo leer la ubicación: " + err.message;
+    }, { enableHighAccuracy: true, timeout: 30000 });
+  });
+  b.append(txt, btn, estado);
+  pintar();
+  if (ubicacionActiva()) { estado.textContent = "Activa · retomando el envío…"; iniciarEnvio(d, estado); }
+  if (d.lector) b.append(verUbicaciones(d));
+  return b;
+}
+
+// gerencia: quién compartió hoy, su última posición y su recorrido en el mapa
+function verUbicaciones(d) {
+  const caja = el("div", "ub-ger");
+  const btn = el("button", "avs-ver", "Ver ubicaciones de hoy");
+  btn.type = "button";
+  const out = el("div");
+  btn.addEventListener("click", async () => {
+    out.textContent = "Cargando…";
+    const r = await llamarBuzon(d, "leer_ubicaciones", { p_token: d.lector });
+    if (!r) { out.textContent = "No se pudo leer."; return; }
+    const nombres = new Map((d.directorio || []).map(x => [x.usuario.toLowerCase(), x.nombre]));
+    const por = new Map();
+    for (const p of r.puntos) { if (!por.has(p.u)) por.set(p.u, []); por.get(p.u).push(p); }
+    const acepta = new Map(r.consentimientos.map(c => [c.u, c.acepta]));
+    if (!por.size) { out.textContent = "Hoy nadie compartió su ubicación todavía. Con consentimiento activo: " + [...acepta.values()].filter(Boolean).length + "."; return; }
+    const t = el("table", "avs-tabla");
+    const cab = el("tr");
+    for (const h of ["Usuario", "Puntos", "Primera", "Última", "Mapa"]) cab.append(el("th", null, h));
+    t.append(cab);
+    const hora = s => new Date(s).toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit" });
+    for (const [u, pts] of por) {
+      const ult = pts[pts.length - 1];
+      const paso = Math.max(1, Math.ceil(pts.length / 9));
+      const ruta = pts.filter((_, i) => i % paso === 0).concat([ult]).map(p => p.lat.toFixed(5) + "," + p.lon.toFixed(5));
+      const a = el("a", null, "Ver recorrido");
+      a.href = "https://www.google.com/maps/dir/" + ruta.join("/");
+      a.target = "_blank"; a.rel = "noopener";
+      const tr = el("tr");
+      const td = el("td"); td.append(a);
+      tr.append(el("td", null, nombres.get(u) || u), el("td", "num", String(pts.length)), el("td", "num", hora(pts[0].t)), el("td", "num", hora(ult.t)), td);
+      t.append(tr);
+    }
+    out.replaceChildren(t);
+  });
+  caja.append(btn, out);
+  return caja;
+}
