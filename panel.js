@@ -547,7 +547,11 @@
       const lim = S.hora < 24 ? S.hora * 60 : a.lim, hTxt = S.hora < 24 ? pad(S.hora) + ":00" : hhmm(a.corte);
       const [ka, da] = diaAnterior(k, D), wd = dow(k, D);
       const comps = (esP ? X.mesesPre : esV ? X.B.meses_venta : X.B.meses_inst).filter(m => m < k && S.meses.includes(m)).reverse();
-      const diasC = comps.map(m => { const o = []; for (let d = 1; d <= diasMes(m); d++) if (dow(m, d) === wd && esVenta(m, d)) o.push(d); return o; });
+      // un domingo no es "día de venta" (esVenta los excluye): para comparar un domingo se usan los domingos de cada mes que no son
+      // feriado y tuvieron al menos un registro; si no, los promedios de nov, oct y sep quedaban en blanco
+      const conReg = wd === 0 ? new Set(src.map(f => { const e = ev(f); return e ? e.m + "|" + e.d : ""; })) : null;
+      const sirve = (m, d) => wd === 0 ? !FER.has(m + "-" + String(d).padStart(2, "0")) && conReg.has(m + "|" + d) : esVenta(m, d);
+      const diasC = comps.map(m => { const o = []; for (let d = 1; d <= diasMes(m); d++) if (dow(m, d) === wd && sirve(m, d)) o.push(d); return o; });
       const setC = diasC.map(x => new Set(x));
       const listas = { H: [], A: [] }, full = { H: [], A: [], S: [] };
       const [ks, ds] = (() => { let [y, m] = parte(k), d = D - 7; if (d < 1) { m -= 1; if (m < 1) { m = 12; y -= 1; } d += diasMes(mk(y, m)); } return [mk(y, m), d]; })();
