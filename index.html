@@ -825,6 +825,9 @@
     .marco:has(.tabla) .tabla { grid-row: 4; display: flex; flex-direction: column; min-height: 0; }
     .marco:has(.tabla) .posiciones { flex: 1; min-height: 0; max-height: none; }
     .marco:has(.tabla) .info, .marco:has(.tabla) .pie { grid-row: 5; }
+    /* con el bloque de avance la página crece: la tabla de posiciones no se aplasta */
+    .marco:has(.tabla):has(.avance-fila) { height: auto; grid-template-rows: auto auto auto auto auto; }
+    .marco:has(.tabla):has(.avance-fila) .posiciones { max-height: 560px; }
   }
   /* pantallas altas: cifras más grandes para que el aire no sobre */
   @media (min-width: 1200px) and (min-height: 900px) {
