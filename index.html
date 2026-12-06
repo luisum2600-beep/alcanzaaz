@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src 'self' https://oflrcpxbobhjrdlivudf.supabase.co; img-src 'self' data: https://a.basemaps.cartocdn.com https://b.basemaps.cartocdn.com https://c.basemaps.cartocdn.com https://d.basemaps.cartocdn.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src 'self' https://oflrcpxbobhjrdlivudf.supabase.co; img-src 'self' data: https://tile.openstreetmap.org; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; base-uri 'none'; form-action 'none'">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#1B1846">
@@ -990,6 +990,7 @@
   .mp-cuerpo { flex: 1; display: grid; grid-template-columns: 360px 1fr; min-height: 0; }
   .mp-panel { overflow-y: auto; padding: 14px; background: #fff; border-right: 1px solid #E4E3EF; }
   .mp-mapa { min-height: 400px; }
+  .mp-mapa .leaflet-tile-pane { filter: grayscale(1) brightness(1.06) contrast(.88); }
   .mp-kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .mp-kpi { background: #F4F3FB; border-radius: 10px; padding: 9px 11px; border-left: 4px solid #443F8F; }
   .mp-kpi.alerta { border-left-color: #C0392B; } .mp-kpi.alerta .mp-kpi-v { color: #C0392B; }
@@ -1022,6 +1023,6 @@
 <div class="marco"><main id="app"><div class="vacio">Cargando tu partida…</div></main><aside id="lado"></aside></div>
 <script src="app.js?v=f3709a3b56" defer></script>
 <script src="panel.js?v=54cbfd78f9" defer></script>
-<script src="mapa.js?v=010c437333" defer></script>
+<script src="mapa.js?v=06743d3acb" defer></script>
 </body>
 </html>

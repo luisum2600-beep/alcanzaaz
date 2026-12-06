@@ -114,7 +114,8 @@
     }
     const caja = (t, v, s, alerta) => { const b = c("div", "mp-kpi" + (alerta ? " alerta" : "")); b.append(c("div", "mp-kpi-t", t), c("div", "mp-kpi-v", v), c("div", "mp-kpi-s", s)); return b; };
     cajas.append(caja("Clientes activos", n0(R.total_activos), "nómina del " + (R.nomina || "—")),
-      caja("Penetración Fiberlux", pc(hpF ? baseF / hpF : null), "planos con hogares de la Solicitud"),
+      caja("Penetración Fiberlux", pc(R.hp_fiber_total ? (R.total_activos - R.clientes_pangea) / R.hp_fiber_total : null),
+           n0(R.total_activos - R.clientes_pangea) + " clientes ÷ " + n0(R.hp_fiber_total) + " hogares"),
       caja("Pangea en la venta", pc(vU ? vPan / vU : null, 0), "últimos 30 días · objetivo 30%", vU && vPan / vU > 0.3),
       caja("Ventas 30 días", n0(vU), (vU >= vP ? "+" : "") + n0(vU - vP) + " contra los 30 previos"),
       caja("Cortados en 30 días", n0(R.total_cortados30), n0(R.total_cortados) + " cortados hoy"));
@@ -203,8 +204,7 @@
     raiz.append(top, cuerpo);
     app.replaceChildren(raiz);
     mapa = L.map(div, { preferCanvas: true, zoomControl: true }).setView([-12.06, -77.03], 11);
-    L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", { maxZoom: 19, subdomains: "abcd",
-      attribution: "© OpenStreetMap · © CARTO" }).addTo(mapa);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(mapa);
     const opciones = { style: estilo, onEachFeature: (f, l) => l.bindPopup(() => ficha(f.properties.c), { maxWidth: 340 }) };
     capaPangea = L.geoJSON(M.geo.pangea, opciones).addTo(mapa);
     capaFiber = L.geoJSON(M.geo.fiber, opciones).addTo(mapa);
