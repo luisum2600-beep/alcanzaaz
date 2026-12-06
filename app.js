@@ -57,7 +57,7 @@ function aB64(u8) { return btoa(String.fromCharCode(...u8)); }
 const GUARDADO = "alcanzaaz_sesion";
 function leerSesion() { try { return JSON.parse(localStorage.getItem(GUARDADO)); } catch (e) { return null; } }
 function guardarSesion(s) { try { localStorage.setItem(GUARDADO, JSON.stringify(s)); } catch (e) { /* sin almacenamiento: se pide cada vez */ } }
-function salir() { try { localStorage.removeItem(GUARDADO); } catch (e) { /* nada que borrar */ } lado.replaceChildren(); document.getElementById("salir").hidden = true; llaveActual = null; document.body.classList.remove("en-tablero"); const bt = document.getElementById("btn-tablero"); if (bt) bt.remove(); const ac = document.getElementById("actualizado"); if (ac) ac.remove(); const bz = document.getElementById("buzon-btn"); if (bz) bz.remove(); panelCache = null; login(); }
+function salir() { try { localStorage.removeItem(GUARDADO); } catch (e) { /* nada que borrar */ } lado.replaceChildren(); document.getElementById("salir").hidden = true; llaveActual = null; document.body.classList.remove("en-tablero"); const bt = document.getElementById("btn-tablero"); if (bt) bt.remove(); const bm = document.getElementById("btn-mapa"); if (bm) bm.remove(); document.body.classList.remove("en-mapa"); const ac = document.getElementById("actualizado"); if (ac) ac.remove(); const bz = document.getElementById("buzon-btn"); if (bz) bz.remove(); panelCache = null; login(); }
 
 // la llave sale del usuario y la clave; el archivo se llama con su SHA-256 (igual que el script que publica)
 async function llaveDe(usuario, clave) {
@@ -1296,12 +1296,21 @@ function botonTablero(d) {
   const b = el("button", "salir-top tablero-btn", "Tablero de venta");
   b.id = "btn-tablero";
   b.type = "button";
-  b.addEventListener("click", () => { document.body.classList.add("en-tablero"); vistaTablero(); });
+  b.addEventListener("click", () => { document.body.classList.remove("en-mapa"); document.body.classList.add("en-tablero"); vistaTablero(); });
   if (der) der.prepend(b);
+  // mapa de gerencia: cobertura, penetración, base de clientes y venta por plano (archivo cifrado aparte, solo gerencia)
+  const vm = document.getElementById("btn-mapa");
+  if (vm) vm.remove();
+  const m = el("button", "salir-top tablero-btn", "Mapa");
+  m.id = "btn-mapa";
+  m.type = "button";
+  m.addEventListener("click", () => { document.body.classList.remove("en-tablero"); if (window.vistaMapa) window.vistaMapa(); });
+  if (der) der.prepend(m);
 }
 
 function volverEquipos() {
   document.body.classList.remove("en-tablero");
+  document.body.classList.remove("en-mapa");
   if (datosEquipo) mostrar(datosEquipo, { sinRegistro: true });
 }
 
