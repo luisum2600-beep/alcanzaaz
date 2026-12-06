@@ -204,7 +204,11 @@
     raiz.append(top, cuerpo);
     app.replaceChildren(raiz);
     mapa = L.map(div, { preferCanvas: true, zoomControl: true }).setView([-12.06, -77.03], 11);
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(mapa);
+    // mapa base de Esri (gris claro): no pide clave ni referrer. Las calles y nombres van en un panel por encima de los planos.
+    const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/";
+    L.tileLayer(ESRI + "World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}", { maxNativeZoom: 16, maxZoom: 19, attribution: "Powered by Esri · Esri, HERE, Garmin, © OpenStreetMap" }).addTo(mapa);
+    mapa.createPane("etiquetas"); mapa.getPane("etiquetas").style.zIndex = 650; mapa.getPane("etiquetas").style.pointerEvents = "none";
+    L.tileLayer(ESRI + "World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}", { maxNativeZoom: 16, maxZoom: 19, pane: "etiquetas" }).addTo(mapa);
     const opciones = { style: estilo, onEachFeature: (f, l) => l.bindPopup(() => ficha(f.properties.c), { maxWidth: 340 }) };
     capaPangea = L.geoJSON(M.geo.pangea, opciones).addTo(mapa);
     capaFiber = L.geoJSON(M.geo.fiber, opciones).addTo(mapa);
