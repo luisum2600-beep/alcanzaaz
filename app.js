@@ -1304,7 +1304,7 @@ function botonTablero(d) {
   const m = el("button", "salir-top tablero-btn", "Mapa");
   m.id = "btn-mapa";
   m.type = "button";
-  m.addEventListener("click", () => { document.body.classList.remove("en-tablero"); if (window.vistaMapa) window.vistaMapa(); });
+  m.addEventListener("click", () => { location.href = "gm/"; });  // el mapa de gerencia es una página aparte (gm/), con la misma sesión
   if (der) der.prepend(m);
 }
 

@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; child-src 'self'; connect-src 'self' https://basemaps.cartocdn.com https://tiles.basemaps.cartocdn.com https://tiles.openfreemap.org https://server.arcgisonline.com https://nominatim.openstreetmap.org; img-src 'self' data: blob: https://server.arcgisonline.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="origin">
+  <meta name="robots" content="noindex">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AlcanZAAZ · Mapa de gerencia</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="../vendor/maplibre-gl.css" rel="stylesheet">
+  <link href="estilo.css?v=744a70c876" rel="stylesheet">
+</head>
+<body>
+  <div id="cargando"><div class="caja"><div class="txt">Abriendo el mapa de gerencia…</div><a href="../" hidden>Ir a AlcanZAAZ</a></div></div>
+  <aside id="lateral">
+    <header>
+      <div class="marca">Zaaz <span>· Centro de comando comercial</span></div>
+      <div class="sub">Lima, Callao y 7 provincias · corte octubre de 2026</div>
+    </header>
+
+    <div class="buscador">
+      <input id="buscar" type="search" autocomplete="off" placeholder="Buscar dirección, distrito, plano o ruta" aria-label="Buscar en el mapa">
+      <button id="buscar-limpiar" type="button" aria-label="Limpiar búsqueda">×</button>
+      <div id="buscar-res" class="buscar-res" role="listbox"></div>
+    </div>
+
+    <label class="campo ir-distrito">Zona o provincia
+      <select id="f-zona"></select>
+    </label>
+    <label class="campo ir-distrito">Ir a distrito
+      <select id="f-distrito"></select>
+    </label>
+
+    <section id="hallazgos" class="hallazgos"></section>
+
+    <section id="kpis" class="kpis"></section>
+
+    <section class="bloque">
+      <h2>Zonas potenciales</h2>
+      <div class="tabs">
+        <button class="tab" data-tipo="pangea">Nodos Pangea</button>
+        <button class="tab" data-tipo="fiber">Planos Fiberlux</button>
+        <button class="tab" data-tipo="rezagados">Rezagados Fiberlux</button>
+      </div>
+      <div id="zonas-lista" class="lista"></div>
+      <div class="nota-lat">Ordenadas por hogares sin internet fijo estimados: hogares con red y sin venta en 2026 (NSE medio o más) por el % de hogares sin internet fijo del distrito (Censo 2025). Clic para ir.</div>
+    </section>
+
+    <section class="bloque">
+      <h2>Filtros de altas</h2>
+      <div class="nota-lat" style="margin:-4px 0 8px">Cambian las cifras de altas, el color por altas y los puntos.</div>
+      <div class="campo">Supervisor<div id="f-supervisor" class="multi"></div></div>
+      <div class="campo">Vendedor<div id="f-vendedor" class="multi"></div></div>
+      <div class="campo">Meses<div id="f-mes" class="multi"></div></div>
+      <div class="campo">Canales<div id="f-canal" class="multi"></div></div>
+      <div class="campo">Estado del cliente hoy<div id="f-estado" class="multi"></div></div>
+      <div class="campo">Red<div id="f-red" class="chips"></div></div>
+      <label class="campo">Color de los puntos
+        <select id="f-puntos"></select>
+      </label>
+      <div id="conteo" class="conteo"></div>
+    </section>
+
+    <section class="bloque">
+      <h2>Capas</h2>
+      <div id="capas"></div>
+      <label class="campo">Ver la red por
+        <select id="f-red-color">
+          <option value="">Manzanas (dónde vender)</option>
+          <option value="fiber">Planos Fiberlux, cada uno de un color</option>
+          <option value="pangea">Nodos Pangea, cada uno de un color</option>
+        </select>
+      </label>
+      <label class="campo">Pintar distritos por
+        <select id="f-pintar"></select>
+      </label>
+    </section>
+
+    <details class="bloque glosario">
+      <summary>Cómo leer este mapa: términos y fuentes</summary>
+      <dl>
+        <dt>Ventas anuladas</dt><dd>Ventas con estado ANULADO en la base de ventas 2026. No suman en ninguna cifra del mapa: solo se dibujan, una burbuja por plano en el centro del plano, porque la base no trae dirección. Tasa de anulación del plano = anuladas / (anuladas + altas efectivas), con los mismos filtros.</dd>
+        <dt>Altas efectivas</dt><dd>Ventas no anuladas (sin reinstalaciones ni cortesías), por mes de venta. Incluyen las que están por instalar. Base de ventas 2026.</dd>
+        <dt>Activaciones (puntos)</dt><dd>Van por mes de activación e incluyen reinstalaciones, por eso no coinciden con las altas efectivas del mismo mes. Clientes instalados, con su coordenada, mes de activación, canal y si siguen activos al mes 3. Base de activaciones de Zaaz (corte 25.11.2026).</dd>
+        <dt>Clientes activos en la red</dt><dd>Activos de la base de planos Fiberlux (Lima y Callao) más activos de la base de planos Pangea, ambas al 25.11.2026.</dd>
+        <dt>Plano / mancha</dt><dd>Área donde podemos instalar. Fiberlux y Pangea: mapas de cobertura de cada red (Pangea agrupado en nodos).</dd>
+        <dt>Hogares pasados</dt><dd>Hogares que la red Fiberlux ya alcanza en cada plano. Dato de la base de planos Fiberlux (25.11.2026).</dd>
+        <dt>Tope de hogares pasados (Fiberlux)</dt><dd>En cada plano Fiberlux, los hogares de sus manzanas no suman más que los hogares pasados que da la base de planos Fiberlux: si el estimado INEI es mayor, se reduce en la misma proporción. En zonas solo Pangea no hay dato del operador y queda el estimado INEI.</dd>
+        <dt>Hogares estimados por manzana</dt><dd>Lo último que el INEI da por manzana es el estrato (planos 2020, hechos con el Censo 2017). Los hogares por estrato de cada distrito (Censo 2017) se reparten entre sus manzanas según cuántas edificaciones tiene cada una, y luego se llevan al Censo 2025 con el crecimiento de su distrito (en Lima y Callao, +21.5%; La Victoria casi 0%, Jesús María y Lurín +51%). En planos Fiberlux, además, no pasan los hogares pasados del operador. Es un estimado, no un conteo.</dd>
+        <dt>NSE de la manzana</dt><dd>Plano estratificado del INEI (2020). Solo existe para Lima y Callao.</dd>
+        <dt>Provincias</dt><dd>Pisco, Chincha, Cañete, Huaral, Huaura, Ica y Arequipa. Ventas, activaciones, planos Fiberlux, Censo 2025 y OSIPTEL están igual que en Lima. Las manzanas con NSE salen del plano estratificado del INEI de grandes ciudades (2020, Censo 2017), que cubre 43 distritos urbanos de esas provincias; ahí la oportunidad se mide por manzana como en Lima. En los distritos que el INEI no cubre se mide por plano: hogares pasados menos clientes activos (base de planos Fiberlux). En provincias no hay red Pangea.</dd>
+        <dt>Color de la manzana</dt><dd>Qué parte de sus hogares ya tiene una alta en 2026: naranja nada, amarillo menos del 5%, verde menta 5% a 15%, verde oscuro más del 15%; gris, NSE bajo sin venta.</dd>
+        <dt>Altas de la manzana</dt><dd>Altas activadas en 2026 cuya coordenada cae en la manzana (o en la calle, a menos de 25 m).</dd>
+        <dt>Hogares con red y sin venta en 2026</dt><dd>Hogares estimados de las manzanas de NSE medio o más dentro de nuestra red, menos las altas de 2026 de cada manzana. Es el tamaño de nuestra red sin venta este año, no el mercado: incluye hogares que ya tienen internet de otro operador y clientes nuestros de antes de 2026. En zonas solo Pangea no hay hogares pasados del operador para poner tope, y el estimado INEI puede quedar alto.</dd>
+        <dt>Clientes de otros sin fibra</dt><dd>OSIPTEL (PUNKU), conexiones residenciales de internet fijo por distrito y tecnología, último trimestre publicado. En Lima y Callao el cobre (xDSL) ya casi no existe; lo que aún no es fibra es sobre todo cable coaxial de Claro y Movistar, más inalámbrico y satelital. Son clientes que ya pagan internet con una tecnología más antigua: se pueden migrar a fibra. "Dentro de nuestra red" = esas conexiones × % de hogares del distrito con nuestra red (estimado: OSIPTEL no da la ubicación).</dd>
+        <dt>Share y líder</dt><dd>OSIPTEL, conexiones residenciales del distrito a junio de 2026. Es anterior a Pangea (se vende desde agosto de 2026): en distritos solo Pangea el share aún sale cerca de 0%.</dd>
+        <dt>Hogares con red</dt><dd>Hogares pasados Fiberlux más hogares estimados Pangea (sin contar dos veces lo que cubren ambas, llevados al Censo 2025), sobre los hogares del distrito (Censo 2025). Tope 100%: en San Bartolo, Punta Negra y Los Olivos la suma pasaba el total (en playa, los hogares pasados cuentan casas de verano que el Censo no cuenta como hogares).</dd>
+        <dt>Penetración</dt><dd>De los hogares que podemos atacar (dentro de nuestra red, Fiberlux y Pangea juntas), qué % ya son clientes activos hoy: clientes activos ÷ hogares con red. Se calcula igual para un distrito, una zona o todo Lima y Callao (sumando clientes y hogares). No es sobre la venta. Por manzana no se puede: los clientes de antes de 2026 no tienen coordenada; ahí se ve el % vendido en 2026.</dd>
+        <dt>Calidad al mes 3</dt><dd>% de clientes de Campo activos al mes 3, camada por camada (mes de activación), contra el total de Campo de Zaaz (todas las plazas) del mismo mes. ARPU del 1.er mes: precio con promoción, incluidas las ventas a S/ 1.</dd>
+        <dt>Planos rezagados</dt><dd>Planos Fiberlux que venden claramente menos que planos parecidos de su zona (prueba de Poisson).</dd>
+        <dt>Zonas potenciales</dt><dd>Nodos Pangea: el nodo es la agrupación técnica del operador y a veces tiene planos en barrios separados; por eso cada nodo se parte en sectores continuos (planos a menos de unos 300 m entre sí) y se nombra "nodo · distrito" cuando tiene más de uno. Planos Fiberlux: cada plano. Rezagados: planos Fiberlux claramente debajo de sus pares.</dd>
+        <dt>Hogares sin internet fijo (estimado)</dt><dd>Hogares con red y sin venta en 2026 multiplicados por el % de hogares sin internet fijo de su distrito (Censo 2025). Supone que ese % vale igual dentro de nuestra red; como en NSE medio o más suele haber más internet, es un techo, no un conteo. Ordena el ranking de zonas.</dd>
+        <dt>Rutas de un día (piloto)</dt><dd>Toda la red con oportunidad partida en rutas de un día de un vendedor de Campo (8 horas): unos 60 hogares (supuesto de unos 8 minutos por hogar con la caminata, hasta que la app mida puertas reales), en manzanas a menos de 350 m de la de arranque; la última manzana se recorre entera y una manzana de 60 hogares o más es un día sola. Cada ruta trae su orden de visita: el camino más corto entre sus manzanas, de una punta a la otra. De entrada se ven solo las de prioridad alta; las demás se suman desde la leyenda. Manzanas en red, NSE medio o más, sin venta o con menos de 5% vendido. No se asignan a equipos: cada supervisor toma las que le toquen. Prioridad por hogares sin internet fijo estimados (alta, media y baja por tercios). Es una propuesta para probar en un piloto: hoy vender dentro de las zonas prioritarias no se asocia claramente con vender más.</dd>
+        <dt>Diagnóstico por persona</dt><dd>Al elegir un supervisor o un vendedor: altas por vendedor por día hábil (26 por mes), distritos donde vende, % de activaciones en zonas prioritarias, % que sigue al mes 3 y antigüedad (mes de ingreso de la base de ventas).</dd>
+        <dt>Lo que dice el mapa</dt><dd>Frases calculadas con los mismos filtros que las cifras: venta y peso de Pangea, distritos que hacen el 70% de la venta, nodos y planos que juntan el 70% de la oportunidad, rezagados y anulación.</dd>
+      </dl>
+    </details>
+
+    <footer>Fuentes: base de ventas 2026, bases de activaciones y de planos (25.11.2026), OSIPTEL (jun 2026), Censo 2025, INEI (manzanas), OSM y Overture. Uso interno.</footer>
+  </aside>
+
+  <main id="mapa"></main>
+  <button id="plegar" title="Mostrar u ocultar el panel">☰</button>
+  <button id="ver-todo" class="oculta">← Ver todas las plazas</button>
+  <div id="leyenda"></div>
+  <div id="barra-fuentes"></div>
+  <aside id="ficha" class="oculta"><button id="cerrar" aria-label="Cerrar">×</button><div id="ficha-distrito"></div><div id="ficha-zona"></div><div id="ficha-detalle"></div></aside>
+
+  <script src="../vendor/maplibre-gl-csp.js"></script>
+  <script src="../vendor/h3-js.umd.js"></script>
+  <script src="paquete.js?v=20b1402d59"></script>
+  <script src="ficha.js?v=41416f09a2"></script>
+  <script src="panel.js?v=4d2a82e68e"></script>
+  <script src="oportunidades.js?v=e5a4eab14e"></script>
+  <script src="rutas.js?v=13f624cc79"></script>
+  <script src="anuladas.js?v=048826773b"></script>
+  <script src="alertas.js?v=6203c4a88e"></script>
+  <script src="edificios.js?v=e6f96592d4"></script>
+  <script src="proyectos.js?v=862adb4e82"></script>
+  <script src="buscador.js?v=cf5a78b091"></script>
+  <script src="app.js?v=2c92cb7178"></script>
+  <script src="gerencia.js?v=8b51ac100b"></script>
+</body>
+</html>
