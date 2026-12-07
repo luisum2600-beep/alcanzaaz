@@ -444,8 +444,9 @@
       conCuota ? "Objetivo a la fecha: la cuota repartida en días de venta (lunes a sábado sin feriados) hasta el " + ddmm(mes, ult) + ". La proyección y sus variaciones van en la tabla siguiente." +
         (prevI.length || prevV.length ? " Meses anteriores a la misma altura: los primeros " + aI.n + " días de venta, hasta la misma hora del corte. Octubre no tiene instaladas completas en la base." : "") :
       "La cuota cargada es la de " + MESL[parte(X.B.mes)[1]] + "; en otros meses se muestran solo los resultados.";
-    cuerpo.append(tarjeta("Cumplimiento por " + nomSeg().toLowerCase(), tabla("n", cab, filasT), notaSeg));
+    // una sola tabla (pedido de Luis, 07.12): la de proyección contra meses cerrados; sin cuota, la de resultados
     if (conCuota) cuerpo.append(proyeccionCerrados(mes, U, cuotaDe, segOk));
+    else cuerpo.append(tarjeta("Resultados por " + nomSeg().toLowerCase(), tabla("n", cab, filasT), notaSeg));
     // día a día contra el objetivo: los días en columnas y, debajo, el gráfico acumulado
     if (conCuota && ok) {
       const cuotaT = U.reduce((a, u) => a + u.cuota, 0), porDia = cuotaT / nMes;
