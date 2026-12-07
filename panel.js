@@ -445,7 +445,7 @@
         (prevI.length || prevV.length ? " Meses anteriores a la misma altura: los primeros " + aI.n + " días de venta, hasta la misma hora del corte. Octubre no tiene instaladas completas en la base." : "") :
       "La cuota cargada es la de " + MESL[parte(X.B.mes)[1]] + "; en otros meses se muestran solo los resultados.";
     // una sola tabla (pedido de Luis, 07.12): la de proyección contra meses cerrados; sin cuota, la de resultados
-    if (conCuota) cuerpo.append(proyeccionCerrados(mes, U, cuotaDe, segOk));
+    if (conCuota) cuerpo.append(proyeccionCerrados(mes, U, cuotaDe, segOk, ult >= 1 ? nVenta(mes, 1, ult) / nMes : 0, ult));
     else cuerpo.append(tarjeta("Resultados por " + nomSeg().toLowerCase(), tabla("n", cab, filasT), notaSeg));
     // día a día contra el objetivo: los días en columnas y, debajo, el gráfico acumulado
     if (conCuota && ok) {
@@ -489,7 +489,7 @@
   // Respeta los filtros de canal, jefe, supervisor y vendedor; no los de días, día de la semana ni hora (se mira el mes entero).
   const ETAPAS = { inst: "Instaladas", vent: "Ventas", pre: "Preventas (SIG)" };
   let etapaProy = "inst";
-  function proyeccionCerrados(mes, U, cuotaDe, segOk) {
+  function proyeccionCerrados(mes, U, cuotaDe, segOk, fracHoy, ult) {
     const caja = c("div");
     const sel = c("select", "pn-sel");
     Object.entries(ETAPAS).forEach(([k, t]) => { const o = c("option", null, t); o.value = k; if (k === etapaProy) o.selected = true; sel.append(o); });
@@ -520,11 +520,15 @@
       };
       const conCuotaE = esI;
       const cab = [[{ t: nomCol(), cls: "izq" }, ...cerrados.map(m => ({ t: MESC[parte(m)[1]] + " (cerrado)" })),
-        { t: MESC[parte(mes)[1]] + " a la fecha", cls: "st" }, { t: "Por día de venta" }, { t: "Proyección", cls: "st" },
+        { t: MESC[parte(mes)[1]] + " a la fecha", cls: "st" }, ...(conCuotaE ? [{ t: "Objetivo a la fecha" }, { t: "Dif." }, { t: "% vs objetivo" }] : []), { t: "Por día de venta" }, { t: "Proyección", cls: "st" },
         ...cerrados.slice().reverse().map(m => ({ t: "Proy. vs " + MESC[parte(m)[1]].toLowerCase() })),
         ...(conCuotaE ? [{ t: "Cuota" }, { t: "% proyección" }] : [])]];
       const linea = (nombre, b, cls) => fila([{ t: nombre, cls: "izq" }, ...b.cer.map(v => ({ t: n0(v), cls: "tenue" })),
-        { t: n0(b.act), cls: "st" }, { t: b.ritmo ? b.ritmo.toFixed(1) : "—" }, { t: n0(b.proy), cls: "st" },
+        { t: n0(b.act), cls: "st" },
+        ...(conCuotaE ? (() => { const o = Math.round(b.cuota * fracHoy); return [{ t: b.cuota ? n0(o) : "—" },
+          { t: b.cuota ? sg(b.act - o) : "", cls: b.cuota ? (b.act >= o ? "ok" : "mal") : "" },
+          { t: b.cuota && o ? pc(b.act / o) : "—", cls: "pill " + tono(b.cuota && o ? b.act / o : null) }]; })() : []),
+        { t: b.ritmo ? b.ritmo.toFixed(1) : "—" }, { t: n0(b.proy), cls: "st" },
         ...b.cer.slice().reverse().map(v => v >= 3 || cls === "total" ? vcel(varP(b.proy, v)) : { t: "—" }),
         ...(conCuotaE ? [{ t: b.cuota ? n0(Math.round(b.cuota)) : "—" }, { t: b.cuota ? pc(b.proy / b.cuota) : "—", cls: "pill " + tono(b.cuota ? b.proy / b.cuota : null) }] : [])], cls);
       const total = bloque(listas, U.reduce((a, u) => a + u.cuota, 0));
@@ -532,6 +536,7 @@
         (sb) => sb.A.length, segOk && conCuotaE ? U : []).concat([linea("Total", total, "total")]);
       cuerpoT.replaceChildren(tabla("n", cab, filas));
       nota.textContent = (enMes ? "Corte de " + { inst: "instaladas", vent: "ventas", pre: "preventas del SIG" }[et] + ": " + ddmm(mes, dia) + " " + hhmm(ct) + (parcial ? " (día en curso: no entra al ritmo)" : "") + ". " : "") +
+        (esI ? "Objetivo a la fecha: la cuota repartida en días de venta hasta el " + ddmm(mes, ult) + ". " : "") +
         "Proyección: lo que va del mes más el ritmo de los " + diasComp + " días de venta completos por los " + diasResto + " que faltan (lunes a sábado sin feriados). " +
         "Meses cerrados completos" + (esI ? "; septiembre usa las ventas desde agosto para tener sus instaladas completas" : "") + ". Respeta los filtros de canal, jefe, supervisor y vendedor; no los de días ni hora.";
     };
