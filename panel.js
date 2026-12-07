@@ -426,15 +426,14 @@
 
     // tabla de cumplimiento
     const cab = [[{ t: nomCol(), cls: "izq" }, ...(conCuota ? [{ t: fraccion < 1 ? "Cuota del período" : "Cuota" }, { t: "Objetivo a la fecha" }] : []),
-      { t: "Instaladas", cls: "st" }, ...(conCuota ? [{ t: "Dif." }, { t: "% vs objetivo" }, { t: "Proyección" }, { t: "% proyección" }] : []),
+      { t: "Instaladas", cls: "st" }, ...(conCuota ? [{ t: "Dif." }, { t: "% vs objetivo" }] : []),
       ...prevI.flatMap(m => [{ t: "Inst. " + MESC[parte(m)[1]].toLowerCase() }, { t: "Var. " + MESC[parte(m)[1]].toLowerCase() }]),
       { t: "Ventas", cls: "st" }, ...prevV.flatMap(m => [{ t: "Ventas " + MESC[parte(m)[1]].toLowerCase() }, { t: "Var. " + MESC[parte(m)[1]].toLowerCase() }]), { t: "Por instalar" }]];
     const linea = (nombre, b, cls) => fila([{ t: nombre, cls: "izq" },
       ...(conCuota ? [{ t: b.cuota ? n0(Math.round(b.cuota)) : "—" }, { t: b.cuota ? n0(Math.round(b.obj)) : "—" }] : []),
       { t: ok ? n0(b.inst) : "—", cls: "st" },
       ...(conCuota ? [{ t: b.cuota ? sg(b.inst - Math.round(b.obj)) : "", cls: b.cuota ? (b.inst >= Math.round(b.obj) ? "ok" : "mal") : "" },
-        { t: b.obj ? pc(b.inst / b.obj) : "—", cls: "pill " + tono(b.obj ? b.inst / b.obj : null) },
-        { t: n0(b.proy) }, { t: b.cuota ? pc(b.proy / b.cuota) : "—", cls: "pill " + tono(b.cuota ? b.proy / b.cuota : null) }] : []),
+        { t: b.obj ? pc(b.inst / b.obj) : "—", cls: "pill " + tono(b.obj ? b.inst / b.obj : null) }] : []),
       ...b.pI.flatMap(p => [{ t: n0(p), cls: "tenue" }, p >= 3 || cls === "total" ? vcel(varP(b.inst, p)) : { t: "—" }]),
       { t: n0(b.vent), cls: "st" }, ...b.pV.flatMap(p => [{ t: n0(p), cls: "tenue" }, p >= 3 || cls === "total" ? vcel(varP(b.vent, p)) : { t: "—" }]),
       { t: n0(b.pend) }], cls);
@@ -442,7 +441,7 @@
       (sb, p) => { const b = bloque(sb.I, sb.V, sb.BK, cuotaDe(p), sb); return b.obj ? b.inst / b.obj : -1 + b.inst / 1e6; }, segOk && conCuota ? U : [])
       .concat([linea("Total", tot, "total")]);
     const notaSeg = conCuota && !segOk ? "La cuota está por vendedor, supervisor y canal: con esta vista se muestra solo en el total." :
-      conCuota ? "Objetivo a la fecha: la cuota repartida en días de venta (lunes a sábado sin feriados) hasta el " + ddmm(mes, ult) + ". Proyección con el ritmo de los días completos." +
+      conCuota ? "Objetivo a la fecha: la cuota repartida en días de venta (lunes a sábado sin feriados) hasta el " + ddmm(mes, ult) + ". La proyección y sus variaciones van en la tabla siguiente." +
         (prevI.length || prevV.length ? " Meses anteriores a la misma altura: los primeros " + aI.n + " días de venta, hasta la misma hora del corte. Octubre no tiene instaladas completas en la base." : "") :
       "La cuota cargada es la de " + MESL[parte(X.B.mes)[1]] + "; en otros meses se muestran solo los resultados.";
     cuerpo.append(tarjeta("Cumplimiento por " + nomSeg().toLowerCase(), tabla("n", cab, filasT), notaSeg));
