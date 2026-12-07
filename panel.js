@@ -518,25 +518,30 @@
         const proy = Math.max(act, Math.round(comp + (diasComp ? comp / diasComp : 0) * diasResto));
         return { act, proy, cuota, cer: cerrados.map(m => sb["C" + m].length), ritmo: diasComp ? comp / diasComp : 0 };
       };
-      const conCuotaE = esI;
-      const cab = [[{ t: nomCol(), cls: "izq" }, ...cerrados.map(m => ({ t: MESC[parte(m)[1]] + " (cerrado)" })),
-        { t: MESC[parte(mes)[1]] + " a la fecha", cls: "st" }, ...(conCuotaE ? [{ t: "Objetivo a la fecha" }, { t: "Dif." }, { t: "% vs objetivo" }] : []), { t: "Por día de venta" }, { t: "Proyección", cls: "st" },
-        ...cerrados.slice().reverse().map(m => ({ t: "Proy. vs " + MESC[parte(m)[1]].toLowerCase() })),
-        ...(conCuotaE ? [{ t: "Cuota" }, { t: "% proyección" }] : [])]];
-      const linea = (nombre, b, cls) => fila([{ t: nombre, cls: "izq" }, ...b.cer.map(v => ({ t: n0(v), cls: "tenue" })),
-        { t: n0(b.act), cls: "st" },
-        ...(conCuotaE ? (() => { const o = Math.round(b.cuota * fracHoy); return [{ t: b.cuota ? n0(o) : "—" },
+      const conCuotaE = true;  // misma forma en las tres etapas: la cuota es la de instaladas y en ventas y preventas sirve de referencia
+      const nC = cerrados.length;
+      const cab = [[{ t: nomCol(), cls: "izq", rows: 2 }, ...(nC ? [{ t: "Meses cerrados", span: nC }] : []),
+        { t: "Avance a la fecha", span: 4, cls: "st" }, { t: "Proyección del mes", span: 4 + nC }],
+        [...cerrados.map(m => ({ t: MESC[parte(m)[1]] })),
+        { t: MESC[parte(mes)[1]] + " a la fecha", cls: "st" }, { t: "Objetivo a la fecha" }, { t: "Dif." }, { t: "% vs objetivo" },
+        { t: "Por día de venta" }, { t: "Proyección", cls: "st" }, { t: "Cuota" }, { t: "% proyección" },
+        ...cerrados.slice().reverse().map(m => ({ t: "Proy. vs " + MESC[parte(m)[1]].toLowerCase() }))]];
+      const linea = (nombre, b, cls) => {
+        const o = Math.round(b.cuota * fracHoy);
+        return fila([{ t: nombre, cls: "izq" }, ...b.cer.map(v => ({ t: n0(v), cls: "tenue" })),
+          { t: n0(b.act), cls: "st" }, { t: b.cuota ? n0(o) : "—" },
           { t: b.cuota ? sg(b.act - o) : "", cls: b.cuota ? (b.act >= o ? "ok" : "mal") : "" },
-          { t: b.cuota && o ? pc(b.act / o) : "—", cls: "pill " + tono(b.cuota && o ? b.act / o : null) }]; })() : []),
-        { t: b.ritmo ? b.ritmo.toFixed(1) : "—" }, { t: n0(b.proy), cls: "st" },
-        ...b.cer.slice().reverse().map(v => v >= 3 || cls === "total" ? vcel(varP(b.proy, v)) : { t: "—" }),
-        ...(conCuotaE ? [{ t: b.cuota ? n0(Math.round(b.cuota)) : "—" }, { t: b.cuota ? pc(b.proy / b.cuota) : "—", cls: "pill " + tono(b.cuota ? b.proy / b.cuota : null) }] : [])], cls);
+          { t: b.cuota && o ? pc(b.act / o) : "—", cls: "pill " + tono(b.cuota && o ? b.act / o : null) },
+          { t: b.ritmo ? b.ritmo.toFixed(1) : "—" }, { t: n0(b.proy), cls: "st" },
+          { t: b.cuota ? n0(Math.round(b.cuota)) : "—" }, { t: b.cuota ? pc(b.proy / b.cuota) : "—", cls: "pill " + tono(b.cuota ? b.proy / b.cuota : null) },
+          ...b.cer.slice().reverse().map(v => v >= 3 || cls === "total" ? vcel(varP(b.proy, v)) : { t: "—" })], cls);
+      };
       const total = bloque(listas, U.reduce((a, u) => a + u.cuota, 0));
       const filas = jerarquia(listas, (k, sb, p) => linea(k, bloque(sb, conCuotaE ? cuotaDe(p) : 0)),
         (sb) => sb.A.length, segOk && conCuotaE ? U : []).concat([linea("Total", total, "total")]);
       cuerpoT.replaceChildren(tabla("n", cab, filas));
       nota.textContent = (enMes ? "Corte de " + { inst: "instaladas", vent: "ventas", pre: "preventas del SIG" }[et] + ": " + ddmm(mes, dia) + " " + hhmm(ct) + (parcial ? " (día en curso: no entra al ritmo)" : "") + ". " : "") +
-        (esI ? "Objetivo a la fecha: la cuota repartida en días de venta hasta el " + ddmm(mes, ult) + ". " : "") +
+        "Cuota y objetivo a la fecha: la cuota de instaladas (en ventas y preventas, como referencia), repartida en días de venta hasta el " + ddmm(mes, ult) + ". " +
         "Proyección: lo que va del mes más el ritmo de los " + diasComp + " días de venta completos por los " + diasResto + " que faltan (lunes a sábado sin feriados). " +
         "Meses cerrados completos" + (esI ? "; septiembre usa las ventas desde agosto para tener sus instaladas completas" : "") + ". Respeta los filtros de canal, jefe, supervisor y vendedor; no los de días ni hora.";
     };
