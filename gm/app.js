@@ -45,7 +45,7 @@ const CAPAS = [
   { id: "fiber", rot: "Red Fiberlux", color: "#C4B5FD", on: true, capas: ["fiber-fill", "fiber-line", "fiber-mancha-fill", "fiber-mancha-line", "fiber-mancha-fill-lejos"] },
   { id: "pangea", rot: "Red Pangea", color: "#2DD4BF", on: true, capas: ["pangea-fill", "pangea-line", "pangea-mancha-fill", "pangea-mancha-line", "pangea-mancha-fill-lejos"] },
   { id: "rezagados", rot: "Planos rezagados (claramente debajo)", color: "#FF6B6B", on: false, capas: ["rezagados-fill", "rezagados-line"] },
-  { id: "altaspts", rot: "Altas (un punto por cliente)", color: "#F8C32C", on: true, capas: ["altas-puntos"] },
+  { id: "altaspts", rot: "Altas (un punto por cliente)", color: "#F8C32C", on: false, capas: ["altas-puntos"] },
   { id: "rutas", rot: "Rutas de un día por vendedor (piloto, al acercar)", color: "#F8C32C", on: false, capas: ["rutas-fill", "rutas-line", "rutas-line-baja", "rutas-arranque"] },
   { id: "edif_atacar", rot: "Edificios por atacar (Verticales, ya con nuestra red)", color: "#F8C32C", on: false, capas: ["edificios-circ"] },
   { id: "proyectos", rot: "Proyectos en venta (Mivivienda): edificios por entregar", color: "#4ADE80", on: false, capas: ["proyectos-circ"] },

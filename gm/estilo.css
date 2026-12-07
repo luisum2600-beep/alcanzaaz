@@ -241,3 +241,19 @@ details.mas summary:hover { color: #e8e7f5; }
 .g-cambio.baja { color: #F87171; }
 .volver-tablero { display: inline-block; margin-bottom: 8px; font-size: 12.5px; font-weight: 600; color: #F8C32C; text-decoration: none; }
 .volver-tablero:hover, .volver-tablero:focus-visible { text-decoration: underline; }
+/* centro de mando */
+.cm-panel { margin: 0 0 12px; padding: 12px; border-radius: 12px; background: #1b1940; border: 1px solid #443F8F; }
+.cm-panel h2 { margin: 0 0 8px; font-size: 15px; color: #F8C32C; }
+.cm-sw { display: flex; gap: 8px; align-items: center; font-size: 13px; font-weight: 600; color: #fff; margin: 10px 0 6px; cursor: pointer; }
+.cm-sw input { accent-color: #F8C32C; width: 16px; height: 16px; }
+.cm-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.cm-chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border-radius: 999px; border: 1px solid #443F8F; background: transparent;
+  color: #b9b7dc; font: 500 11.5px "Barlow", system-ui, sans-serif; cursor: pointer; }
+.cm-chip .pto { width: 9px; height: 9px; border-radius: 50%; background: var(--c); opacity: .35; }
+.cm-chip i { font-style: normal; font-weight: 700; color: #e9e8f4; }
+.cm-chip[aria-pressed="true"] { border-color: var(--c); color: #fff; background: rgba(255,255,255,.05); }
+.cm-chip[aria-pressed="true"] .pto { opacity: 1; }
+.cm-chip:focus-visible { outline: 2px solid #F8C32C; outline-offset: 1px; }
+.cm-fila { display: grid; grid-template-columns: 1fr 1.4fr; gap: 6px; margin-top: 8px; }
+.cm-fila select { width: 100%; padding: 6px; border-radius: 8px; border: 1px solid #443F8F; background: #0d0c22; color: #e9e8f4; font: 500 12px "Barlow", sans-serif; }
+.cm-nota { font-size: 11px; color: #9a98c3; margin-top: 6px; }
