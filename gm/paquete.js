@@ -30,10 +30,10 @@
   }
 
   // capas del mapa: el sobre de la cuenta trae la llave y el nombre del archivo de capas
-  async function abrirBase(base) {
-    const sobre = await abrir(base, "mapabase", "d");
+  async function abrirBase(base, sufijo, carpeta) {
+    const sobre = await abrir(base, sufijo, carpeta);
     if (!sobre) return null;
-    const datos = await bajar(`d/${sobre.f}.json`);
+    const datos = await bajar(`${carpeta}/${sobre.f}.json`);
     return datos ? descifrar(b64(sobre.k), datos) : null;
   }
 
@@ -75,13 +75,17 @@
   const listo = (async () => {
     const k = llave();
     if (!k) { aviso("Entra primero a AlcanZAAZ con una cuenta de gerencia.", true); throw new Error("sin sesión"); }
-    const [base, hoy] = await Promise.all([abrirBase(k), abrir(k, "mapa", "../data").catch(() => null)]);
+    const [base, hoy, nomina, principal] = await Promise.all([abrirBase(k, "mapabase", "d"), abrir(k, "mapa", "../data").catch(() => null),
+      abrirBase(k, "mapanomina", "n").catch(() => null), abrir(k, "", "../data").catch(() => null)]);
     if (!base) { aviso("Esta cuenta no tiene acceso al mapa de gerencia.", true); throw new Error("sin acceso"); }
     aviso("Armando el mapa…");
     const archivos = { ...base.archivos };
     archivos["fiberlux.geojson"] = unirHoy(archivos["fiberlux.geojson"], hoy, "plano");
     archivos["pangea.geojson"] = unirHoy(archivos["pangea.geojson"], hoy, "codigo");
-    cache = { archivos, hoy, meta: base.meta || {} };
+    // del paquete principal de la cuenta solo se usa la conexión para leer las ubicaciones de los vendedores
+    const ubicaciones = principal && principal.buzon && principal.lector
+      ? { buzon: principal.buzon, lector: principal.lector, directorio: principal.directorio || [] } : null;
+    cache = { archivos, hoy, nomina, ubicaciones, meta: base.meta || {} };
     return cache;
   })();
 
@@ -96,5 +100,7 @@
     // se llama al armar las capas, cuando el paquete ya está abierto
     fuente: (capa) => ({ type: "geojson", data: (cache && cache.archivos[FUENTE[capa]]) || VACIO, tolerance: 0.3 }),
     hoy: () => cache && cache.hoy,
+    nomina: () => cache && cache.nomina,
+    ubicaciones: () => cache && cache.ubicaciones,
   };
 })();
