@@ -527,10 +527,10 @@
       // primero todo el mes completo (meses cerrados, proyección y sus variaciones), luego todo el avance a la fecha (misma altura)
       const nC = cerrados.length, rec = cerrados.slice().reverse(), mc = m => MESC[parte(m)[1]], mcl = m => mc(m).toLowerCase();
       const cab = [[{ t: nomCol(), cls: "izq", rows: 2 }, { t: "Mes completo", span: 2 * nC + 4 },
-        { t: "Avance a la fecha" + (enMes ? " · " + ddmm(mes, dia) + " " + hhmm(ct) : ""), span: 2 * nC + 4, cls: "st" }],
+        { t: "Avance a la fecha" + (enMes ? " · " + ddmm(mes, dia) + " " + hhmm(ct) : ""), span: 2 * nC + 4, cls: "st corte" }],
         [...cerrados.map(m => ({ t: mc(m) + " (cerrado)" })), { t: "Por día de venta" }, { t: "Proyección " + mcl(mes), cls: "st" },
         { t: "Cuota" }, { t: "% proyección" }, ...rec.map(m => ({ t: "Proy. vs " + mcl(m) })),
-        ...cerrados.map(m => ({ t: mc(m) + " a la fecha" })), { t: mc(mes) + " a la fecha", cls: "st" },
+        ...cerrados.map((m, i) => ({ t: mc(m) + " a la fecha", cls: i ? "" : "corte" })), { t: mc(mes) + " a la fecha", cls: nC ? "st" : "st corte" },
         { t: "Objetivo a la fecha" }, { t: "Dif." }, { t: "% vs objetivo" }, ...rec.map(m => ({ t: "Var. vs " + mcl(m) }))]];
       const varC = (a, v, cls) => v >= 3 || cls === "total" ? vcel(varP(a, v)) : { t: "—" };
       const linea = (nombre, b, cls) => {
@@ -540,8 +540,8 @@
           { t: b.ritmo ? b.ritmo.toFixed(1) : "—" }, { t: n0(b.proy), cls: "st" },
           { t: b.cuota ? n0(Math.round(b.cuota)) : "—" }, { t: b.cuota ? pc(b.proy / b.cuota) : "—", cls: "pill " + tono(b.cuota ? b.proy / b.cuota : null) },
           ...b.cer.slice().reverse().map(v => varC(b.proy, v, cls)),
-          ...b.alt.map(v => ({ t: n0(v), cls: "tenue" })),
-          { t: n0(b.act), cls: "st" }, { t: b.cuota ? n0(o) : "—" },
+          ...b.alt.map((v, i) => ({ t: n0(v), cls: i ? "tenue" : "tenue corte" })),
+          { t: n0(b.act), cls: nC ? "st" : "st corte" }, { t: b.cuota ? n0(o) : "—" },
           { t: b.cuota ? sg(b.act - o) : "", cls: b.cuota ? (b.act >= o ? "ok" : "mal") : "" },
           { t: b.cuota && o ? pc(b.act / o) : "—", cls: "pill " + tono(b.cuota && o ? b.act / o : null) },
           ...b.alt.slice().reverse().map(v => varC(b.act, v, cls))], cls);
