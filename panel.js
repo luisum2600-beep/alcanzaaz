@@ -493,7 +493,7 @@
     const caja = c("div");
     const sel = c("select", "pn-sel");
     Object.entries(ETAPAS).forEach(([k, t]) => { const o = c("option", null, t); o.value = k; if (k === etapaProy) o.selected = true; sel.append(o); });
-    const cuerpoT = c("div");
+    const cuerpoT = c("div", "pn-desliza");
     const pintar = () => {
       const et = etapaProy, esI = et === "inst", esP = et === "pre";
       const fuente = esP ? X.pre : X.filas;
@@ -526,12 +526,12 @@
       const conCuotaE = true;  // misma forma en las tres etapas: la cuota es la de instaladas y en ventas y preventas sirve de referencia
       // primero todo el mes completo (meses cerrados, proyección y sus variaciones), luego todo el avance a la fecha (misma altura)
       const nC = cerrados.length, rec = cerrados.slice().reverse(), mc = m => MESC[parte(m)[1]], mcl = m => mc(m).toLowerCase();
-      const cab = [[{ t: nomCol(), cls: "izq", rows: 2 }, { t: "Mes completo", span: 2 * nC + 4 },
+      const cab = [[{ t: nomCol(), cls: "izq", rows: 2 }, { t: "Mes completo (meses cerrados y proyección)", span: 2 * nC + 4 },
         { t: "Avance a la fecha" + (enMes ? " · " + ddmm(mes, dia) + " " + hhmm(ct) : ""), span: 2 * nC + 4, cls: "st corte" }],
-        [...cerrados.map(m => ({ t: mc(m) + " (cerrado)" })), { t: "Por día de venta" }, { t: "Proyección " + mcl(mes), cls: "st" },
-        { t: "Cuota" }, { t: "% proyección" }, ...rec.map(m => ({ t: "Proy. vs " + mcl(m) })),
-        ...cerrados.map((m, i) => ({ t: mc(m) + " a la fecha", cls: i ? "" : "corte" })), { t: mc(mes) + " a la fecha", cls: nC ? "st" : "st corte" },
-        { t: "Objetivo a la fecha" }, { t: "Dif." }, { t: "% vs objetivo" }, ...rec.map(m => ({ t: "Var. vs " + mcl(m) }))]];
+        [...cerrados.map(m => ({ t: mc(m) })), { t: "Por día de venta" }, { t: "Proyección " + mcl(mes), cls: "st" },
+        { t: "Cuota" }, { t: "% proyección" }, ...rec.map(m => ({ t: "vs " + mcl(m) })),
+        ...cerrados.map((m, i) => ({ t: mc(m), cls: i ? "" : "corte" })), { t: mc(mes), cls: nC ? "st" : "st corte" },
+        { t: "Objetivo" }, { t: "Dif." }, { t: "% vs objetivo" }, ...rec.map(m => ({ t: "vs " + mcl(m) }))]];
       const varC = (a, v, cls) => v >= 3 || cls === "total" ? vcel(varP(a, v)) : { t: "—" };
       const linea = (nombre, b, cls) => {
         const o = Math.round(b.cuota * fracHoy);
@@ -549,7 +549,7 @@
       const total = bloque(listas, U.reduce((a, u) => a + u.cuota, 0));
       const filas = jerarquia(listas, (k, sb, p) => linea(k, bloque(sb, conCuotaE ? cuotaDe(p) : 0)),
         (sb) => sb.A.length, segOk && conCuotaE ? U : []).concat([linea("Total", total, "total")]);
-      cuerpoT.replaceChildren(tabla("n", cab, filas));
+      cuerpoT.replaceChildren(tabla("n ajusta", cab, filas));
       nota.textContent = (enMes ? "Corte de " + { inst: "instaladas", vent: "ventas", pre: "preventas del SIG" }[et] + ": " + ddmm(mes, dia) + " " + hhmm(ct) + (parcial ? " (día en curso: no entra al ritmo)" : "") + ". " : "") +
         "Cuota y objetivo a la fecha: la cuota de instaladas (en ventas y preventas, como referencia), repartida en días de venta hasta el " + ddmm(mes, ult) + ". " +
         "Proyección: lo que va del mes más el ritmo de los " + diasComp + " días de venta completos por los " + diasResto + " que faltan (lunes a sábado sin feriados). " +
