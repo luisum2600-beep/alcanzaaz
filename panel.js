@@ -524,24 +524,27 @@
         return { act, proy, cuota, cer: cerrados.map(m => sb["C" + m].length), alt: cerrados.map(m => sb["H" + m].length), ritmo: diasComp ? comp / diasComp : 0 };
       };
       const conCuotaE = true;  // misma forma en las tres etapas: la cuota es la de instaladas y en ventas y preventas sirve de referencia
+      // primero todo el mes completo (meses cerrados, proyección y sus variaciones), luego todo el avance a la fecha (misma altura)
       const nC = cerrados.length, rec = cerrados.slice().reverse(), mc = m => MESC[parte(m)[1]], mcl = m => mc(m).toLowerCase();
-      const cab = [[{ t: nomCol(), cls: "izq", rows: 2 }, { t: "Avance a la fecha" + (enMes ? " · " + ddmm(mes, dia) + " " + hhmm(ct) : ""), span: 4 + 2 * nC, cls: "st" },
-        { t: "Mes completo", span: 4 + 2 * nC }],
-        [{ t: mc(mes) + " a la fecha", cls: "st" }, { t: "Objetivo a la fecha" }, { t: "Dif." }, { t: "% vs objetivo" },
-        ...rec.flatMap(m => [{ t: mc(m) + " a la fecha" }, { t: "Var. " + mcl(m) }]),
-        { t: "Por día de venta" }, { t: "Proyección " + mcl(mes), cls: "st" }, { t: "Cuota" }, { t: "% proyección" },
-        ...rec.flatMap(m => [{ t: mc(m) + " cerrado" }, { t: "Var. " + mcl(m) }])]];
+      const cab = [[{ t: nomCol(), cls: "izq", rows: 2 }, { t: "Mes completo", span: 2 * nC + 4 },
+        { t: "Avance a la fecha" + (enMes ? " · " + ddmm(mes, dia) + " " + hhmm(ct) : ""), span: 2 * nC + 4, cls: "st" }],
+        [...cerrados.map(m => ({ t: mc(m) + " (cerrado)" })), { t: "Por día de venta" }, { t: "Proyección " + mcl(mes), cls: "st" },
+        { t: "Cuota" }, { t: "% proyección" }, ...rec.map(m => ({ t: "Proy. vs " + mcl(m) })),
+        ...cerrados.map(m => ({ t: mc(m) + " a la fecha" })), { t: mc(mes) + " a la fecha", cls: "st" },
+        { t: "Objetivo a la fecha" }, { t: "Dif." }, { t: "% vs objetivo" }, ...rec.map(m => ({ t: "Var. vs " + mcl(m) }))]];
       const varC = (a, v, cls) => v >= 3 || cls === "total" ? vcel(varP(a, v)) : { t: "—" };
       const linea = (nombre, b, cls) => {
-        const o = Math.round(b.cuota * fracHoy), alt = b.alt.slice().reverse(), cer = b.cer.slice().reverse();
+        const o = Math.round(b.cuota * fracHoy);
         return fila([{ t: nombre, cls: "izq" },
+          ...b.cer.map(v => ({ t: n0(v), cls: "tenue" })),
+          { t: b.ritmo ? b.ritmo.toFixed(1) : "—" }, { t: n0(b.proy), cls: "st" },
+          { t: b.cuota ? n0(Math.round(b.cuota)) : "—" }, { t: b.cuota ? pc(b.proy / b.cuota) : "—", cls: "pill " + tono(b.cuota ? b.proy / b.cuota : null) },
+          ...b.cer.slice().reverse().map(v => varC(b.proy, v, cls)),
+          ...b.alt.map(v => ({ t: n0(v), cls: "tenue" })),
           { t: n0(b.act), cls: "st" }, { t: b.cuota ? n0(o) : "—" },
           { t: b.cuota ? sg(b.act - o) : "", cls: b.cuota ? (b.act >= o ? "ok" : "mal") : "" },
           { t: b.cuota && o ? pc(b.act / o) : "—", cls: "pill " + tono(b.cuota && o ? b.act / o : null) },
-          ...alt.flatMap(v => [{ t: n0(v), cls: "tenue" }, varC(b.act, v, cls)]),
-          { t: b.ritmo ? b.ritmo.toFixed(1) : "—" }, { t: n0(b.proy), cls: "st" },
-          { t: b.cuota ? n0(Math.round(b.cuota)) : "—" }, { t: b.cuota ? pc(b.proy / b.cuota) : "—", cls: "pill " + tono(b.cuota ? b.proy / b.cuota : null) },
-          ...cer.flatMap(v => [{ t: n0(v), cls: "tenue" }, varC(b.proy, v, cls)])], cls);
+          ...b.alt.slice().reverse().map(v => varC(b.act, v, cls))], cls);
       };
       const total = bloque(listas, U.reduce((a, u) => a + u.cuota, 0));
       const filas = jerarquia(listas, (k, sb, p) => linea(k, bloque(sb, conCuotaE ? cuotaDe(p) : 0)),
