@@ -56,9 +56,9 @@
       return { dim: dims[v], tv, ti, e, d: B.distritos[d] || "Sin dato", t: B.tarifas[t] === "SIN DATO" ? "Sin plan aún (por instalar)" : B.tarifas[t], o: B.origenes[o], red: p ? "Pangea" : "Fiberlux", c,
                vm: mk(a.y, a.m), vd: a.d, vh: a.h, vmin: a.h * 60 + a.mi, vw: dow(mk(a.y, a.m), a.d), iw: b ? dow(mk(b.y, b.m), b.d) : null, im: b ? mk(b.y, b.m) : null, idd: b ? b.d : null, ih: b ? b.h : null, imin: b ? b.h * 60 + b.mi : null };
     });
-    const pre = (B.pre || []).map(([v, tr, ev, ec, sc, fi, mo, cl, tval, tobs, xe, tcu = -1, tci = -1, tin = -1, rp = 0]) => {
+    const pre = (B.pre || []).map(([v, tr, ev, ec, sc, fi, mo, cl, tval, tobs, xe, tcu = -1, tci = -1, tin = -1, rp = 0, rg = 0]) => {
       const a = fh(tr);
-      return { dim: dims[v], tr, ev, ec, sc, fi, tcu, tci, tin, rp, mo: (B.motivos_pre || [])[mo] || "", gm: (B.grupos_mo || [])[mo] || "", xe: (B.excepciones_pre || [])[xe] || "", gx: (B.grupos_ex || [])[xe] || "", cl, tval, tobs, vm: mk(a.y, a.m), vd: a.d, vh: a.h, vmin: a.h * 60 + a.mi, vw: dow(mk(a.y, a.m), a.d) };
+      return { dim: dims[v], tr, ev, ec, sc, fi, tcu, tci, tin, rp, rg, mo: (B.motivos_pre || [])[mo] || "", gm: (B.grupos_mo || [])[mo] || "", xe: (B.excepciones_pre || [])[xe] || "", gx: (B.grupos_ex || [])[xe] || "", cl, tval, tobs, vm: mk(a.y, a.m), vd: a.d, vh: a.h, vmin: a.h * 60 + a.mi, vw: dow(mk(a.y, a.m), a.d) };
     });
     const mesesPre = [...new Set(pre.map(f => f.vm))].sort();
     return { B, dims, filas, pre, mesesPre, ci: fh(B.corte_inst), cv: fh(B.corte_venta), cp: B.corte_pre !== undefined ? fh(B.corte_pre) : null };
@@ -1332,14 +1332,17 @@
       const pesoD = x => x.fn(todoS)[0];
       for (const g of [...op.detalle].filter(g2 => pesoD(g2) > 0).sort((x, y) => pesoD(y) - pesoD(x))) {
         const hijos = (g.hijos || []).filter(h => pesoD(h) > 0).sort((x, y) => pesoD(y) - pesoD(x));
-        if (filaD(g.nombre, g.fn, 0, "det › " + g.nombre, hijos.length > 0)) for (const h of hijos) filaD(h.nombre, h.fn, 1, "det › " + g.nombre + " › " + h.nombre, false);
+        if (filaD(g.nombre, g.fn, 0, "det › " + g.nombre, hijos.length > 0)) for (const h of hijos) {
+          const nietos = (h.hijos || []).filter(n => pesoD(n) > 0).sort((x, y) => pesoD(y) - pesoD(x)), idh = "det › " + g.nombre + " › " + h.nombre;
+          if (filaD(h.nombre, h.fn, 1, idh, nietos.length > 0)) for (const n of nietos) filaD(n.nombre, n.fn, 2, idh + " › " + n.nombre, false);
+        }
       }
       filaD("Total " + pr.nombre.toLowerCase(), pr.fn, 0, "det › total", false, "total");
       tbDet = tabla("n pn-horiz pn-mot", cabT(op.nomDetalle || "Motivo", op.casosDetalle || "Casos"), filasD);
       requestAnimationFrame(() => { const w = tbDet.parentElement; if (w) w.scrollLeft = w.scrollWidth; });
       titDet = (op.tituloDetalle || "Por qué") + " por " + NOM_T[gr][0] + " · " + (selT ? selT.id : "todos");
       notaDet = "Cada celda: " + den + " con ese motivo sobre todas las " + den + " del " + NOM_T[gr][0] + " (los motivos suman el total). Rojo: más alto que el promedio de ese mismo motivo; verde: más bajo. " +
-        (selT ? "Mirando solo " + selT.id + ": haz clic en Total, en la tabla de arriba, para volver a ver todo." : "Haz clic en el nombre de un canal, jefe, supervisor o vendedor en la tabla de arriba para ver solo sus motivos.");
+        "Dentro de un motivo, las reglas de admisión que marcó el SIG: una preventa puede tener varias, por eso no suman el motivo. " + (selT ? "Mirando solo " + selT.id + ": haz clic en Total, en la tabla de arriba, para volver a ver todo." : "Haz clic en el nombre de un canal, jefe, supervisor o vendedor en la tabla de arriba para ver solo sus motivos.");
     }
     // lectura: el último periodo cerrado y maduro contra su referencia (día: el mismo día de la semana de las 4 semanas anteriores)
     const leer = [], val = k => tasa(grupos.get(k), pr.fn), nomP = NOM_T[gr], art = { dia: ["los", "últimos"], sem: ["las", "últimas"], mes: ["los", "últimos"] }[gr];
@@ -1690,7 +1693,11 @@
     const detDe = (filtro, grupoDe, motivoDe) => { const m = new Map();
       for (const f of base) if (filtro(f)) { const g = grupoDe(f); if (!m.has(g)) m.set(g, new Set()); m.get(g).add(motivoDe(f)); }
       return [...m].map(([g, ms]) => ({ nombre: g, fn: l => [l.filter(f => filtro(f) && grupoDe(f) === g).length, l.length],
-        hijos: [...ms].map(mo => ({ nombre: mo, fn: l => [l.filter(f => filtro(f) && grupoDe(f) === g && motivoDe(f) === mo).length, l.length] })) })); };
+        hijos: [...ms].map(mo => { const enMo = f => filtro(f) && grupoDe(f) === g && motivoDe(f) === mo;
+          // reglas de admisión que el SIG anotó (una preventa puede tener varias: no suman el motivo)
+          const rgs = (X.B.reglas_pre || []).map((r, i) => [r, 2 ** i]).filter(([, b2]) => base.some(f => enMo(f) && (f.rg & b2)));
+          return { nombre: mo, fn: l => [l.filter(enMo).length, l.length],
+                   hijos: rgs.map(([r, b2]) => ({ nombre: "Regla: " + r, fn: l => [l.filter(f => enMo(f) && (f.rg & b2)).length, l.length] })) }; }) })); };
     const detalle = vista === "rech" ? detDe(f => f.ev === 3, f => f.gm || "Sin motivo anotado", f => f.mo || "Sin motivo anotado")
       : vista === "obs" ? detDe(f => f.mo && !INF.has(f.mo), f => f.gm || "Otros", f => f.mo) : detDe(f => !!f.xe, f => f.gx, f => f.xe);
     const TD = tendencia({ detalle, nomDetalle: vista === "exc" ? "Excepción" : "Motivo", casosDetalle: vista === "rech" ? "Rechazadas" : vista === "obs" ? "Observadas" : "Con excepción",
