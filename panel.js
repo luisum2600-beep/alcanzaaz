@@ -445,42 +445,71 @@
         (prevI.length || prevV.length ? " Meses anteriores a la misma altura: los primeros " + aI.n + " días de venta, hasta la misma hora del corte. Octubre no tiene instaladas completas en la base." : "") :
       "La cuota cargada es la de " + MESL[parte(X.B.mes)[1]] + "; en otros meses se muestran solo los resultados.";
     // una sola tabla (pedido de Luis, 07.12): la de proyección contra meses cerrados; sin cuota, la de resultados
-    if (conCuota) cuerpo.append(proyeccionCerrados(mes, U, cuotaDe, segOk, ult >= 1 ? nVenta(mes, 1, ult) / nMes : 0, ult));
+    const diaCaja = c("div");
+    if (conCuota) cuerpo.append(proyeccionCerrados(mes, U, cuotaDe, segOk, ult >= 1 ? nVenta(mes, 1, ult) / nMes : 0, ult, et => diaADia(diaCaja, mes, U, et)));
     else cuerpo.append(tarjeta("Resultados por " + nomSeg().toLowerCase(), tabla("n", cab, filasT), notaSeg));
-    // día a día contra el objetivo: los días en columnas y, debajo, el gráfico acumulado
-    if (conCuota && ok) {
-      const cuotaT = U.reduce((a, u) => a + u.cuota, 0), porDia = cuotaT / nMes;
-      const dI = contar(I, f => f.idd);
-      const dias = []; for (let d = S.d1; d <= S.d2; d++) dias.push(d);
-      let oa = 0, ia = 0;
-      const col = dias.map(d => {
-        const o = esVenta(mes, d) ? porDia : 0; oa += o;
-        const hay = d <= ult, v = hay ? (dI.get(d) || 0) : null; if (hay) ia += v;
-        return { d, o, hay, v, oa, ia, dom: !esVenta(mes, d) };
-      });
-      const cls = (x, extra) => (x.dom ? "dom " : "") + (extra || "");
-      const signo = (a, b) => a >= b ? "ok" : "mal";
-      const filaM = (nombre, f, clsFila) => fila([{ t: nombre, cls: "izq" }, ...col.map(f)], clsFila);
-      const totInst = col.filter(x => x.hay).reduce((a, x) => a + x.v, 0);
-      const filasD = [
-        filaM("Objetivo", x => ({ t: x.o ? n0(Math.round(x.o)) : "", cls: cls(x) })),
-        filaM("Instaladas", x => ({ t: x.hay ? n0(x.v) : "", cls: cls(x, "st") })),
-        filaM("Dif.", x => ({ t: x.hay && x.o ? sg(x.v - Math.round(x.o)) : "", cls: cls(x, x.hay && x.o ? signo(x.v, Math.round(x.o)) : "") })),
-        filaM("Objetivo acum.", x => ({ t: n0(Math.round(x.oa)), cls: cls(x, "tenue") })),
-        filaM("Instaladas acum.", x => ({ t: x.hay ? n0(x.ia) : "", cls: cls(x, "st") })),
-        filaM("Dif. acum.", x => ({ t: x.hay ? sg(x.ia - Math.round(x.oa)) : "", cls: cls(x, x.hay ? signo(x.ia, Math.round(x.oa)) : "") })),
-        filaM("% de la cuota", x => ({ t: x.hay && cuotaT ? pc(x.ia / cuotaT) : "", cls: cls(x) }), "total")];
-      filasD.forEach((f, i) => f.celdas.push(i === 0 ? { t: n0(Math.round(oa)), cls: "st" } : i === 1 ? { t: n0(totInst), cls: "st" } :
-        i === 2 ? { t: sg(totInst - Math.round(col.filter(x => x.hay).reduce((a, x) => a + x.o, 0))), cls: "st" } : i === 6 ? { t: pc(cuotaT ? totInst / cuotaT : null) } : { t: "" }));
-      const cabD = [[{ t: nombreMes(mes), cls: "izq" }, ...col.map(x => ({ t: DS[dow(mes, x.d)] + " " + x.d + (parcial && x.d === dia ? "*" : ""), cls: x.dom ? "dom" : "" })), { t: "Mes", cls: "st" }]];
-      cuerpo.append(tarjeta("Día a día contra el objetivo", tabla("i pn-horiz", cabD, filasD),
-        "Objetivo: la cuota repartida en días de venta (lunes a sábado sin feriados)." + (parcial ? " * Día en curso: aún no cierra." : "")));
-      // gráfico acumulado, debajo
-      const et = [], vo = [], vi = []; let a1 = 0, a2 = 0;
-      for (let d = S.d1; d <= S.d2; d++) { a1 += esVenta(mes, d) ? porDia : 0; et.push(String(d)); vo.push(Math.round(a1)); if (d <= ult) { a2 += dI.get(d) || 0; vi.push(a2); } else vi.push(null); }
-      cuerpo.append(tarjeta("Instaladas acumuladas contra el objetivo", lineas([{ vals: vo, color: "#B88A0B", nombre: "Objetivo acumulado", guiones: "5 4" },
-        { vals: vi, color: "#443F8F", nombre: "Instaladas acumuladas", punto: true, rotular: true, ancho: 2.5 }], et, 300)));
-    }
+    if (conCuota) cuerpo.append(diaCaja);
+  }
+
+  // ---------------------------------------------------------------- cuota por etapa
+  // La cuota cargada es de instaladas. Ventas = instaladas ÷ 0.9 (Operaciones: el 90% de lo vendido se instala).
+  // Preventas = ventas ÷ la tasa de preventa a venta del canal en los 3 meses cerrados. Canales que no pasan por el SIG
+  // (menos de 30 preventas en esos meses, como Otros): sin cuota de preventas.
+  const VENTA_INST = 0.9;
+  let tasasPV = null, tasasDe = null;
+  function tasaPreVenta() {
+    if (tasasDe === X) return tasasPV;
+    const set = new Set(X.mesesPre.filter(m => m < X.B.mes).slice(-3)), pv = {}, vv = {};
+    for (const f of X.pre) if (set.has(f.vm)) pv[f.dim.canal] = (pv[f.dim.canal] || 0) + 1;
+    for (const f of X.filas) if (f.e !== 2 && set.has(f.vm)) vv[f.dim.canal] = (vv[f.dim.canal] || 0) + 1;
+    tasasPV = {};
+    for (const k in pv) if (pv[k] >= 30 && vv[k] && vv[k] <= pv[k]) tasasPV[k] = vv[k] / pv[k];
+    tasasDe = X;
+    return tasasPV;
+  }
+  const factorEtapa = (et, canal) => et === "inst" ? 1 : et === "vent" ? 1 / VENTA_INST : (tasaPreVenta()[canal] ? 1 / VENTA_INST / tasaPreVenta()[canal] : 0);
+  const cuotaEtapa = (U, et, path) => (path ? U.filter(u => cumple(u, path)) : U).reduce((a, u) => a + u.cuota * factorEtapa(et, u.canal), 0);
+  const NOM_ET = { inst: "Instaladas", vent: "Ventas", pre: "Preventas" };
+
+  // día a día contra el objetivo de la etapa elegida: los días en columnas y, debajo, el gráfico acumulado
+  function diaADia(caja, mes, U, et) {
+    const nMes = nVenta(mes, 1, diasMes(mes));
+    const ct = et === "inst" ? X.ci : et === "vent" ? X.cv : X.cp;
+    const enMes = ct && mk(ct.y, ct.m) === mes;
+    const ult = enMes ? Math.min(S.d2, ct.d) : S.d2, parcial = enMes && ct.h < 20 && ult === ct.d;
+    const lista = et === "inst" ? insts() : et === "vent" ? ventas() :
+      X.pre.filter(f => f.vm === mes && f.vd >= S.d1 && f.vd <= S.d2 && okDia(f.vm, f.vd) && okHora(f.vmin) && okW(f.vw) && pasa(f.dim));
+    const dI = contar(lista, f => et === "inst" ? f.idd : f.vd);
+    const cuotaT = cuotaEtapa(U, et, null), porDia = cuotaT / nMes, nom = NOM_ET[et];
+    const dias = []; for (let d = S.d1; d <= S.d2; d++) dias.push(d);
+    let oa = 0, ia = 0;
+    const col = dias.map(d => {
+      const o = esVenta(mes, d) ? porDia : 0; oa += o;
+      const hay = d <= ult, v = hay ? (dI.get(d) || 0) : null; if (hay) ia += v;
+      return { d, o, hay, v, oa, ia, dom: !esVenta(mes, d) };
+    });
+    const cls = (x, extra) => (x.dom ? "dom " : "") + (extra || "");
+    const signo = (a, b) => a >= b ? "ok" : "mal";
+    const filaM = (nombre, f, clsFila) => fila([{ t: nombre, cls: "izq" }, ...col.map(f)], clsFila);
+    const tot = col.filter(x => x.hay).reduce((a, x) => a + x.v, 0);
+    const filasD = [
+      filaM("Objetivo", x => ({ t: x.o ? n0(Math.round(x.o)) : "", cls: cls(x) })),
+      filaM(nom, x => ({ t: x.hay ? n0(x.v) : "", cls: cls(x, "st") })),
+      filaM("Dif.", x => ({ t: x.hay && x.o ? sg(x.v - Math.round(x.o)) : "", cls: cls(x, x.hay && x.o ? signo(x.v, Math.round(x.o)) : "") })),
+      filaM("Objetivo acum.", x => ({ t: n0(Math.round(x.oa)), cls: cls(x, "tenue") })),
+      filaM(nom + " acum.", x => ({ t: x.hay ? n0(x.ia) : "", cls: cls(x, "st") })),
+      filaM("Dif. acum.", x => ({ t: x.hay ? sg(x.ia - Math.round(x.oa)) : "", cls: cls(x, x.hay ? signo(x.ia, Math.round(x.oa)) : "") })),
+      filaM("% de la cuota", x => ({ t: x.hay && cuotaT ? pc(x.ia / cuotaT) : "", cls: cls(x) }), "total")];
+    filasD.forEach((f, i) => f.celdas.push(i === 0 ? { t: n0(Math.round(oa)), cls: "st" } : i === 1 ? { t: n0(tot), cls: "st" } :
+      i === 2 ? { t: sg(tot - Math.round(col.filter(x => x.hay).reduce((a, x) => a + x.o, 0))), cls: "st" } : i === 6 ? { t: pc(cuotaT ? tot / cuotaT : null) } : { t: "" }));
+    const cabD = [[{ t: nombreMes(mes), cls: "izq" }, ...col.map(x => ({ t: DS[dow(mes, x.d)] + " " + x.d + (parcial && x.d === ct.d ? "*" : ""), cls: x.dom ? "dom" : "" })), { t: "Mes", cls: "st" }]];
+    const et_ = [], vo = [], vi = []; let a1 = 0, a2 = 0;
+    for (let d = S.d1; d <= S.d2; d++) { a1 += esVenta(mes, d) ? porDia : 0; et_.push(String(d)); vo.push(Math.round(a1)); if (d <= ult) { a2 += dI.get(d) || 0; vi.push(a2); } else vi.push(null); }
+    caja.replaceChildren(
+      tarjeta("Día a día contra el objetivo · " + nom, tabla((et === "inst" ? "i" : et === "vent" ? "v" : "p") + " pn-horiz", cabD, filasD),
+        "Objetivo: la cuota de " + nom.toLowerCase() + " (" + n0(Math.round(cuotaT)) + ") repartida en días de venta (lunes a sábado sin feriados)." + (parcial ? " * Día en curso: aún no cierra." : "")),
+      tarjeta(nom + " acumuladas contra el objetivo", lineas([{ vals: vo, color: "#B88A0B", nombre: "Objetivo acumulado", guiones: "5 4" },
+        { vals: vi, color: "#443F8F", nombre: nom + " acumuladas", punto: true, rotular: true, ancho: 2.5 }], et_, 300)));
   }
 
   // ---------------------------------------------------------------- proyección del mes contra meses cerrados
@@ -489,7 +518,7 @@
   // Respeta los filtros de canal, jefe, supervisor y vendedor; no los de días, día de la semana ni hora (se mira el mes entero).
   const ETAPAS = { inst: "Instaladas", vent: "Ventas", pre: "Preventas (SIG)" };
   let etapaProy = "inst";
-  function proyeccionCerrados(mes, U, cuotaDe, segOk, fracHoy, ult) {
+  function proyeccionCerrados(mes, U, cuotaDe, segOk, fracHoy, ult, alCambiar) {
     const caja = c("div");
     const sel = c("select", "pn-sel");
     Object.entries(ETAPAS).forEach(([k, t]) => { const o = c("option", null, t); o.value = k; if (k === etapaProy) o.selected = true; sel.append(o); });
@@ -547,21 +576,23 @@
           { t: b.cuota ? n0(Math.round(b.cuota)) : "—" }, { t: b.cuota ? pc(b.proy / b.cuota) : "—", cls: "pill " + tono(b.cuota ? b.proy / b.cuota : null) },
           ...b.cer.slice().reverse().map(v => varC(b.proy, v, cls))], cls);
       };
-      const total = bloque(listas, U.reduce((a, u) => a + u.cuota, 0));
-      const filas = jerarquia(listas, (k, sb, p) => linea(k, bloque(sb, conCuotaE ? cuotaDe(p) : 0)),
+      const total = bloque(listas, cuotaEtapa(U, et, null));
+      const filas = jerarquia(listas, (k, sb, p) => linea(k, bloque(sb, segOk ? cuotaEtapa(U, et, p) : 0)),
         (sb) => sb.A.length, segOk && conCuotaE ? U : []).concat([linea("Total", total, "total")]);
       cuerpoT.replaceChildren(tabla("n ajusta", cab, filas));
       nota.textContent = (enMes ? "Corte de " + { inst: "instaladas", vent: "ventas", pre: "preventas del SIG" }[et] + ": " + ddmm(mes, dia) + " " + hhmm(ct) + (parcial ? " (día en curso: no entra al ritmo)" : "") + ". " : "") +
-        "Cuota y objetivo a la fecha: la cuota de instaladas (en ventas y preventas, como referencia), repartida en días de venta hasta el " + ddmm(mes, ult) + ". " +
+        "Cuota de la etapa: instaladas, la cargada; ventas, instaladas ÷ 0.9; preventas, ventas ÷ la tasa de preventa a venta de cada canal en los 3 meses cerrados (" +
+          Object.entries(tasaPreVenta()).map(([k, v]) => k + " " + pc(v)).join(", ") + "; sin SIG, sin cuota de preventas). Objetivo a la fecha: esa cuota repartida en días de venta hasta el " + ddmm(mes, ult) + ". " +
         "Proyección: lo que va del mes más el ritmo de los " + diasComp + " días de venta completos por los " + diasResto + " que faltan (lunes a sábado sin feriados). " +
         (enMes ? "Avance: los meses anteriores a la misma altura (los primeros " + nA + " días de venta, hasta la misma hora). " : "") +
         "Mes completo: la proyección contra cada mes cerrado completo" + (esI ? "; septiembre usa las ventas desde agosto para tener sus instaladas completas" : "") + ". Respeta los filtros de canal, jefe, supervisor y vendedor; no los de días ni hora.";
     };
     const nota = c("div", "pn-nota-in");
-    sel.addEventListener("change", () => { etapaProy = sel.value; pintar(); });
+    sel.addEventListener("change", () => { etapaProy = sel.value; pintar(); if (alCambiar) alCambiar(etapaProy); });
     const barra = c("div", "pn-barra-sel"); barra.append(c("span", null, "Etapa "), sel);
     caja.append(barra, cuerpoT, nota);
     pintar();
+    if (alCambiar) alCambiar(etapaProy);
     return tarjeta("Avance y proyección del mes", caja, null);
   }
 
