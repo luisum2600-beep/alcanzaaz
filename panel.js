@@ -1801,13 +1801,17 @@
   }
 
   // ---- tiempos por etapa: todas las preventas que pasaron por cada paso, se hayan instalado o no
+  // el flujo: desde el registro la preventa se valida directo (A) o pasa por una observación, se corrige y se valida (B)
+  const obsF = f => f.tobs >= 0 && f.tobs >= f.tr;
   const ETAPAS_T = [
-    ["val", "Registro → validación", "validadas", f => f.tval >= f.tr && f.tr >= 0 ? (f.tval - f.tr) / 60 : null],
-    ["obs", "Registro → observación", "observadas", f => f.tobs >= f.tr && f.tr >= 0 ? (f.tobs - f.tr) / 60 : null],
-    ["cupo", "Validación → cupo asignado", "con cupo", f => f.tcu >= f.tval && f.tval >= 0 ? (f.tcu - f.tval) / 60 : null],
-    ["cita", "Cupo → cita programada", "con cita", f => f.tci >= f.tcu && f.tcu >= 0 ? (f.tci - f.tcu) / 60 : null],
-    ["inst", "Cita → instalación", "instaladas", f => f.tin >= 0 && f.tci >= 0 && f.tin - f.tci >= -1440 ? (f.tin - f.tci) / 60 : null],
-    ["total", "Registro → instalación (punta a punta)", "instaladas", f => f.tin >= f.tr && f.tr >= 0 ? (f.tin - f.tr) / 60 : null]];
+    ["val", "1. Registro → validación (los dos caminos)", "validadas", f => f.tval >= f.tr && f.tr >= 0 ? (f.tval - f.tr) / 60 : null, 0],
+    ["dir", "A. Validada directa, sin observación", "validadas a la primera", f => f.tval >= f.tr && f.tr >= 0 && !obsF(f) ? (f.tval - f.tr) / 60 : null, 1],
+    ["obs", "B1. Registro → observación de la mesa", "observadas", f => obsF(f) ? (f.tobs - f.tr) / 60 : null, 1],
+    ["corr", "B2. Observación → validación (corrige y se revisa de nuevo)", "observadas y luego validadas", f => obsF(f) && f.tval >= f.tobs ? (f.tval - f.tobs) / 60 : null, 1],
+    ["cupo", "2. Validación → cupo asignado", "con cupo", f => f.tcu >= f.tval && f.tval >= 0 ? (f.tcu - f.tval) / 60 : null, 0],
+    ["cita", "3. Cupo → cita programada", "con cita", f => f.tci >= f.tcu && f.tcu >= 0 ? (f.tci - f.tcu) / 60 : null, 0],
+    ["inst", "4. Cita → instalación", "instaladas", f => f.tin >= 0 && f.tci >= 0 && f.tin - f.tci >= -1440 ? (f.tin - f.tci) / 60 : null, 0],
+    ["total", "Registro → instalación (punta a punta)", "instaladas", f => f.tin >= f.tr && f.tr >= 0 ? (f.tin - f.tr) / 60 : null, 0]];
   function tiemposEtapa() {
     const fmtH = v => v === null || v === undefined || !isFinite(v) ? "—" : (Math.abs(v) < 10 ? v.toFixed(1) : n0(Math.round(v))) + " h";
     const selC = S.selT && S.selT.pag === S.pag ? S.selT : null;
@@ -1816,11 +1820,11 @@
     if (!base.length) return [];
     const et = S.etapaT || "val";
     const q = (v, p2) => { const i = (v.length - 1) * p2, a = Math.floor(i), b = Math.ceil(i); return v[a] + (v[b] - v[a]) * (i - a); };
-    const filas = ETAPAS_T.map(([k, nom, quienes, fn]) => {
+    const filas = ETAPAS_T.map(([k, nom, quienes, fn, sub]) => {
       const v = base.map(fn).filter(x => x !== null).sort((a, b) => a - b), n = v.length;
       const cel = n ? [q(v, 0.25), q(v, 0.5), v.reduce((a, b) => a + b, 0) / n, q(v, 0.75), q(v, 0.95)] : [null, null, null, null, null];
-      return fila([{ t: nom, cls: "izq" }, { t: n0(n) + " " + quienes, cls: "st" }, ...cel.map((x, i) => ({ t: fmtH(x), cls: i === 1 ? "st" : i === 2 && n && cel[2] - cel[1] > 6 ? "medio" : "" }))],
-        k === et ? "elegida" : "");
+      return fila([{ t: (sub ? "   " : "") + nom, cls: "izq" + (sub ? " paso" : "") }, { t: n0(n) + " " + quienes, cls: "st" }, ...cel.map((x, i) => ({ t: fmtH(x), cls: i === 1 ? "st" : i === 2 && n && cel[2] - cel[1] > 6 ? "medio" : "" }))],
+        ((sub ? "sub n1" : k === "total" ? "total" : "n0") + (k === et ? " elegida" : "")).trim());
     });
     const cab = [[{ t: "Etapa", cls: "izq" }, { t: "Preventas que la pasaron", cls: "st" }, { t: "Q1 (25%)" }, { t: "Mediana", cls: "st" }, { t: "Media" }, { t: "Q3 (75%)" }, { t: "El 5% más lento, desde" }]];
     const sel = c("div", "pn-chips pn-vistas"); sel.append(c("span", "pn-chips-t", "Ver la forma de"));
@@ -1831,7 +1835,7 @@
     const per = msP.length > 1 ? "preventas de " + MESC[parte(msP[0])[1]].toLowerCase() + " a " + MESC[parte(msP[msP.length - 1])[1]].toLowerCase() : msP.length ? "preventas de " + nombreMes(msP[0]).toLowerCase() : "";
     return [tarjeta("Tiempos por etapa · " + per + (selC ? " · " + selC.id : ""), [tabla("n", cab, filas), sel, ...forma],
       "Cada etapa con todas las preventas que la pasaron, se hayan instalado o no (por eso cada fila tiene su propia cantidad). Se toman las preventas registradas en los meses y días del filtro. " +
-      "Registro → observación: hasta que la mesa la devolvió para corregir. Cupo → cita: la cita puede ser futura (preventas aún por instalar). Cita → instalación: negativo si se instaló antes de que empiece su horario. " +
+      "Desde el registro hay dos caminos: A, la mesa la valida directo; B, la observa (B1), el vendedor corrige y se valida (B2). La fila 1 junta los dos; las que el SIG observó después de validarlas no entran ni en A ni en B2. La fecha de observación es la que guarda el SIG (la última, si se observó más de una vez). Cupo → cita: la cita puede ser futura (preventas aún por instalar). Cita → instalación: negativo si se instaló antes de que empiece su horario. " +
       "Horas reloj. Media en ámbar: la cola de casos largos la aleja de la mediana. Abajo, la forma de la etapa elegida (" + nomE.toLowerCase() + ").")];
   }
 
