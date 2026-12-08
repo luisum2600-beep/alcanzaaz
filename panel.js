@@ -1260,9 +1260,14 @@
     }
     const den = op.den.toLowerCase();
     const madL = l => { if (!op.pendientes) return true; const y = pr.fn(l)[1]; return !y || op.pendientes(l) / y < 0.1; };
+    const verQ = !!S.verQ;
     const celdaT = (l, fn, refR, minN) => {
       const [x, y] = fn(l), p = y ? x / y : null, md = madL(l), vale = y >= minN && md;
-      return y ? { t: pc(p), cls: vale ? "" : "tenue", bg: vale ? tonoT(p, refR, op.bajoBueno) : null, tip: n0(x) + " de " + n0(y) + " " + den + (md ? "" : " (aún en revisión)") } : { t: "·", cls: "tenue" };
+      if (!y) return { t: "·", cls: "tenue" };
+      const tip = n0(x) + " de " + n0(y) + " " + den + " (" + pc(p) + ")" + (md ? "" : " (aún en revisión)");
+      // en cantidad (Q): el número de casos; el color sigue marcando si la tasa está peor o mejor que su promedio
+      return verQ ? { t: x ? n0(x) : "·", cls: vale ? "" : "tenue", bg: vale && x ? tonoT(p, refR, op.bajoBueno) : null, tip }
+                  : { t: pc(p), cls: vale ? "" : "tenue", bg: vale ? tonoT(p, refR, op.bajoBueno) : null, tip };
     };
     const filaCeldas = (get, fn, refR) => cols.map(col => {
       let l = col.ks.flatMap(get); if (col.dia) l = l.filter(f => diaK(f) === col.dia);
@@ -1299,13 +1304,21 @@
       const tot = ks.flatMap(k => sb["P" + k]), [a, b] = pr.fn(tot), pt = b ? a / b : null;
       const id = path ? path.map(x => x[1]).join(" › ") : null;
       return fila([{ t: nombre, cls: "izq", sel: op.detalle ? { id, path } : null }, { t: n0(b), cls: "st" }, ...filaCeldas(k => sb["P" + k], pr.fn, ref),
-        { t: pc(pt), cls: "st", bg: b >= 5 && path ? tonoT(pt, ref, op.bajoBueno) : null, tip: n0(a) + " de " + n0(b) }],
+        { t: verQ ? n0(a) : pc(pt), cls: "st", bg: b >= 5 && path ? tonoT(pt, ref, op.bajoBueno) : null, tip: n0(a) + " de " + n0(b) + " (" + pc(pt) + ")" }],
         ((cls || "") + (selT && id === selT.id ? " elegida" : "")).trim());
     };
     const filasT = jerarquia(listas, (k, sb, p) => linea(k, sb, p), sb => ks.reduce((s2, k) => s2 + sb["P" + k].length, 0)).concat([linea("Total", listas, null, "total")]);
     const tb = tabla("n pn-horiz", cabT(nomCol(), op.den), filasT);
     // abrir o cerrar todos a la vez
-    const botP = c("div", "pn-chips pn-vistas");
+    const selQ = () => { const x = c("div", "pn-chips pn-vistas"); x.append(c("span", "pn-chips-t", "Ver en"));
+      for (const [q, txt] of [[false, "%"], [true, "Cantidad"]]) {
+        const b = c("button", verQ === q ? "on" : "", txt); b.type = "button";
+        b.addEventListener("click", () => { S.verQ = q; pintar(); });
+        x.append(b);
+      }
+      return x; };
+    const botP = selQ();
+    botP.append(c("span", "pn-chips-t", " "));
     if (gr !== "dia") for (const [ab, txt] of [[true, "+ Abrir días"], [false, "− Cerrar días"]]) {
       const b = c("button", ks.every(k => diasDeP.has(k) === ab) ? "on" : "", txt); b.type = "button";
       b.addEventListener("click", () => { S.perAb = { ...(S.perAb || {}), ...Object.fromEntries(ks.map(k => [gr + "|" + k, ab])) }; pintar(); });
@@ -1326,7 +1339,7 @@
       const filaD = (rot, fn, nivel, id, hijos, cls) => {
         const [a, b] = fn(todoS), rr = b ? a / b : null, ab = hijos && abierto(id);
         filasD.push(fila([{ t: rot, cls: "izq", nodo: cls === "total" ? undefined : { id, nivel, hijos, ab } }, { t: n0(a), cls: "st" }, ...filaCeldas(getS, fn, rr),
-          { t: pc(rr), cls: "st", tip: n0(a) + " de " + n0(b) + " " + den }], ((cls || "") + (cls === "total" ? "" : nivel ? " sub n" + nivel : " n0") + (ab ? " abierta" : "")).trim()));
+          { t: verQ ? n0(a) : pc(rr), cls: "st", tip: n0(a) + " de " + n0(b) + " " + den + " (" + pc(rr) + ")" }], ((cls || "") + (cls === "total" ? "" : nivel ? " sub n" + nivel : " n0") + (ab ? " abierta" : "")).trim()));
         return ab;
       };
       const pesoD = x => x.fn(todoS)[0];
@@ -1341,7 +1354,7 @@
       tbDet = tabla("n pn-horiz pn-mot", cabT(op.nomDetalle || "Motivo", op.casosDetalle || "Casos"), filasD);
       requestAnimationFrame(() => { const w = tbDet.parentElement; if (w) w.scrollLeft = w.scrollWidth; });
       titDet = (op.tituloDetalle || "Por qué") + " por " + NOM_T[gr][0] + " · " + (selT ? selT.id : "todos");
-      notaDet = "Cada celda: " + den + " con ese motivo sobre todas las " + den + " del " + NOM_T[gr][0] + " (los motivos suman el total). Rojo: más alto que el promedio de ese mismo motivo; verde: más bajo. " +
+      notaDet = (verQ ? "Cada celda: cuántas " + den + " tuvieron ese motivo en el " + NOM_T[gr][0] + " (los motivos suman el total; el color sigue la tasa)." : "Cada celda: " + den + " con ese motivo sobre todas las " + den + " del " + NOM_T[gr][0] + " (los motivos suman el total).") + " Rojo: más alto que el promedio de ese mismo motivo; verde: más bajo. " +
         "Dentro de un motivo, las reglas de admisión que marcó el SIG: una preventa puede tener varias, por eso no suman el motivo. " + (selT ? "Mirando solo " + selT.id + ": haz clic en Total, en la tabla de arriba, para volver a ver todo." : "Haz clic en el nombre de un canal, jefe, supervisor o vendedor en la tabla de arriba para ver solo sus motivos.");
     }
     // lectura: el último periodo cerrado y maduro contra su referencia (día: el mismo día de la semana de las 4 semanas anteriores)
@@ -1400,8 +1413,8 @@
     }
     const nota = "Cada " + nomP[0] + ": " + pr.nombre.toLowerCase() + " sobre las " + den + " de ese " + nomP[0] + (gr === "sem" ? " (lunes a domingo, aunque cruce el mes)" : "") +
       ". Sin punto si hay menos de " + MIN_T + (op.pendientes ? " o si más del 10% sigue en revisión" : "") + ". La escala empieza donde empiezan los datos, para que se vea cuánto se mueve" + (gr === "mes" ? ". * en curso." : "; el " + NOM_T[gr][0] + " en curso no se grafica hasta cerrar.");
-    const notaT = (gr === "dia" ? "" : "Usa + en cada " + nomP[0] + " para ver sus días y − para volver a su total. ") + "Cada celda: % del " + nomP[0] + " (pasa el cursor para ver los casos). Rojo: peor que el total del periodo elegido (" + pc(ref) + "); verde: mejor. Gris: menos de 5 " + den + (op.pendientes ? " o más del 10% aún en revisión (°)" : "") + ". * en curso.";
-    return { graf, grafPartes, tabla: tb, botP, tbDet, titDet, notaDet, leer, nota, notaT, ref, gr, u, refKs, grupos, refTxt };
+    const notaT = (gr === "dia" ? "" : "Usa + en cada " + nomP[0] + " para ver sus días y − para volver a su total. ") + (verQ ? "Cada celda: cuántos casos hubo en el " + nomP[0] + " (pasa el cursor para ver el %); el color sigue la tasa." : "Cada celda: % del " + nomP[0] + " (pasa el cursor para ver los casos).") + " Rojo: peor que el total del periodo elegido (" + pc(ref) + "); verde: mejor. Gris: menos de 5 " + den + (op.pendientes ? " o más del 10% aún en revisión (°)" : "") + ". * en curso.";
+    return { graf, grafPartes, tabla: tb, botP, selQ, tbDet, titDet, notaDet, leer, nota, notaT, ref, gr, u, refKs, grupos, refTxt };
   }
 
   // ---------------------------------------------------------------- página: embudo de validación (preevaluaciones)
@@ -1710,7 +1723,7 @@
       tarjeta(cap(nomV) + porP + perP, [ctrl, TD.graf], TD.nota + (vista === "rech" ? " Las preventas de los últimos días todavía se están revisando: su rechazo puede subir." : "")),
       ...(TD.grafPartes ? [tarjeta((vista === "rech" ? "Por qué se rechaza" : vista === "obs" ? "Por qué se observa" : "Qué excepción se aprueba") + porP, TD.grafPartes, "Cada línea: preventas con ese motivo sobre las preventas del " + NOM_T[TD.gr][0] + ".")] : []),
       tarjeta(cap(nomV) + porP + " · " + nomCol().toLowerCase(), [TD.botP, TD.tabla], TD.notaT + " Haz clic en un nombre para ver abajo sus motivos."),
-      tarjeta(TD.titDet, [TD.tbDet], TD.notaDet));
+      tarjeta(TD.titDet, [TD.selQ(), TD.tbDet], TD.notaDet));
     cuerpo.append(tarjeta("Por qué se rechaza y por qué se observa" + perP, motivosCaja, "Motivos de la mesa agrupados por cercanía. Rechazadas sin motivo anotado: si el cliente no firmó, el motivo es la firma (el sistema las rechaza solo); si firmó, quedan como sin motivo anotado. Debajo de cada barra, sus dos motivos principales."));
   }
 
