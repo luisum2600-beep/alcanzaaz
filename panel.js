@@ -1752,9 +1752,9 @@
     const q = p => { const i = (n - 1) * p, a = Math.floor(i), b = Math.ceil(i); return v[a] + (v[b] - v[a]) * (i - a); };
     const Q1 = q(0.25), MED = q(0.5), Q3 = q(0.75), MEDIA = v.reduce((a, b) => a + b, 0) / n, P95 = q(0.95), P99 = q(0.99);
     const bw = P95 <= 48 ? 2 : P95 <= 120 ? 4 : 8;  // ancho de cada barra en horas
-    const lo = Math.floor(Math.min(0, q(0.01)) / bw) * bw, hi = Math.ceil(P99 / bw) * bw, nb = Math.max(1, Math.round((hi - lo) / bw));
+    const lo = Math.floor(Math.min(0, q(0.01)) / bw) * bw, hi = Math.ceil(P95 / bw) * bw, nb = Math.max(1, Math.round((hi - lo) / bw));  // hasta el 95%: lo demás va en una barra al final
     const cnt = Array(nb).fill(0); let fuera = 0;
-    for (const x of v) { if (x < lo || x >= hi) { fuera++; continue; } cnt[Math.min(nb - 1, Math.floor((x - lo) / bw))]++; }
+    for (const x of v) { if (x >= hi) { fuera++; continue; } cnt[Math.max(0, Math.min(nb - 1, Math.floor((x - lo) / bw)))]++; }
     // curva: densidad suavizada (núcleo gaussiano, ancho de Silverman) en la misma escala de las barras
     const dentro = v.filter(x => x >= lo && x < hi), m = dentro.reduce((a, b) => a + b, 0) / dentro.length;
     const sd = Math.sqrt(dentro.reduce((a, b) => a + (b - m) ** 2, 0) / Math.max(1, dentro.length - 1)) || 1;
@@ -1763,15 +1763,22 @@
       for (const y of dentro) { const z = (x - y) / h; if (z > -4 && z < 4) d += Math.exp(-0.5 * z * z); }
       return [x, d / (h * Math.sqrt(2 * Math.PI)) * bw]; });
     const W = 1100, H = 320, P = { l: 30, r: 20, t: 74, b: 34 };
-    const ymax = Math.max(...cnt, ...curva.map(c2 => c2[1])) * 1.08 || 1;
-    const X = x => P.l + (x - lo) / (hi - lo) * (W - P.l - P.r), Y = y => H - P.b - y / ymax * (H - P.t - P.b);
+    const ymax = Math.max(...cnt, fuera, ...curva.map(c2 => c2[1])) * 1.1 || 1;
+    const hiE = hi + bw * 1.5;  // espacio para la barra de la cola
+    const X = x => P.l + (x - lo) / (hiE - lo) * (W - P.l - P.r), Y = y => H - P.b - y / ymax * (H - P.t - P.b);
     const svg = sv("svg", { viewBox: `0 0 ${W} ${H}`, class: "pn-linea", role: "img" });
     svg.append(sv("line", { x1: P.l, x2: W - P.r, y1: H - P.b, y2: H - P.b, stroke: "#DAD9E8" }));
     cnt.forEach((k, i) => {
       const x0 = X(lo + i * bw), x1 = X(lo + (i + 1) * bw), r = sv("rect", { x: x0 + 1, y: Y(k), width: Math.max(1, x1 - x0 - 2), height: H - P.b - Y(k), fill: "#C9C7E3", rx: 2 });
       const ti = sv("title", {}); ti.textContent = (lo + i * bw) + " a " + (lo + (i + 1) * bw) + " h: " + n0(k) + " instalaciones (" + pc(k / n) + ")"; r.append(ti); svg.append(r);
-      if (k && (x1 - x0) >= 22) { const t = sv("text", { x: (x0 + x1) / 2, y: Y(k) - 4, class: "pn-lx" }); t.textContent = n0(k); svg.append(t); }
+      if (k) { const t = sv("text", { x: (x0 + x1) / 2, y: Y(k) - 4, class: "pn-lx" }); t.textContent = n0(k); svg.append(t); }
     });
+    if (fuera) {  // la cola: todo lo que pasa del 95%
+      const x0 = X(hi + bw * 0.4), x1 = X(hiE), r = sv("rect", { x: x0, y: Y(fuera), width: x1 - x0, height: H - P.b - Y(fuera), fill: "#E8B04B", rx: 2 });
+      const ti = sv("title", {}); ti.textContent = "Más de " + hi + " h: " + n0(fuera) + " instalaciones (" + pc(fuera / n) + ")"; r.append(ti); svg.append(r);
+      const t = sv("text", { x: (x0 + x1) / 2, y: Y(fuera) - 4, class: "pn-lx" }); t.textContent = n0(fuera); svg.append(t);
+      const t2 = sv("text", { x: (x0 + x1) / 2, y: H - 12, class: "pn-lx" }); t2.textContent = "+" + hi + " h"; svg.append(t2);
+    }
     svg.append(sv("path", { d: curva.map(([x, y], i) => (i ? "L" : "M") + X(x).toFixed(1) + "," + Y(y).toFixed(1)).join(" "), fill: "none", stroke: "#443F8F", "stroke-width": 2.4 }));
     // marcas, en filas para que no se encimen
     const marcas = [["Q1", Q1, "#8F8BC9"], ["Mediana", MED, "#2E2A62"], ["Media", MEDIA, "#B88A0B"], ["Q3", Q3, "#8F8BC9"]].sort((a, b) => a[1] - b[1]);
@@ -1782,14 +1789,14 @@
       svg.append(sv("line", { x1: x, x2: x, y1: P.t - 6 - fila * 0, y2: H - P.b, stroke: col, "stroke-width": nom === "Mediana" || nom === "Media" ? 2 : 1.5, "stroke-dasharray": nom === "Media" ? "6 4" : nom.startsWith("Q") ? "3 3" : "" }));
       const t = sv("text", { x, y: 16 + fila * 18, class: "pn-lv" }); t.style.fill = col; t.textContent = nom + " " + fmtH(val); svg.append(t);
     }
-    for (let x = lo; x <= hi; x += bw * (nb > 30 ? 4 : nb > 15 ? 2 : 1)) { const t = sv("text", { x: X(x), y: H - 12, class: "pn-lx" }); t.textContent = x + " h"; svg.append(t); }
+    for (let x = lo; x < hi; x += bw * (nb > 30 ? 4 : nb > 15 ? 2 : 1)) { const t = sv("text", { x: X(x), y: H - 12, class: "pn-lx" }); t.textContent = x + " h"; svg.append(t); }
     const caja = c("div", "pn-grafico"), ley = c("div", "pn-ley");
-    for (const [nom, col] of [["Instalaciones por tramo de " + bw + " h", "#C9C7E3"], ["Curva de la distribución", "#443F8F"], ["Mediana", "#2E2A62"], ["Media", "#B88A0B"], ["Q1 y Q3", "#8F8BC9"]]) {
+    for (const [nom, col] of [["Instalaciones por tramo de " + bw + " h", "#C9C7E3"], ["Más de " + hi + " h, juntos", "#E8B04B"], ["Curva de la distribución", "#443F8F"], ["Mediana", "#2E2A62"], ["Media", "#B88A0B"], ["Q1 y Q3", "#8F8BC9"]]) {
       const i = c("i"); i.style.background = col; const sp = c("span"); sp.append(i, document.createTextNode(nom)); ley.append(sp); }
     const sc = c("div", "pn-scroll"); sc.append(svg); caja.append(ley, sc);
     const leer = [["De " + n0(n) + " instalaciones: la mitad del medio tarda entre ", { b: fmtH(Q1) }, " (Q1) y ", { b: fmtH(Q3) }, " (Q3); la mediana es ", { b: fmtH(MED) }, " y la media ", { b: fmtH(MEDIA), cls: MEDIA - MED > 6 ? "medio" : "" }, "."],
       [MEDIA > MED ? "La media queda a la derecha de la mediana: la cola de casos largos la empuja hacia arriba. " : "La media y la mediana están cerca: no hay una cola larga que mueva el promedio. ",
-        "El 5% más lento pasa de ", { b: fmtH(P95) }, (fuera ? "; " + n0(fuera) + " casos de más de " + fmtH(hi) + " no se dibujan para que se vea la forma." : ".")]];
+        "El 5% más lento pasa de ", { b: fmtH(P95) }, (fuera ? "; los " + n0(fuera) + " casos de más de " + hi + " h van juntos en la barra naranja del final." : ".")]];
     return [conclusiones("La forma de los tiempos", leer), caja];
   }
 
@@ -1860,7 +1867,7 @@
         const vs = lista.filter(x => !selC || selC.path.every(([lv, val]) => llave(x, lv) === val)).map(x => x.h);
         const [lee, graf] = [].concat(campana(vs, fmtH));
         return tarjeta("Cómo se reparten los tiempos" + (selC ? " · " + selC.id : " · todos"), graf ? [lee, graf] : [lee],
-          "Cada barra: cuántas instalaciones tardaron ese tramo de horas (pasa el cursor para ver el %). La curva suaviza la forma. Q1: el 25% más rápido tarda menos que esto; Q3: el 75% tarda menos. Usa los filtros de meses o haz clic en una fila de la tabla para ver otro grupo."); })(),
+          "Cada barra: cuántas instalaciones tardaron ese tramo de horas (pasa el cursor para ver el %); la barra naranja junta la cola más lenta (desde donde empieza el 5% más lento). La curva suaviza la forma. Q1: el 25% más rápido tarda menos que esto; Q3: el 75% tarda menos. Usa los filtros de meses o haz clic en una fila de la tabla para ver otro grupo."); })(),
       ...(TH.tbDet ? [tarjeta(TH.titDet, [TH.selQ(), TH.tbDet], TH.notaDet)] : [])];
   }
   function pagTiempo(cuerpo) {
