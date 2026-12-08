@@ -413,6 +413,7 @@
     const segOk = ["canal", "jefe", "sup", "vend"].includes(S.seg);
     const cuotaDe = path => segOk ? U.filter(u => cumple(u, path)).reduce((a, u) => a + u.cuota, 0) : 0;
     const tot = bloque(I, V, BK, U.reduce((a, u) => a + u.cuota, 0), extra);
+    if (conCuota) tot.obj = objEtapa(U, "inst", null, mes, S.d1, ult);  // el mismo reparto diario de la tabla y del día a día
 
     // indicadores
     const kp = c("div", "pn-kpis");
@@ -469,6 +470,17 @@
   }
   const factorEtapa = (et, canal) => et === "inst" ? 1 : et === "vent" ? 1 / VENTA_INST : (tasaPreVenta()[canal] ? 1 / VENTA_INST / tasaPreVenta()[canal] : 0);
   const cuotaEtapa = (U, et, path) => (path ? U.filter(u => cumple(u, path)) : U).reduce((a, u) => a + u.cuota * factorEtapa(et, u.canal), 0);
+  // reparto diario (script 38, plan_diario): ventas y preventas con el factor histórico de cada día; instaladas con la demora de
+  // instalación. Sin plan, la cuota se reparte parejo en los días de venta.
+  function parteDias(et, canal, mes, d1, d2) {
+    const pl = X.B.plan_diario, pc_ = pl && mes === X.B.mes && pl.canales[canal];
+    if (!pc_) { const n = nVenta(mes, 1, diasMes(mes)); return n ? nVenta(mes, d1, d2) / n : 0; }
+    const v = et === "inst" ? pc_.i : pc_.v; let t = 0;
+    for (let d = d1; d <= d2; d++) t += v[d - 1] || 0;
+    return t;
+  }
+  const objEtapa = (U, et, path, mes, d1, d2) => (path ? U.filter(u => cumple(u, path)) : U)
+    .reduce((a, u) => a + u.cuota * factorEtapa(et, u.canal) * parteDias(et, u.canal, mes, d1, d2), 0);
   const NOM_ET = { inst: "Instaladas", vent: "Ventas", pre: "Preventas" };
 
   // día a día contra el objetivo de la etapa elegida: los días en columnas y, debajo, el gráfico acumulado
@@ -480,11 +492,11 @@
     const lista = et === "inst" ? insts() : et === "vent" ? ventas() :
       X.pre.filter(f => f.vm === mes && f.vd >= S.d1 && f.vd <= S.d2 && okDia(f.vm, f.vd) && okHora(f.vmin) && okW(f.vw) && pasa(f.dim));
     const dI = contar(lista, f => et === "inst" ? f.idd : f.vd);
-    const cuotaT = cuotaEtapa(U, et, null), porDia = cuotaT / nMes, nom = NOM_ET[et];
+    const cuotaT = cuotaEtapa(U, et, null), nom = NOM_ET[et], objDia = d => objEtapa(U, et, null, mes, d, d);
     const dias = []; for (let d = S.d1; d <= S.d2; d++) dias.push(d);
     let oa = 0, ia = 0;
     const col = dias.map(d => {
-      const o = esVenta(mes, d) ? porDia : 0; oa += o;
+      const o = objDia(d); oa += o;
       const hay = d <= ult, v = hay ? (dI.get(d) || 0) : null; if (hay) ia += v;
       return { d, o, hay, v, oa, ia, dom: !esVenta(mes, d) };
     });
@@ -504,10 +516,13 @@
       i === 2 ? { t: sg(tot - Math.round(col.filter(x => x.hay).reduce((a, x) => a + x.o, 0))), cls: "st" } : i === 6 ? { t: pc(cuotaT ? tot / cuotaT : null) } : { t: "" }));
     const cabD = [[{ t: nombreMes(mes), cls: "izq" }, ...col.map(x => ({ t: DS[dow(mes, x.d)] + " " + x.d + (parcial && x.d === ct.d ? "*" : ""), cls: x.dom ? "dom" : "" })), { t: "Mes", cls: "st" }]];
     const et_ = [], vo = [], vi = []; let a1 = 0, a2 = 0;
-    for (let d = S.d1; d <= S.d2; d++) { a1 += esVenta(mes, d) ? porDia : 0; et_.push(String(d)); vo.push(Math.round(a1)); if (d <= ult) { a2 += dI.get(d) || 0; vi.push(a2); } else vi.push(null); }
+    for (let d = S.d1; d <= S.d2; d++) { a1 += objDia(d); et_.push(String(d)); vo.push(Math.round(a1)); if (d <= ult) { a2 += dI.get(d) || 0; vi.push(a2); } else vi.push(null); }
     caja.replaceChildren(
       tarjeta("Día a día contra el objetivo · " + nom, tabla((et === "inst" ? "i" : et === "vent" ? "v" : "p") + " pn-horiz", cabD, filasD),
-        "Objetivo: la cuota de " + nom.toLowerCase() + " (" + n0(Math.round(cuotaT)) + ") repartida en días de venta (lunes a sábado sin feriados)." + (parcial ? " * Día en curso: aún no cierra." : "")),
+        "Objetivo: la cuota de " + nom.toLowerCase() + " (" + n0(Math.round(cuotaT)) + ")" + (X.B.plan_diario && mes === X.B.mes ? (et === "inst" ?
+        " repartida según cuándo se instala lo que se vende (demora real de instalación, sin domingos ni feriados, más lo del mes anterior)." :
+        " repartida con el factor histórico de cada día de cada canal (día de la semana, feriados, domingos y fin de año).") :
+        " repartida en días de venta (lunes a sábado sin feriados).") + (parcial ? " * Día en curso: aún no cierra." : "")),
       tarjeta(nom + " acumuladas contra el objetivo", lineas([{ vals: vo, color: "#B88A0B", nombre: "Objetivo acumulado", guiones: "5 4" },
         { vals: vi, color: "#443F8F", nombre: nom + " acumuladas", punto: true, rotular: true, ancho: 2.5 }], et_, 300)));
   }
@@ -550,7 +565,7 @@
       const bloque = (sb, cuota) => {
         const act = sb.A.length, comp = sb.A.filter(f => diaDe(f) <= ultComp).length;
         const proy = Math.max(act, Math.round(comp + (diasComp ? comp / diasComp : 0) * diasResto));
-        return { act, proy, cuota, cer: cerrados.map(m => sb["C" + m].length), alt: cerrados.map(m => sb["H" + m].length), ritmo: diasComp ? comp / diasComp : 0 };
+        return { act, proy, cuota, obj: 0, cer: cerrados.map(m => sb["C" + m].length), alt: cerrados.map(m => sb["H" + m].length), ritmo: diasComp ? comp / diasComp : 0 };
       };
       const conCuotaE = true;  // misma forma en las tres etapas: la cuota es la de instaladas y en ventas y preventas sirve de referencia
       // primero todo el avance a la fecha (misma altura), luego todo el mes completo (meses cerrados, proyección y sus variaciones)
@@ -563,7 +578,7 @@
         { t: "Cuota" }, { t: "% proy." }, ...rec.map(m => ({ t: "vs " + mcl(m) }))]];
       const varC = (a, v, cls) => v >= 3 || cls === "total" ? vcel(varP(a, v)) : { t: "—" };
       const linea = (nombre, b, cls) => {
-        const o = Math.round(b.cuota * fracHoy);
+        const o = Math.round(b.obj);
         return fila([{ t: nombre, cls: "izq" },
           ...b.alt.map(v => ({ t: n0(v), cls: "tenue" })),
           { t: n0(b.act), cls: "st" }, { t: b.cuota ? n0(o) : "—" },
@@ -576,13 +591,13 @@
           { t: b.cuota ? n0(Math.round(b.cuota)) : "—" }, { t: b.cuota ? pc(b.proy / b.cuota) : "—", cls: "pill " + tono(b.cuota ? b.proy / b.cuota : null) },
           ...b.cer.slice().reverse().map(v => varC(b.proy, v, cls))], cls);
       };
-      const total = bloque(listas, cuotaEtapa(U, et, null));
-      const filas = jerarquia(listas, (k, sb, p) => linea(k, bloque(sb, segOk ? cuotaEtapa(U, et, p) : 0)),
+      const total = { ...bloque(listas, cuotaEtapa(U, et, null)), obj: objEtapa(U, et, null, mes, 1, dia) };
+      const filas = jerarquia(listas, (k, sb, p) => linea(k, { ...bloque(sb, segOk ? cuotaEtapa(U, et, p) : 0), obj: segOk ? objEtapa(U, et, p, mes, 1, dia) : 0 }),
         (sb) => sb.A.length, segOk && conCuotaE ? U : []).concat([linea("Total", total, "total")]);
       cuerpoT.replaceChildren(tabla("n ajusta", cab, filas));
       nota.textContent = (enMes ? "Corte de " + { inst: "instaladas", vent: "ventas", pre: "preventas del SIG" }[et] + ": " + ddmm(mes, dia) + " " + hhmm(ct) + (parcial ? " (día en curso: no entra al ritmo)" : "") + ". " : "") +
         "Cuota de la etapa: instaladas, la cargada; ventas, instaladas ÷ 0.9; preventas, ventas ÷ la tasa de preventa a venta de cada canal en los 3 meses cerrados (" +
-          Object.entries(tasaPreVenta()).map(([k, v]) => k + " " + pc(v)).join(", ") + "; sin SIG, sin cuota de preventas). Objetivo a la fecha: esa cuota repartida en días de venta hasta el " + ddmm(mes, ult) + ". " +
+          Object.entries(tasaPreVenta()).map(([k, v]) => k + " " + pc(v)).join(", ") + "; sin SIG, sin cuota de preventas). Objetivo a la fecha: lo que toca de esa cuota hasta el " + ddmm(mes, dia) + " según el reparto diario (ver día a día). " +
         "Proyección: lo que va del mes más el ritmo de los " + diasComp + " días de venta completos por los " + diasResto + " que faltan (lunes a sábado sin feriados). " +
         (enMes ? "Avance: los meses anteriores a la misma altura (los primeros " + nA + " días de venta, hasta la misma hora). " : "") +
         "Mes completo: la proyección contra cada mes cerrado completo" + (esI ? "; septiembre usa las ventas desde agosto para tener sus instaladas completas" : "") + ". Respeta los filtros de canal, jefe, supervisor y vendedor; no los de días ni hora.";
