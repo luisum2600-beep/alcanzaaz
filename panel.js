@@ -526,12 +526,12 @@
       const conCuotaE = true;  // misma forma en las tres etapas: la cuota es la de instaladas y en ventas y preventas sirve de referencia
       // primero todo el avance a la fecha (misma altura), luego todo el mes completo (meses cerrados, proyección y sus variaciones)
       const nC = cerrados.length, rec = cerrados.slice().reverse(), mc = m => MESC[parte(m)[1]], mcl = m => mc(m).toLowerCase();
-      const cab = [[{ t: nomCol(), cls: "izq", rows: 2 }, { t: "Avance a la fecha" + (enMes ? " · " + ddmm(mes, dia) + " " + hhmm(ct) : ""), span: 2 * nC + 4, cls: "st" },
-        { t: "Mes completo (meses cerrados y proyección)", span: 2 * nC + 4, cls: "corte" }],
+      const cab = [[{ t: nomCol(), cls: "izq", rows: 2 }, { t: "Avance a la fecha" + (enMes ? " · " + ddmm(mes, dia) + " " + hhmm(ct) : ""), span: 2 * nC + 5, cls: "st" },
+        { t: "Mes completo (meses cerrados y proyección)", span: 2 * nC + 3, cls: "corte" }],
         [...cerrados.map(m => ({ t: mc(m) })), { t: mc(mes), cls: "st" },
-        { t: "Objetivo" }, { t: "Dif." }, { t: "% vs objetivo" }, ...rec.map(m => ({ t: "vs " + mcl(m) })),
-        ...cerrados.map((m, i) => ({ t: mc(m), cls: i ? "" : "corte" })), { t: "Por día de venta", cls: nC ? "" : "corte" }, { t: "Proyección " + mcl(mes), cls: "st" },
-        { t: "Cuota" }, { t: "% proyección" }, ...rec.map(m => ({ t: "vs " + mcl(m) }))]];
+        { t: "Objetivo" }, { t: "Dif." }, { t: "% cumpl." }, { t: "Var. vs obj." }, ...rec.map(m => ({ t: "vs " + mcl(m) })),
+        ...cerrados.map((m, i) => ({ t: mc(m), cls: i ? "" : "corte" })), { t: "Proy. " + mcl(mes), cls: nC ? "st" : "st corte" },
+        { t: "Cuota" }, { t: "% proy." }, ...rec.map(m => ({ t: "vs " + mcl(m) }))]];
       const varC = (a, v, cls) => v >= 3 || cls === "total" ? vcel(varP(a, v)) : { t: "—" };
       const linea = (nombre, b, cls) => {
         const o = Math.round(b.cuota * fracHoy);
@@ -540,9 +540,10 @@
           { t: n0(b.act), cls: "st" }, { t: b.cuota ? n0(o) : "—" },
           { t: b.cuota ? sg(b.act - o) : "", cls: b.cuota ? (b.act >= o ? "ok" : "mal") : "" },
           { t: b.cuota && o ? pc(b.act / o) : "—", cls: "pill " + tono(b.cuota && o ? b.act / o : null) },
+          b.cuota && o ? vcel(b.act / o - 1) : { t: "—" },
           ...b.alt.slice().reverse().map(v => varC(b.act, v, cls)),
           ...b.cer.map((v, i) => ({ t: n0(v), cls: i ? "tenue" : "tenue corte" })),
-          { t: b.ritmo ? b.ritmo.toFixed(1) : "—", cls: nC ? "" : "corte" }, { t: n0(b.proy), cls: "st" },
+          { t: n0(b.proy), cls: nC ? "st" : "st corte" },
           { t: b.cuota ? n0(Math.round(b.cuota)) : "—" }, { t: b.cuota ? pc(b.proy / b.cuota) : "—", cls: "pill " + tono(b.cuota ? b.proy / b.cuota : null) },
           ...b.cer.slice().reverse().map(v => varC(b.proy, v, cls))], cls);
       };
