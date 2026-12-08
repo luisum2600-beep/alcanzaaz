@@ -1759,13 +1759,18 @@
     const TH = tendencia({ lista, dia: x => x.fi, corte: [mk(X.ci.y, X.ci.m), X.ci.d], bajoBueno: true, den: "Instaladas", diasTxt: "días hábiles",
       promedio: true, fmt: v => v === null || v === undefined || !isFinite(v) ? "—" : n0(Math.round(v)) + " h", escalaT: 12, umbralT: 1,
       principal: { nombre: "Horas promedio", color: "#2E2A62", fn: l => [l.reduce((a, x) => a + x.h, 0), l.length] }, partes: null });
-    const nota = {
-      pre: "Desde que la preventa entra al SIG (fecha de registro) hasta que se instala (Scord, por su orden). Incluye la validación en la mesa, la espera del cupo y la de la cita.",
-      cupo: "Desde que la preventa validada recibe su cupo en el SIG (fecha de registro del cupo) hasta la instalación: la espera de agenda y de Operaciones.",
-      prog: "Desde la cita programada (fecha de programación final y la hora en que empieza su horario) hasta la instalación. Negativo: se instaló antes de la hora de la cita. Fuera las que se instalaron más de un día antes de su cita (cita mal cargada).",
-      scord: "Desde que la venta se registra en Scord (Fecha Ing. y Hora Ing.) hasta la instalación (Fecha y Hora Ejecucion)." }[mir];
-    return [tarjeta("Horas promedio hasta la instalación por " + NOM_T[TH.gr][0] + " · " + nomCol().toLowerCase(), [sel, TH.botP, TH.tabla],
-      nota + " Horas reloj (cuentan noches, domingos y feriados), por la fecha de instalación. Rojo: más horas que el promedio del periodo elegido (" + (TH.ref === null ? "—" : n0(Math.round(TH.ref)) + " h") + "); verde: menos. En Cantidad, cuántas instalaciones hay detrás de cada promedio.")];
+    // la resta de cada mirada, con el campo exacto de cada sistema
+    const INST = { t: "Instalación", d: "Scord, de la orden de la preventa: Fecha Ejecucion + Hora Ejecucion" };
+    const F = {
+      pre: [INST, { t: "Registro de la preventa", d: "SIG: FECHA DE REGISTRO VENTA" }, "Todo el recorrido: validación en la mesa, espera del cupo, de la cita y de Operaciones."],
+      cupo: [INST, { t: "Registro del cupo", d: "SIG: FECHA DE REGISTRO CUPO (cuando la preventa validada recibe su cupo)" }, "La espera de agenda y de Operaciones."],
+      prog: [INST, { t: "Cita", d: "SIG: FECHA PROGRAMACIÓN FINAL + hora en que empieza el HORARIO PROGRAMADO" }, "Si se instala a la hora citada. Negativo: se instaló antes de que empiece su horario. Fuera las instaladas más de un día antes de su cita (cita mal cargada)."],
+      scord: [{ t: "Instalación", d: "Scord: Fecha Ejecucion + Hora Ejecucion" }, { t: "Venta en Scord", d: "Scord: Fecha Ing. + Hora Ing." }, "Solo el tramo de Operaciones, desde que la venta llega a Scord."] }[mir];
+    const formula = c("div", "pn-formula");
+    const tx = (cls, a, b) => { const x = c("span", cls); x.append(c("b", null, a), c("small", null, b)); return x; };
+    formula.append(c("span", "pn-f-et", "Horas ="), tx("pn-f-t", F[0].t, F[0].d), c("span", "pn-f-op", "−"), tx("pn-f-t", F[1].t, F[1].d), c("span", "pn-f-nota", F[2]));
+    return [tarjeta("Horas promedio hasta la instalación por " + NOM_T[TH.gr][0] + " · " + nomCol().toLowerCase(), [sel, formula, TH.botP, TH.tabla],
+      "Horas reloj (cuentan noches, domingos y feriados), promedio de las instalaciones de cada periodo, por la fecha de instalación. Rojo: más horas que el promedio del periodo elegido (" + (TH.ref === null ? "—" : n0(Math.round(TH.ref)) + " h") + "); verde: menos. En Cantidad, cuántas instalaciones hay detrás de cada promedio.")];
   }
   function pagTiempo(cuerpo) {
     const meses = X.B.meses_inst.filter(m => S.meses.includes(m));
@@ -1821,9 +1826,7 @@
       ...(TD.grafPartes ? [tarjeta("Lo que tarda más de 24 h" + porP, TD.grafPartes, "Cada línea: instaladas en ese plazo sobre las instaladas del " + NOM_T[grT][0] + ".")] : []),
       tarjeta("Tiempo típico de instalación" + porP, gMed, "Mediana de horas entre el registro de la venta y la instalación."),
       tarjeta("Instaladas en menos de 24 h" + porP + " · " + nomCol().toLowerCase(), [TD.botP, TD.tabla], TD.notaT),
-      ...tablaHoras(meses),
-      tarjeta("Cuánto se demora en instalar, por " + nomSeg().toLowerCase() + " · mes", tabla("i", cab, filasT),
-        "Horas entre el registro de la venta y la instalación. % sobre las instaladas del mes" + (S.d1 > 1 || S.d2 < 31 ? " (días " + S.d1 + " al " + S.d2 + ")" : "") + ". Verde: 60% o más en menos de 24 h."));
+      ...tablaHoras(meses));
   }
 
   // ---------------------------------------------------------------- página: por instalar
