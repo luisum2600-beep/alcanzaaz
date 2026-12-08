@@ -1240,7 +1240,7 @@
     const graf = lineas(sPr, et, 240, { ...opG, ...escala(sPr) });
     const PAL = ["#C0392B", "#E09B00", "#443F8F", "#1F9BB0", "#8F8BC9", "#B88A0B"];
     const sPa = (op.partes || []).map((s2, i) => ({ vals: ksG.map(k => enG(k) ? pct(grupos.get(k), s2.fn) : null), color: PAL[i % PAL.length], nombre: s2.nombre, ancho: i ? 1.8 : 2.4 }));
-    const grafPartes = sPa.length ? lineas(sPa, et, 260, { ...opG, ...escala(sPa), sinNumeros: gr === "dia" || ksG.length > 16 }) : null;
+    const grafPartes = sPa.length ? lineas(sPa, et, 260, { ...opG, ...escala(sPa) }) : null;
     // ---- columnas como tabla dinámica: mes ▸ semana ▸ día (+ abre, − cierra)
     const diaK = f => { const [m, d] = op.dia(f); return m + "-" + pad(d); };
     const AB = S.perAb || {};
