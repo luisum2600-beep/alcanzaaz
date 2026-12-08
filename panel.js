@@ -1335,7 +1335,7 @@
         if (filaD(g.nombre, g.fn, 0, "det › " + g.nombre, hijos.length > 0)) for (const h of hijos) filaD(h.nombre, h.fn, 1, "det › " + g.nombre + " › " + h.nombre, false);
       }
       filaD("Total " + pr.nombre.toLowerCase(), pr.fn, 0, "det › total", false, "total");
-      tbDet = tabla("n pn-horiz", cabT(op.nomDetalle || "Motivo", op.casosDetalle || "Casos"), filasD);
+      tbDet = tabla("n pn-horiz pn-mot", cabT(op.nomDetalle || "Motivo", op.casosDetalle || "Casos"), filasD);
       requestAnimationFrame(() => { const w = tbDet.parentElement; if (w) w.scrollLeft = w.scrollWidth; });
       titDet = (op.tituloDetalle || "Por qué") + " por " + NOM_T[gr][0] + " · " + (selT ? selT.id : "todos");
       notaDet = "Cada celda: " + den + " con ese motivo sobre todas las " + den + " del " + NOM_T[gr][0] + " (los motivos suman el total). Rojo: más alto que el promedio de ese mismo motivo; verde: más bajo. " +
