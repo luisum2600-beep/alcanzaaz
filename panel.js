@@ -1746,9 +1746,9 @@
   const puntos = (a, b) => a === null || b === null || a === undefined || b === undefined ? null : Math.round((a - b) * 100);
   const pcel = (p, bueno) => p === null ? { t: "—" } : { t: (p > 0 ? "+" : "") + p + " pts", cls: p === 0 ? "" : (p > 0) === bueno ? "ok" : "mal" };
   // ---- distribución de horas: histograma, curva suavizada y marcas de Q1, mediana, media y Q3 (pedido de Luis, 08.12.2026)
-  function campana(vals, fmtH) {
+  function campana(vals, fmtH, quien = "instalaciones") {
     const v = vals.filter(x => x !== null && isFinite(x)).sort((a, b) => a - b), n = v.length;
-    if (n < 10) return c("div", "vacio", "Muy pocas instalaciones para ver la distribución.");
+    if (n < 10) return c("div", "vacio", "Muy pocas " + quien + " para ver la distribución.");
     const q = p => { const i = (n - 1) * p, a = Math.floor(i), b = Math.ceil(i); return v[a] + (v[b] - v[a]) * (i - a); };
     const Q1 = q(0.25), MED = q(0.5), Q3 = q(0.75), MEDIA = v.reduce((a, b) => a + b, 0) / n, P95 = q(0.95), P99 = q(0.99);
     const bw = P95 <= 48 ? 2 : P95 <= 120 ? 4 : 8;  // ancho de cada barra en horas
@@ -1770,12 +1770,12 @@
     svg.append(sv("line", { x1: P.l, x2: W - P.r, y1: H - P.b, y2: H - P.b, stroke: "#DAD9E8" }));
     cnt.forEach((k, i) => {
       const x0 = X(lo + i * bw), x1 = X(lo + (i + 1) * bw), r = sv("rect", { x: x0 + 1, y: Y(k), width: Math.max(1, x1 - x0 - 2), height: H - P.b - Y(k), fill: "#C9C7E3", rx: 2 });
-      const ti = sv("title", {}); ti.textContent = (lo + i * bw) + " a " + (lo + (i + 1) * bw) + " h: " + n0(k) + " instalaciones (" + pc(k / n) + ")"; r.append(ti); svg.append(r);
+      const ti = sv("title", {}); ti.textContent = (lo + i * bw) + " a " + (lo + (i + 1) * bw) + " h: " + n0(k) + " " + quien + " (" + pc(k / n) + ")"; r.append(ti); svg.append(r);
       if (k) { const t = sv("text", { x: (x0 + x1) / 2, y: Y(k) - 4, class: "pn-lx" }); t.textContent = n0(k); svg.append(t); }
     });
     if (fuera) {  // la cola: todo lo que pasa del 95%
       const x0 = X(hi + bw * 0.4), x1 = X(hiE), r = sv("rect", { x: x0, y: Y(fuera), width: x1 - x0, height: H - P.b - Y(fuera), fill: "#E8B04B", rx: 2 });
-      const ti = sv("title", {}); ti.textContent = "Más de " + hi + " h: " + n0(fuera) + " instalaciones (" + pc(fuera / n) + ")"; r.append(ti); svg.append(r);
+      const ti = sv("title", {}); ti.textContent = "Más de " + hi + " h: " + n0(fuera) + " " + quien + " (" + pc(fuera / n) + ")"; r.append(ti); svg.append(r);
       const t = sv("text", { x: (x0 + x1) / 2, y: Y(fuera) - 4, class: "pn-lx" }); t.textContent = n0(fuera); svg.append(t);
       const t2 = sv("text", { x: (x0 + x1) / 2, y: H - 12, class: "pn-lx" }); t2.textContent = "+" + hi + " h"; svg.append(t2);
     }
@@ -1791,13 +1791,48 @@
     }
     for (let x = lo; x < hi; x += bw * (nb > 30 ? 4 : nb > 15 ? 2 : 1)) { const t = sv("text", { x: X(x), y: H - 12, class: "pn-lx" }); t.textContent = x + " h"; svg.append(t); }
     const caja = c("div", "pn-grafico"), ley = c("div", "pn-ley");
-    for (const [nom, col] of [["Instalaciones por tramo de " + bw + " h", "#C9C7E3"], ["Más de " + hi + " h, juntos", "#E8B04B"], ["Curva de la distribución", "#443F8F"], ["Mediana", "#2E2A62"], ["Media", "#B88A0B"], ["Q1 y Q3", "#8F8BC9"]]) {
+    for (const [nom, col] of [[cap(quien) + " por tramo de " + bw + " h", "#C9C7E3"], ["Más de " + hi + " h, juntos", "#E8B04B"], ["Curva de la distribución", "#443F8F"], ["Mediana", "#2E2A62"], ["Media", "#B88A0B"], ["Q1 y Q3", "#8F8BC9"]]) {
       const i = c("i"); i.style.background = col; const sp = c("span"); sp.append(i, document.createTextNode(nom)); ley.append(sp); }
     const sc = c("div", "pn-scroll"); sc.append(svg); caja.append(ley, sc);
-    const leer = [["De " + n0(n) + " instalaciones: la mitad del medio tarda entre ", { b: fmtH(Q1) }, " (Q1) y ", { b: fmtH(Q3) }, " (Q3); la mediana es ", { b: fmtH(MED) }, " y la media ", { b: fmtH(MEDIA), cls: MEDIA - MED > 6 ? "medio" : "" }, "."],
+    const leer = [["De " + n0(n) + " " + quien + ": la mitad del medio tarda entre ", { b: fmtH(Q1) }, " (Q1) y ", { b: fmtH(Q3) }, " (Q3); la mediana es ", { b: fmtH(MED) }, " y la media ", { b: fmtH(MEDIA), cls: MEDIA - MED > 6 ? "medio" : "" }, "."],
       [MEDIA > MED ? "La media queda a la derecha de la mediana: la cola de casos largos la empuja hacia arriba. " : "La media y la mediana están cerca: no hay una cola larga que mueva el promedio. ",
         "El 5% más lento pasa de ", { b: fmtH(P95) }, (fuera ? "; los " + n0(fuera) + " casos de más de " + hi + " h van juntos en la barra naranja del final." : ".")]];
     return [conclusiones("La forma de los tiempos", leer), caja];
+  }
+
+  // ---- tiempos por etapa: todas las preventas que pasaron por cada paso, se hayan instalado o no
+  const ETAPAS_T = [
+    ["val", "Registro → validación", "validadas", f => f.tval >= f.tr && f.tr >= 0 ? (f.tval - f.tr) / 60 : null],
+    ["obs", "Registro → observación", "observadas", f => f.tobs >= f.tr && f.tr >= 0 ? (f.tobs - f.tr) / 60 : null],
+    ["cupo", "Validación → cupo asignado", "con cupo", f => f.tcu >= f.tval && f.tval >= 0 ? (f.tcu - f.tval) / 60 : null],
+    ["cita", "Cupo → cita programada", "con cita", f => f.tci >= f.tcu && f.tcu >= 0 ? (f.tci - f.tcu) / 60 : null],
+    ["inst", "Cita → instalación", "instaladas", f => f.tin >= 0 && f.tci >= 0 && f.tin - f.tci >= -1440 ? (f.tin - f.tci) / 60 : null],
+    ["total", "Registro → instalación (punta a punta)", "instaladas", f => f.tin >= f.tr && f.tr >= 0 ? (f.tin - f.tr) / 60 : null]];
+  function tiemposEtapa() {
+    const fmtH = v => v === null || v === undefined || !isFinite(v) ? "—" : (Math.abs(v) < 10 ? v.toFixed(1) : n0(Math.round(v))) + " h";
+    const selC = S.selT && S.selT.pag === S.pag ? S.selT : null;
+    const base = X.pre.filter(f => pasa(f.dim) && S.meses.includes(f.vm) && f.vd >= S.d1 && f.vd <= S.d2 && okDia(f.vm, f.vd) && okW(f.vw) && okHora(f.vmin) &&
+      (!selC || selC.path.every(([lv, val]) => llave(f, lv) === val)));
+    if (!base.length) return [];
+    const et = S.etapaT || "val";
+    const q = (v, p2) => { const i = (v.length - 1) * p2, a = Math.floor(i), b = Math.ceil(i); return v[a] + (v[b] - v[a]) * (i - a); };
+    const filas = ETAPAS_T.map(([k, nom, quienes, fn]) => {
+      const v = base.map(fn).filter(x => x !== null).sort((a, b) => a - b), n = v.length;
+      const cel = n ? [q(v, 0.25), q(v, 0.5), v.reduce((a, b) => a + b, 0) / n, q(v, 0.75), q(v, 0.95)] : [null, null, null, null, null];
+      return fila([{ t: nom, cls: "izq" }, { t: n0(n) + " " + quienes, cls: "st" }, ...cel.map((x, i) => ({ t: fmtH(x), cls: i === 1 ? "st" : i === 2 && n && cel[2] - cel[1] > 6 ? "medio" : "" }))],
+        k === et ? "elegida" : "");
+    });
+    const cab = [[{ t: "Etapa", cls: "izq" }, { t: "Preventas que la pasaron", cls: "st" }, { t: "Q1 (25%)" }, { t: "Mediana", cls: "st" }, { t: "Media" }, { t: "Q3 (75%)" }, { t: "El 5% más lento, desde" }]];
+    const sel = c("div", "pn-chips pn-vistas"); sel.append(c("span", "pn-chips-t", "Ver la forma de"));
+    for (const [k, nom] of ETAPAS_T) { const b = c("button", et === k ? "on" : "", nom); b.type = "button"; b.addEventListener("click", () => { S.etapaT = k; pintar(); }); sel.append(b); }
+    const [, nomE, , fnE] = ETAPAS_T.find(x => x[0] === et);
+    const forma = [].concat(campana(base.map(fnE), fmtH, "preventas"));
+    const msP = S.meses.filter(m => X.mesesPre.includes(m));
+    const per = msP.length > 1 ? "preventas de " + MESC[parte(msP[0])[1]].toLowerCase() + " a " + MESC[parte(msP[msP.length - 1])[1]].toLowerCase() : msP.length ? "preventas de " + nombreMes(msP[0]).toLowerCase() : "";
+    return [tarjeta("Tiempos por etapa · " + per + (selC ? " · " + selC.id : ""), [tabla("n", cab, filas), sel, ...forma],
+      "Cada etapa con todas las preventas que la pasaron, se hayan instalado o no (por eso cada fila tiene su propia cantidad). Se toman las preventas registradas en los meses y días del filtro. " +
+      "Registro → observación: hasta que la mesa la devolvió para corregir. Cupo → cita: la cita puede ser futura (preventas aún por instalar). Cita → instalación: negativo si se instaló antes de que empiece su horario. " +
+      "Horas reloj. Media en ámbar: la cola de casos largos la aleja de la mediana. Abajo, la forma de la etapa elegida (" + nomE.toLowerCase() + ").")];
   }
 
   // promedio de horas hasta la instalación, mirado desde tres puntos de partida (pedido de Luis, 08.12.2026)
@@ -1868,6 +1903,7 @@
         const [lee, graf] = [].concat(campana(vs, fmtH));
         return tarjeta("Cómo se reparten los tiempos" + (selC ? " · " + selC.id : " · todos"), graf ? [lee, graf] : [lee],
           "Cada barra: cuántas instalaciones tardaron ese tramo de horas (pasa el cursor para ver el %); la barra naranja junta la cola más lenta (desde donde empieza el 5% más lento). La curva suaviza la forma. Q1: el 25% más rápido tarda menos que esto; Q3: el 75% tarda menos. Usa los filtros de meses o haz clic en una fila de la tabla para ver otro grupo."); })(),
+      ...tiemposEtapa(),
       ...(TH.tbDet ? [tarjeta(TH.titDet, [TH.selQ(), TH.tbDet], TH.notaDet)] : [])];
   }
   function pagTiempo(cuerpo) {
