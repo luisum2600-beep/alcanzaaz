@@ -1348,18 +1348,18 @@
         return ab;
       };
       const pesoD = x => x.fn(todoS)[0];
-      for (const g of [...op.detalle].filter(g2 => pesoD(g2) > 0).sort((x, y) => pesoD(y) - pesoD(x))) {
+      for (const g of [...op.detalle].filter(g2 => pesoD(g2) > 0).sort((x, y) => op.detalleEnOrden ? 0 : pesoD(y) - pesoD(x))) {
         const hijos = (g.hijos || []).filter(h => pesoD(h) > 0).sort((x, y) => pesoD(y) - pesoD(x));
         if (filaD(g.nombre, g.fn, 0, "det › " + g.nombre, hijos.length > 0)) for (const h of hijos) {
           const nietos = (h.hijos || []).filter(n => pesoD(n) > 0).sort((x, y) => pesoD(y) - pesoD(x)), idh = "det › " + g.nombre + " › " + h.nombre;
           if (filaD(h.nombre, h.fn, 1, idh, nietos.length > 0)) for (const n of nietos) filaD(n.nombre, n.fn, 2, idh + " › " + n.nombre, false);
         }
       }
-      filaD("Total " + pr.nombre.toLowerCase(), pr.fn, 0, "det › total", false, "total");
+      filaD(op.totalDetalle || "Total " + pr.nombre.toLowerCase(), pr.fn, 0, "det › total", false, "total");
       tbDet = tabla("n pn-horiz pn-mot", cabT(op.nomDetalle || "Motivo", op.casosDetalle || "Casos"), filasD);
       requestAnimationFrame(() => { const w = tbDet.parentElement; if (w) w.scrollLeft = w.scrollWidth; });
       titDet = (op.tituloDetalle || "Por qué") + " por " + NOM_T[gr][0] + " · " + (selT ? selT.id : "todos");
-      notaDet = (verQ ? "Cada celda: cuántas " + den + " tuvieron ese motivo en el " + NOM_T[gr][0] + " (los motivos suman el total; el color sigue la tasa)." : "Cada celda: " + den + " con ese motivo sobre todas las " + den + " del " + NOM_T[gr][0] + " (los motivos suman el total).") + " Rojo: más alto que el promedio de ese mismo motivo; verde: más bajo. " +
+      notaDet = op.notaDetalle ? op.notaDetalle : (verQ ? "Cada celda: cuántas " + den + " tuvieron ese motivo en el " + NOM_T[gr][0] + " (los motivos suman el total; el color sigue la tasa)." : "Cada celda: " + den + " con ese motivo sobre todas las " + den + " del " + NOM_T[gr][0] + " (los motivos suman el total).") + " Rojo: más alto que el promedio de ese mismo motivo; verde: más bajo. " +
         "Dentro de un motivo, las reglas de admisión que marcó el SIG: una preventa puede tener varias, por eso no suman el motivo. " + (selT ? "Mirando solo " + selT.id + ": haz clic en Total, en la tabla de arriba, para volver a ver todo." : "Haz clic en el nombre de un canal, jefe, supervisor o vendedor en la tabla de arriba para ver solo sus motivos.");
     }
     // lectura: el último periodo cerrado y maduro contra su referencia (día: el mismo día de la semana de las 4 semanas anteriores)
@@ -1751,14 +1751,46 @@
     if (mir === "scord") lista = meses.flatMap(m => insts(m)).filter(f => f.ti >= f.tv).map(f => ({ dim: f.dim, h: (f.ti - f.tv) / 60, fi: [f.im, f.idd] }));
     else lista = X.pre.filter(f => f.tin >= 0 && pasa(f.dim)).map(f => {
         const [m, d, mi, w] = diaMin(f.tin), desde = mir === "pre" ? f.tr : mir === "cupo" ? f.tcu : f.tci;
-        return { dim: f.dim, h: desde >= 0 ? (f.tin - desde) / 60 : null, fi: [m, d], ok: mesOk(m) && d >= S.d1 && d <= S.d2 && okDia(m, d) && okW(w) && okHora(mi) };
+        // tramos del recorrido (horas), cuando las dos fechas existen y van en orden
+        const tramo = (a, b, min = 0) => a >= 0 && b >= 0 && b - a >= min * 60 ? (b - a) / 60 : null;
+        return { dim: f.dim, h: desde >= 0 ? (f.tin - desde) / 60 : null, fi: [m, d], ok: mesOk(m) && d >= S.d1 && d <= S.d2 && okDia(m, d) && okW(w) && okHora(mi),
+                 hv: tramo(f.tr, f.tval), hc: tramo(f.tval, f.tcu), hci: tramo(f.tcu, f.tci), hi: tramo(f.tci, f.tin, -24) };
       }).filter(x => x.ok && x.h !== null && x.h >= (mir === "prog" ? -24 : 0));
     const sel = c("div", "pn-chips pn-vistas"); sel.append(c("span", "pn-chips-t", "Desde"));
     for (const [k, txt] of MIRADAS_H) { const b = c("button", mir === k ? "on" : "", txt); b.type = "button"; b.addEventListener("click", () => { S.miradaH = k; pintar(); }); sel.append(b); }
-    if (!lista.length) return [tarjeta("Horas promedio hasta la instalación", [sel], "Sin instalaciones con estas fechas.")];
+    if (!lista.length) return [tarjeta("Horas hasta la instalación", [sel], "Sin instalaciones con estas fechas.")];
+    // medida: mediana (lo típico, no la mueven los casos extremos) o promedio
+    const medida = S.medidaH || "med", medianaDe = v => { const o = [...v].sort((a, b) => a - b), n = o.length; return n ? (n % 2 ? o[(n - 1) / 2] : (o[n / 2 - 1] + o[n / 2]) / 2) : null; };
+    const valor = (l, k) => { const v = l.map(x => x[k]).filter(x => x !== null && x !== undefined); if (!v.length) return [0, 0];
+      return [(medida === "med" ? medianaDe(v) : v.reduce((a, b) => a + b, 0) / v.length) * v.length, v.length]; };
+    const selM = c("div", "pn-chips pn-vistas"); selM.append(c("span", "pn-chips-t", "Medida"));
+    for (const [k, txt] of [["med", "Mediana (lo típico)"], ["prom", "Promedio"]]) { const b = c("button", medida === k ? "on" : "", txt); b.type = "button"; b.addEventListener("click", () => { S.medidaH = k; pintar(); }); selM.append(b); }
+    const fmtH = v => v === null || v === undefined || !isFinite(v) ? "—" : (Math.abs(v) < 10 ? v.toFixed(1) : n0(Math.round(v))) + " h";
+    const TRAMOS = mir === "pre" ? [["hv", "Registro → validación en la mesa"], ["hc", "Validación → cupo asignado"], ["hci", "Cupo → cita programada"], ["hi", "Cita → instalación"]]
+      : mir === "cupo" ? [["hci", "Cupo → cita programada"], ["hi", "Cita → instalación"]] : [];
+    const nomMed = medida === "med" ? "Horas típicas (mediana)" : "Horas promedio";
     const TH = tendencia({ lista, dia: x => x.fi, corte: [mk(X.ci.y, X.ci.m), X.ci.d], bajoBueno: true, den: "Instaladas", diasTxt: "días hábiles",
-      promedio: true, fmt: v => v === null || v === undefined || !isFinite(v) ? "—" : n0(Math.round(v)) + " h", escalaT: 12, umbralT: 1,
-      principal: { nombre: "Horas promedio", color: "#2E2A62", fn: l => [l.reduce((a, x) => a + x.h, 0), l.length] }, partes: null });
+      promedio: true, fmt: fmtH, escalaT: 12, umbralT: 1,
+      principal: { nombre: nomMed, color: "#2E2A62", fn: l => valor(l, "h") }, partes: null,
+      ...(TRAMOS.length ? { detalle: TRAMOS.map(([k, nom]) => ({ nombre: nom, fn: l => valor(l, k) })), detalleEnOrden: true, nomDetalle: "Tramo", casosDetalle: "Instaladas",
+        tituloDetalle: "En qué se va el tiempo", totalDetalle: "De punta a punta",
+        notaDetalle: "Cada celda: " + (medida === "med" ? "la mediana" : "el promedio") + " de horas de ese tramo en las instalaciones del periodo. " +
+          (medida === "med" ? "Las medianas de los tramos no suman la de punta a punta (cada una es el caso típico de su tramo). " : "") +
+          "Rojo: más que el mismo tramo en todo el periodo elegido; verde: menos. Haz clic en un canal, jefe, supervisor o vendedor arriba para ver solo sus tramos." } : {}) });
+    // lectura: lo típico contra el promedio y los casos que lo inflan
+    const leerH = [], uK = TH.u, lu = uK ? TH.grupos.get(uK) : lista, hs = lu.map(x => x.h);
+    if (hs.length) {
+      const md = medianaDe(hs), pm = hs.reduce((a, b) => a + b, 0) / hs.length, n72 = hs.filter(x => x >= 72).length, n7 = hs.filter(x => x > 168).length;
+      const sin7 = hs.filter(x => x <= 168), pm7 = sin7.length ? sin7.reduce((a, b) => a + b, 0) / sin7.length : null;
+      leerH.push([cap(uK ? rotP(uK, TH.gr, true) : "en el periodo elegido") + ": la mitad se instala en menos de ", { b: fmtH(md) }, " y el promedio es ", { b: fmtH(pm), cls: pm - md > 6 ? "medio" : "" },
+        ". Lo suben " + n0(n72) + " instalaciones (" + pc(n72 / hs.length) + ") que pasan de 72 h, " + n0(n7) + " de ellas de más de 7 días" + (pm7 !== null && n7 ? "; sin esas " + n0(n7) + ", el promedio es " + fmtH(pm7) : "") + "."]);
+      if (TRAMOS.length) {
+        const tr = TRAMOS.map(([k, nom]) => { const v = lu.map(x => x[k]).filter(x => x !== null && x !== undefined); return [nom, v.length ? medianaDe(v) : null]; }).filter(x => x[1] !== null);
+        const mayor = [...tr].sort((a, b) => b[1] - a[1])[0];
+        if (tr.length) leerH.push(["En qué se va el tiempo (típico): ", ...tr.flatMap(([nom, v], i) => [i ? " · " : "", nom + " ", { b: fmtH(v), cls: mayor && nom === mayor[0] ? "mal" : "" }]),
+          ". El tramo más largo es ", { b: mayor[0].toLowerCase() }, "."]);
+      }
+    }
     // la resta de cada mirada, con el campo exacto de cada sistema
     const INST = { t: "Instalación", d: "Scord, de la orden de la preventa: Fecha Ejecucion + Hora Ejecucion" };
     const F = {
@@ -1769,8 +1801,11 @@
     const formula = c("div", "pn-formula");
     const tx = (cls, a, b) => { const x = c("span", cls); x.append(c("b", null, a), c("small", null, b)); return x; };
     formula.append(c("span", "pn-f-et", "Horas ="), tx("pn-f-t", F[0].t, F[0].d), c("span", "pn-f-op", "−"), tx("pn-f-t", F[1].t, F[1].d), c("span", "pn-f-nota", F[2]));
-    return [tarjeta("Horas promedio hasta la instalación por " + NOM_T[TH.gr][0] + " · " + nomCol().toLowerCase(), [sel, formula, TH.botP, TH.tabla],
-      "Horas reloj (cuentan noches, domingos y feriados), promedio de las instalaciones de cada periodo, por la fecha de instalación. Rojo: más horas que el promedio del periodo elegido (" + (TH.ref === null ? "—" : n0(Math.round(TH.ref)) + " h") + "); verde: menos. En Cantidad, cuántas instalaciones hay detrás de cada promedio.")];
+    return [conclusiones("Cuánto se demora de verdad", leerH),
+      tarjeta(nomMed + " hasta la instalación por " + NOM_T[TH.gr][0] + " · " + nomCol().toLowerCase(), [sel, formula, selM, TH.botP, TH.tabla],
+        "Horas reloj (cuentan noches, domingos y feriados), " + (medida === "med" ? "mediana (la mitad tarda menos)" : "promedio") + " de las instalaciones de cada periodo, por la fecha de instalación. Rojo: más horas que el periodo elegido completo (" + fmtH(TH.ref) + "); verde: menos. En Cantidad, cuántas instalaciones hay detrás de cada valor." +
+        (TRAMOS.length ? " Haz clic en un nombre para ver abajo sus tramos." : "")),
+      ...(TH.tbDet ? [tarjeta(TH.titDet, [TH.selQ(), TH.tbDet], TH.notaDet)] : [])];
   }
   function pagTiempo(cuerpo) {
     const meses = X.B.meses_inst.filter(m => S.meses.includes(m));
