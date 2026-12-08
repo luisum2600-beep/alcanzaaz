@@ -1203,17 +1203,19 @@
     return caja;
   }
   // color de la celda contra la tasa de todo el periodo: rojo si está peor, verde si está mejor (más intenso, más lejos)
-  function tonoT(p, ref, bajoBueno) {
+  function tonoT(p, ref, bajoBueno, escala = 0.15, umbral = 0.01) {
     if (p === null || ref === null) return null;
     const d = (p - ref) * (bajoBueno ? 1 : -1);
-    if (Math.abs(d) < 0.01) return null;
-    const a = Math.min(0.5, 0.08 + Math.abs(d) / 0.15 * 0.42).toFixed(2);
+    if (Math.abs(d) < umbral) return null;
+    const a = Math.min(0.5, 0.08 + Math.abs(d) / escala * 0.42).toFixed(2);
     return d > 0 ? `rgba(192, 57, 43, ${a})` : `rgba(30, 158, 90, ${a})`;
   }
   /* op: lista (ya filtrada), dia: f => [mes, día], corte: [mes, día] del corte (ese periodo va como "en curso"),
      principal: { nombre, color, fn: l => [casos, base] }, bajoBueno, den (rótulo de la base), extras: más líneas del gráfico,
      partes: componentes del indicador (motivos, plazos) para decir qué movió la tasa, pendientes: l => casos aún sin resultado */
   function tendencia(op) {
+    const fv = op.fmt || pc, prom = !!op.promedio;  // prom: el valor es un promedio (suma ÷ casos), no una tasa
+    const tono2 = (p, r) => tonoT(p, r, op.bajoBueno, op.escalaT, op.umbralT);
     const gr = grEf(), grupos = new Map();
     for (const f of op.lista) { const [m, d] = op.dia(f); const k = periodoDe(m, d, gr); if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(f); }
     const ks = [...grupos.keys()].sort();
@@ -1264,10 +1266,10 @@
     const celdaT = (l, fn, refR, minN) => {
       const [x, y] = fn(l), p = y ? x / y : null, md = madL(l), vale = y >= minN && md;
       if (!y) return { t: "·", cls: "tenue" };
-      const tip = n0(x) + " de " + n0(y) + " " + den + " (" + pc(p) + ")" + (md ? "" : " (aún en revisión)");
+      const tip = (prom ? fv(p) + " en promedio, " + n0(y) + " " + den : n0(x) + " de " + n0(y) + " " + den + " (" + fv(p) + ")") + (md ? "" : " (aún en revisión)");
       // en cantidad (Q): el número de casos; el color sigue marcando si la tasa está peor o mejor que su promedio
-      return verQ ? { t: x ? n0(x) : "·", cls: vale ? "" : "tenue", bg: vale && x ? tonoT(p, refR, op.bajoBueno) : null, tip }
-                  : { t: pc(p), cls: vale ? "" : "tenue", bg: vale ? tonoT(p, refR, op.bajoBueno) : null, tip };
+      return verQ ? { t: (prom ? y : x) ? n0(prom ? y : x) : "·", cls: vale ? "" : "tenue", bg: vale && x ? tono2(p, refR) : null, tip }
+                  : { t: fv(p), cls: vale ? "" : "tenue", bg: vale ? tono2(p, refR) : null, tip };
     };
     const filaCeldas = (get, fn, refR) => cols.map(col => {
       let l = col.ks.flatMap(get); if (col.dia) l = l.filter(f => diaK(f) === col.dia);
@@ -1304,7 +1306,7 @@
       const tot = ks.flatMap(k => sb["P" + k]), [a, b] = pr.fn(tot), pt = b ? a / b : null;
       const id = path ? path.map(x => x[1]).join(" › ") : null;
       return fila([{ t: nombre, cls: "izq", sel: op.detalle ? { id, path } : null }, { t: n0(b), cls: "st" }, ...filaCeldas(k => sb["P" + k], pr.fn, ref),
-        { t: verQ ? n0(a) : pc(pt), cls: "st", bg: b >= 5 && path ? tonoT(pt, ref, op.bajoBueno) : null, tip: n0(a) + " de " + n0(b) + " (" + pc(pt) + ")" }],
+        { t: verQ ? n0(prom ? b : a) : fv(pt), cls: "st", bg: b >= 5 && path ? tono2(pt, ref) : null, tip: n0(a) + " de " + n0(b) + " (" + fv(pt) + ")" }],
         ((cls || "") + (selT && id === selT.id ? " elegida" : "")).trim());
     };
     const filasT = jerarquia(listas, (k, sb, p) => linea(k, sb, p), sb => ks.reduce((s2, k) => s2 + sb["P" + k].length, 0)).concat([linea("Total", listas, null, "total")]);
@@ -1339,7 +1341,7 @@
       const filaD = (rot, fn, nivel, id, hijos, cls) => {
         const [a, b] = fn(todoS), rr = b ? a / b : null, ab = hijos && abierto(id);
         filasD.push(fila([{ t: rot, cls: "izq", nodo: cls === "total" ? undefined : { id, nivel, hijos, ab } }, { t: n0(a), cls: "st" }, ...filaCeldas(getS, fn, rr),
-          { t: verQ ? n0(a) : pc(rr), cls: "st", tip: n0(a) + " de " + n0(b) + " " + den + " (" + pc(rr) + ")" }], ((cls || "") + (cls === "total" ? "" : nivel ? " sub n" + nivel : " n0") + (ab ? " abierta" : "")).trim()));
+          { t: verQ ? n0(a) : fv(rr), cls: "st", tip: n0(a) + " de " + n0(b) + " " + den + " (" + fv(rr) + ")" }], ((cls || "") + (cls === "total" ? "" : nivel ? " sub n" + nivel : " n0") + (ab ? " abierta" : "")).trim()));
         return ab;
       };
       const pesoD = x => x.fn(todoS)[0];
@@ -1370,10 +1372,10 @@
       refKs = gr === "dia" ? cerr.filter(k => k < u && dk(k) === dk(u)).slice(-4) : cerr.length > 1 ? [cerr[cerr.length - 2]] : [];
       refTxt = !refKs.length ? "" : gr !== "dia" ? rotP(refKs[0], gr, true) : refKs.length === 1 ? "el " + DL[dk(u)] + " anterior" : "los " + refKs.length + " " + DLP[dk(u)] + " anteriores";
       const refL = refKs.flatMap(k => grupos.get(k)), vRef = refKs.length ? tasa(refL, pr.fn, 1) : null, [nu, du] = pr.fn(grupos.get(u));
-      const l = [cap(rotP(u, gr, true)) + ", " + pr.nombre.toLowerCase() + ": ", { b: pc(val(u)) }, " (" + n0(nu) + " de " + n0(du) + " " + den + ")"];
-      if (vRef !== null) { const d = val(u) - vRef; l.push(Math.abs(d) < 0.005 ? "; igual que " : d > 0 ? "; sube " : "; baja ", ...(Math.abs(d) < 0.005 ? [] : [{ b: pts(d), cls: malo(d) ? "mal" : "ok" }, " contra "]), refTxt + " (" + pc(vRef) + ")"); }
+      const l = [cap(rotP(u, gr, true)) + ", " + pr.nombre.toLowerCase() + ": ", { b: fv(val(u)) }, " (" + n0(nu) + " de " + n0(du) + " " + den + ")"];
+      if (vRef !== null) { const d = val(u) - vRef; l.push(Math.abs(d) < 0.005 ? "; igual que " : d > 0 ? "; sube " : "; baja ", ...(Math.abs(d) < 0.005 ? [] : [{ b: pts(d), cls: malo(d) ? "mal" : "ok" }, " contra "]), refTxt + " (" + fv(vRef) + ")"); }
       const prevs = gr === "dia" ? [] : cerr.slice(-5, -1);
-      if (prevs.length >= 2) l.push("; promedio de " + art[0] + " " + prevs.length + " " + nomP[1] + " anteriores: " + pc(pond(prevs)));
+      if (prevs.length >= 2) l.push("; promedio de " + art[0] + " " + prevs.length + " " + nomP[1] + " anteriores: " + fv(pond(prevs)));
       l.push(".");
       leer.push(l);
       // dirección: primera mitad contra segunda mitad de una ventana reciente
@@ -1382,13 +1384,13 @@
         const h = Math.floor(vent.length / 2), r1 = pond(vent.slice(0, h)), r2 = pond(vent.slice(vent.length - h)), d = r2 - r1;
         const rango = gr === "sem" ? "semanas del " + rotP(vent[0], "dia") + " al " + rotP(vent[vent.length - 1], "dia") : gr === "dia" ? "del " + rotP(vent[0], gr) + " al " + rotP(vent[vent.length - 1], gr) : "de " + rotP(vent[0], gr, true) + " a " + rotP(vent[vent.length - 1], gr, true);
         leer.push(["En " + art[0] + " " + art[1] + " " + vent.length + " " + (gr === "dia" ? (op.diasTxt || "días de venta") : nomP[1]) + " (" + rango + "): ",
-          Math.abs(d) < 0.01 ? { b: "estable en " + pc(r2) } : { b: (d > 0 ? "sube" : "baja") + " de " + pc(r1) + " a " + pc(r2), cls: malo(d) ? "mal" : "ok" },
+          Math.abs(d) < 0.01 ? { b: "estable en " + fv(r2) } : { b: (d > 0 ? "sube" : "baja") + " de " + fv(r1) + " a " + fv(r2), cls: malo(d) ? "mal" : "ok" },
           " (primera mitad contra la segunda)."]);
       }
       if (vRef !== null && op.partes) {  // qué parte del indicador explica el cambio
         const xs = op.partes.map(s => { const p1 = tasa(grupos.get(u), s.fn, 1), p0 = tasa(refL, s.fn, 1); return { s, p1, p0, d: p1 === null || p0 === null ? 0 : p1 - p0 }; })
           .filter(x => Math.abs(x.d) >= 0.01).sort((x, y) => Math.abs(y.d) - Math.abs(x.d));
-        if (xs.length) leer.push(["Lo que más se movió contra " + refTxt + ": ", ...xs.slice(0, 2).flatMap((x, i) => [i ? "; " : "", { b: x.s.nombre + " " + pc(x.p0) + " → " + pc(x.p1), cls: malo(x.d) ? "mal" : "ok" }]), " (% sobre " + den + ")."]);
+        if (xs.length) leer.push(["Lo que más se movió contra " + refTxt + ": ", ...xs.slice(0, 2).flatMap((x, i) => [i ? "; " : "", { b: x.s.nombre + " " + fv(x.p0) + " → " + fv(x.p1), cls: malo(x.d) ? "mal" : "ok" }]), " (% sobre " + den + ")."]);
       }
       if (vRef !== null) {  // quién se movió más en el nivel elegido (con base suficiente en los dos)
         const porK = lst => { const m = new Map(); for (const f of lst) { const kk = llave(f, S.seg); if (!m.has(kk)) m.set(kk, []); m.get(kk).push(f); } return m; };
@@ -1397,8 +1399,8 @@
           .map(([kk, l]) => { const p1 = tasa(l, pr.fn, 1), p0 = tasa(ma.get(kk), pr.fn, 1); return { kk, p1, p0, d: p1 - p0 }; }).sort((x, y) => (op.bajoBueno ? y.d - x.d : x.d - y.d));
         if (xs.length >= 2) {
           const peor = xs[0], mejor = xs[xs.length - 1], frag = [];
-          if (malo(peor.d) && Math.abs(peor.d) >= 0.01) frag.push("empeora más ", { b: peor.kk + " (" + pc(peor.p0) + " → " + pc(peor.p1) + ")", cls: "mal" });
-          if (!malo(mejor.d) && Math.abs(mejor.d) >= 0.01) frag.push(frag.length ? "; mejora más " : "mejora más ", { b: mejor.kk + " (" + pc(mejor.p0) + " → " + pc(mejor.p1) + ")", cls: "ok" });
+          if (malo(peor.d) && Math.abs(peor.d) >= 0.01) frag.push("empeora más ", { b: peor.kk + " (" + fv(peor.p0) + " → " + fv(peor.p1) + ")", cls: "mal" });
+          if (!malo(mejor.d) && Math.abs(mejor.d) >= 0.01) frag.push(frag.length ? "; mejora más " : "mejora más ", { b: mejor.kk + " (" + fv(mejor.p0) + " → " + fv(mejor.p1) + ")", cls: "ok" });
           if (frag.length) leer.push(["Por " + nomSeg().toLowerCase() + " contra " + refTxt + ": ", ...frag, " (con " + MIN_U + " o más " + den + " en los dos)."]);
         }
       }
@@ -1409,11 +1411,11 @@
     }
     if (enC && grupos.has(enC)) {
       const lc = grupos.get(enC), [x, y] = pr.fn(lc), pe = op.pendientes ? op.pendientes(lc) : 0;
-      leer.push([cap(rotP(enC, gr, true)) + " (en curso) va en ", { b: y ? pc(x / y) : "—" }, " con " + n0(y) + " " + den + (pe ? "; " + n0(pe) + " " + op.txtPend + ", así que todavía no es comparable." : ".")]);
+      leer.push([cap(rotP(enC, gr, true)) + " (en curso) va en ", { b: y ? fv(x / y) : "—" }, " con " + n0(y) + " " + den + (pe ? "; " + n0(pe) + " " + op.txtPend + ", así que todavía no es comparable." : ".")]);
     }
     const nota = "Cada " + nomP[0] + ": " + pr.nombre.toLowerCase() + " sobre las " + den + " de ese " + nomP[0] + (gr === "sem" ? " (lunes a domingo, aunque cruce el mes)" : "") +
       ". Sin punto si hay menos de " + MIN_T + (op.pendientes ? " o si más del 10% sigue en revisión" : "") + ". La escala empieza donde empiezan los datos, para que se vea cuánto se mueve" + (gr === "mes" ? ". * en curso." : "; el " + NOM_T[gr][0] + " en curso no se grafica hasta cerrar.");
-    const notaT = (gr === "dia" ? "" : "Usa + en cada " + nomP[0] + " para ver sus días y − para volver a su total. ") + (verQ ? "Cada celda: cuántos casos hubo en el " + nomP[0] + " (pasa el cursor para ver el %); el color sigue la tasa." : "Cada celda: % del " + nomP[0] + " (pasa el cursor para ver los casos).") + " Rojo: peor que el total del periodo elegido (" + pc(ref) + "); verde: mejor. Gris: menos de 5 " + den + (op.pendientes ? " o más del 10% aún en revisión (°)" : "") + ". * en curso.";
+    const notaT = (gr === "dia" ? "" : "Usa + en cada " + nomP[0] + " para ver sus días y − para volver a su total. ") + (verQ ? "Cada celda: cuántos casos hubo en el " + nomP[0] + " (pasa el cursor para ver el %); el color sigue la tasa." : "Cada celda: % del " + nomP[0] + " (pasa el cursor para ver los casos).") + " Rojo: peor que el total del periodo elegido (" + fv(ref) + "); verde: mejor. Gris: menos de 5 " + den + (op.pendientes ? " o más del 10% aún en revisión (°)" : "") + ". * en curso.";
     return { graf, grafPartes, tabla: tb, botP, selQ, tbDet, titDet, notaDet, leer, nota, notaT, ref, gr, u, refKs, grupos, refTxt };
   }
 
@@ -1737,6 +1739,31 @@
   }
   const puntos = (a, b) => a === null || b === null || a === undefined || b === undefined ? null : Math.round((a - b) * 100);
   const pcel = (p, bueno) => p === null ? { t: "—" } : { t: (p > 0 ? "+" : "") + p + " pts", cls: p === 0 ? "" : (p > 0) === bueno ? "ok" : "mal" };
+  // promedio de horas hasta la instalación, mirado desde tres puntos de partida (pedido de Luis, 08.12.2026)
+  const MIRADAS_H = [["pre", "Preventa en el SIG → instalación"], ["cupo", "Cupo asignado → instalación"], ["prog", "Programación (cita) → instalación"], ["scord", "Venta en Scord → instalación"]];
+  function tablaHoras(meses) {
+    const mir = S.miradaH || "pre", mesOk = m => meses.includes(m);
+    const diaMin = t => { const a = fh(t); return [mk(a.y, a.m), a.d, a.h * 60 + a.mi, dow(mk(a.y, a.m), a.d)]; };
+    let lista;
+    if (mir === "scord") lista = meses.flatMap(m => insts(m)).filter(f => f.ti >= f.tv).map(f => ({ dim: f.dim, h: (f.ti - f.tv) / 60, fi: [f.im, f.idd] }));
+    else lista = X.pre.filter(f => f.tin >= 0 && pasa(f.dim)).map(f => {
+        const [m, d, mi, w] = diaMin(f.tin), desde = mir === "pre" ? f.tr : mir === "cupo" ? f.tcu : f.tci;
+        return { dim: f.dim, h: desde >= 0 ? (f.tin - desde) / 60 : null, fi: [m, d], ok: mesOk(m) && d >= S.d1 && d <= S.d2 && okDia(m, d) && okW(w) && okHora(mi) };
+      }).filter(x => x.ok && x.h !== null && x.h >= (mir === "prog" ? -24 : 0));
+    const sel = c("div", "pn-chips pn-vistas"); sel.append(c("span", "pn-chips-t", "Desde"));
+    for (const [k, txt] of MIRADAS_H) { const b = c("button", mir === k ? "on" : "", txt); b.type = "button"; b.addEventListener("click", () => { S.miradaH = k; pintar(); }); sel.append(b); }
+    if (!lista.length) return [tarjeta("Horas promedio hasta la instalación", [sel], "Sin instalaciones con estas fechas.")];
+    const TH = tendencia({ lista, dia: x => x.fi, corte: [mk(X.ci.y, X.ci.m), X.ci.d], bajoBueno: true, den: "Instaladas", diasTxt: "días hábiles",
+      promedio: true, fmt: v => v === null || v === undefined || !isFinite(v) ? "—" : n0(Math.round(v)) + " h", escalaT: 12, umbralT: 1,
+      principal: { nombre: "Horas promedio", color: "#2E2A62", fn: l => [l.reduce((a, x) => a + x.h, 0), l.length] }, partes: null });
+    const nota = {
+      pre: "Desde que la preventa entra al SIG (fecha de registro) hasta que se instala (Scord, por su orden). Incluye la validación en la mesa, la espera del cupo y la de la cita.",
+      cupo: "Desde que la preventa validada recibe su cupo en el SIG (fecha de registro del cupo) hasta la instalación: la espera de agenda y de Operaciones.",
+      prog: "Desde la cita programada (fecha de programación final y la hora en que empieza su horario) hasta la instalación. Negativo: se instaló antes de la hora de la cita. Fuera las que se instalaron más de un día antes de su cita (cita mal cargada).",
+      scord: "Desde que la venta se registra en Scord (Fecha Ing. y Hora Ing.) hasta la instalación (Fecha y Hora Ejecucion)." }[mir];
+    return [tarjeta("Horas promedio hasta la instalación por " + NOM_T[TH.gr][0] + " · " + nomCol().toLowerCase(), [sel, TH.botP, TH.tabla],
+      nota + " Horas reloj (cuentan noches, domingos y feriados), por la fecha de instalación. Rojo: más horas que el promedio del periodo elegido (" + (TH.ref === null ? "—" : n0(Math.round(TH.ref)) + " h") + "); verde: menos. En Cantidad, cuántas instalaciones hay detrás de cada promedio.")];
+  }
   function pagTiempo(cuerpo) {
     const meses = X.B.meses_inst.filter(m => S.meses.includes(m));
     if (!meses.length) { cuerpo.append(tarjeta("Tiempo de instalación", [], "Octubre no tiene instalaciones completas en la base: elige noviembre o diciembre.")); return; }
@@ -1791,6 +1818,7 @@
       ...(TD.grafPartes ? [tarjeta("Lo que tarda más de 24 h" + porP, TD.grafPartes, "Cada línea: instaladas en ese plazo sobre las instaladas del " + NOM_T[grT][0] + ".")] : []),
       tarjeta("Tiempo típico de instalación" + porP, gMed, "Mediana de horas entre el registro de la venta y la instalación."),
       tarjeta("Instaladas en menos de 24 h" + porP + " · " + nomCol().toLowerCase(), [TD.botP, TD.tabla], TD.notaT),
+      ...tablaHoras(meses),
       tarjeta("Cuánto se demora en instalar, por " + nomSeg().toLowerCase() + " · mes", tabla("i", cab, filasT),
         "Horas entre el registro de la venta y la instalación. % sobre las instaladas del mes" + (S.d1 > 1 || S.d2 < 31 ? " (días " + S.d1 + " al " + S.d2 + ")" : "") + ". Verde: 60% o más en menos de 24 h."));
   }
