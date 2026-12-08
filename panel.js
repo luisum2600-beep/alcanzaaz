@@ -1701,7 +1701,7 @@
     const motivosCaja = c("div", "pn-barras-2");
     motivosCaja.append(barras(base.filter(f => f.ev === 3), "Por qué se rechaza", "#C0392B"),
       barras(base.filter(f => f.mo && !INFERIDOS.has(f.mo)), "Por qué se observa (aunque después pase)", "#E09B00"));
-    const msP = S.meses.filter(m => X.mesesPre.includes(m)), perP = msP.length > 1 ? " · preventas de " + MESC[parte(msP[0])[1]].toLowerCase() + " a " + MESC[parte(msP[msP.length - 1])[1]].toLowerCase() + (diasSet ? " (días elegidos)" : "") : msP.length ? " · preventas de " + nombreMes(msP[0]).toLowerCase() + (diasSet ? " (días elegidos)" : "") : "";
+    const msP = S.meses.filter(m => X.mesesPre.includes(m)), perP = rangoTxt() ? " · preventas " + rangoTxt() : msP.length > 1 ? " · preventas de " + MESC[parte(msP[0])[1]].toLowerCase() + " a " + MESC[parte(msP[msP.length - 1])[1]].toLowerCase() + (diasSet ? " (días elegidos)" : "") : msP.length ? " · preventas de " + nombreMes(msP[0]).toLowerCase() + (diasSet ? " (días elegidos)" : "") : "";
     // tendencia: cómo viene la tasa por día, semana o mes, y quién la mueve
     const PRIN = {
       rech: { nombre: "Rechazo", color: "#C0392B", fn: l => [l.filter(f => f.ev === 3).length, l.length] },
@@ -1832,7 +1832,7 @@
     const [, nomE, , fnE] = ETAPAS_T.find(x => x[0] === et);
     const forma = [].concat(campana(base.map(fnE), fmtH, "preventas"));
     const msP = S.meses.filter(m => X.mesesPre.includes(m));
-    const per = msP.length > 1 ? "preventas de " + MESC[parte(msP[0])[1]].toLowerCase() + " a " + MESC[parte(msP[msP.length - 1])[1]].toLowerCase() : msP.length ? "preventas de " + nombreMes(msP[0]).toLowerCase() : "";
+    const per = rangoTxt() ? "preventas " + rangoTxt() : msP.length > 1 ? "preventas de " + MESC[parte(msP[0])[1]].toLowerCase() + " a " + MESC[parte(msP[msP.length - 1])[1]].toLowerCase() : msP.length ? "preventas de " + nombreMes(msP[0]).toLowerCase() : "";
     return [tarjeta("Tiempos por etapa · " + per + (selC ? " · " + selC.id : ""), [tabla("n", cab, filas), sel, ...forma],
       "Cada etapa con todas las preventas que la pasaron, se hayan instalado o no (por eso cada fila tiene su propia cantidad). Se toman las preventas registradas en los meses y días del filtro. " +
       "Desde el registro hay dos caminos: A, la mesa la valida directo; B, la observa (B1), el vendedor corrige y se valida (B2). La fila 1 junta los dos; las que el SIG observó después de validarlas no entran ni en A ni en B2. La fecha de observación es la que guarda el SIG (la última, si se observó más de una vez). Cupo → cita: la cita puede ser futura (preventas aún por instalar). Cita → instalación: negativo si se instaló antes de que empiece su horario. " +
@@ -2042,6 +2042,35 @@
     w.append(c("span", null, rot), s);
     return w;
   }
+  // rango de fechas: dos cajas, desde y hasta; al cambiar fijan los meses y los días del filtro (pedido de Luis, 08.12.2026)
+  const rangoTxt = () => S.diasSel.length ? "del " + ddmm(S.diasSel[0].slice(0, 7), +S.diasSel[0].slice(8, 10)) + " al " + ddmm(S.diasSel[S.diasSel.length - 1].slice(0, 7), +S.diasSel[S.diasSel.length - 1].slice(8, 10)) : null;
+  function rangoFechas(disp, tope) {
+    const w = c("div", "pn-f pn-rango");
+    const ini = S.diasSel.length ? S.diasSel[0] : S.meses[0] + "-01";
+    const ult = S.meses[S.meses.length - 1], finM = ult === tope.slice(0, 7) ? tope : ult + "-" + pad(diasMes(ult));
+    const fin = S.diasSel.length ? S.diasSel[S.diasSel.length - 1] : finM;
+    const minF = disp[0] + "-01", maxF = tope;
+    const caja = (v) => { const x = c("input"); x.type = "date"; x.value = v; x.min = minF; x.max = maxF; return x; };
+    const a = caja(ini), b = caja(fin);
+    const aplicar = () => {
+      let d1 = a.value, d2 = b.value;
+      if (!d1 || !d2) return;
+      if (d1 > d2) [d1, d2] = [d2, d1];
+      if (d1 < minF) d1 = minF; if (d2 > maxF) d2 = maxF;
+      const meses = disp.filter(m => m >= d1.slice(0, 7) && m <= d2.slice(0, 7));
+      if (!meses.length) return;
+      const dias = [];
+      for (const m of meses) for (let d = 1; d <= diasMes(m); d++) { const k = m + "-" + pad(d); if (k >= d1 && k <= d2) dias.push(k); }
+      // si el rango cubre meses enteros (o hasta el corte), no hace falta elegir días
+      const entero = d1.endsWith("-01") && (d2 === maxF || d2 === d2.slice(0, 7) + "-" + pad(diasMes(d2.slice(0, 7))));
+      S.meses = meses; S.mes = meses[meses.length - 1]; S.diasSel = entero ? [] : dias;
+      pintar();
+    };
+    a.addEventListener("change", aplicar); b.addEventListener("change", aplicar);
+    const fila2 = c("div", "pn-rango-f"); fila2.append(a, c("span", null, "al"), b);
+    w.append(c("span", null, "Fechas"), fila2);
+    return w;
+  }
   // lista desplegable con casillas: vacía = todos; opciones [valor, texto, grupo?]; los grupos llevan su propia casilla
   function multi(id, rot, sel, opciones, onCambio) {
     const w = c("div", "pn-f pn-multi"), ab = S.multiAb === id;
@@ -2117,6 +2146,7 @@
     reset.addEventListener("click", () => { Object.assign(S, { canal: [], jefe: [], sup: [], vend: [], diasSel: [], fechaPulso: null, hora: 24, dows: [0, 1, 2, 3, 4, 5, 6], multiAb: null }); pintar(); });
     const lista = arr => arr.map(k => [k, k]);
     filtrosEl.replaceChildren(
+      ...(S.pag === "pulso" ? [] : [rangoFechas(disp, mesCorte + "-" + pad(X.cv.d))]),
       multi("meses", "Meses", selMes.length === disp.length ? [] : selMes, disp.map(m => [m, nombreMes(m)]),
         v => { S.meses = (v.length ? v : disp).slice().sort(); S.mes = S.meses[S.meses.length - 1]; pintar(); }),
       S.pag === "pulso"
