@@ -628,7 +628,7 @@
       const a = altura(esV, esP, true), k = a.k, D = a.dia, ev = esP ? (f => ({ m: f.vm, d: f.vd, min: f.vmin })) : evento(esV);
       const lim = S.hora < 24 ? S.hora * 60 : a.lim, hTxt = S.hora < 24 ? pad(S.hora) + ":00" : hhmm(a.corte);
       const [ka, da] = diaAnterior(k, D), wd = dow(k, D);
-      const comps = (esP ? X.mesesPre : esV ? X.B.meses_venta : X.B.meses_inst).filter(m => m < k && S.meses.includes(m)).reverse();
+      const comps = (esP ? X.mesesPre : esV ? X.B.meses_venta : X.B.meses_inst).filter(m => m < k && S.meses.includes(m)).reverse().slice(0, 3);  // los 3 meses anteriores, igual en las tres etapas
       // un domingo no es "día de venta" (esVenta los excluye): para comparar un domingo se usan los domingos de cada mes que no son
       // feriado y tuvieron al menos un registro; si no, los promedios de nov, oct y sep quedaban en blanco
       const conReg = wd === 0 ? new Set(src.map(f => { const e = ev(f); return e ? e.m + "|" + e.d : ""; })) : null;
