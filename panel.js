@@ -309,7 +309,8 @@
   const RGB = { vent: "248, 195, 44", inst: "68, 63, 143" };
 
   function lineas(series, etiquetas, alto = 210, op = {}) {
-    const W = Math.max(1100, etiquetas.length * (op.px || 34)), H = alto + 14, P = { l: 22, r: op.ref ? 44 : 22, t: 30, b: 26 };
+    const dos = etiquetas.some(e => String(e).includes("\n"));  // rótulo en dos líneas (semana: inicio y fin)
+    const W = Math.max(1100, etiquetas.length * (op.px || 34)), H = alto + 14 + (dos ? 13 : 0), P = { l: dos ? 36 : 22, r: op.ref ? 44 : dos ? 36 : 22, t: 30, b: dos ? 39 : 26 };
     const max = op.max || Math.max(1, ...series.flatMap(s => s.vals.filter(v => v !== null)), op.ref ? op.ref.v : 0);
     const x = i => P.l + (etiquetas.length === 1 ? (W - P.l - P.r) / 2 : i * (W - P.l - P.r) / (etiquetas.length - 1));
     const mn = op.min || 0;
@@ -378,7 +379,9 @@
       svg.append(sv("line", { x1: P.l, x2: W - P.r, y1: y(op.ref.v), y2: y(op.ref.v), stroke: "#1E9E5A", "stroke-width": 1.4, "stroke-dasharray": "6 4" }));
       const t = sv("text", { x: W - P.r + 4, y: y(op.ref.v) + 4, class: "pn-ref" }); t.textContent = op.ref.txt; svg.append(t);
     }
-    etiquetas.forEach((e, i) => { if (op.paso && i % op.paso && i !== etiquetas.length - 1) return; const t = sv("text", { x: x(i), y: H - 8, class: "pn-lx" }); t.textContent = e; svg.append(t); });
+    etiquetas.forEach((e, i) => { if (op.paso && i % op.paso && i !== etiquetas.length - 1) return;
+      const partes = String(e).split("\n");
+      partes.forEach((txt, j) => { const t = sv("text", { x: x(i), y: H - 8 - (partes.length - 1 - j) * 13, class: "pn-lx" }); t.textContent = txt; svg.append(t); }); });
     const ley = c("div", "pn-ley");
     for (const s of series) { const i = c("i"); i.style.background = s.color; const sp = c("span"); sp.append(i, document.createTextNode(s.nombre)); ley.append(sp); }
     const caja = c("div", "pn-grafico"); const sc = c("div", "pn-scroll"); sc.append(svg); caja.append(ley, sc);
@@ -1231,13 +1234,13 @@
     // el gráfico llega hasta el último periodo que se puede leer: sin columnas vacías a la derecha
     let fin = ks.length; while (fin > 0 && !enG(ks[fin - 1])) fin--;
     const ksG = ks.slice(0, fin);
-    const et = ksG.map(k => (gr === "sem" ? rotP(k, "dia") : rotP(k, gr)) + (k === enC ? "*" : "")),
+    const et = ksG.map(k => (gr === "sem" ? rotP(k, gr).replace(" al ", " al\n") : rotP(k, gr)) + (k === enC ? "*" : "")),
       nombres = ksG.map(k => cap(rotP(k, gr, true)) + (k === enC ? " (en curso)" : "") + " · " + n0(pr.fn(grupos.get(k))[1]) + " " + op.den.toLowerCase());
     // escala ajustada a lo que se mueve (no desde 0): unos puntos de aire arriba y abajo
     const escala = series => { const v = series.flatMap(x => x.vals).filter(x => x !== null);
       if (!v.length) return {}; const lo = Math.min(...v), hi = Math.max(...v), aire = Math.max(2, (hi - lo) * 0.25);
       return { min: Math.max(0, Math.floor(lo - aire)), max: Math.min(100, Math.ceil(hi + aire)) }; };
-    const opG = { px: pxDia(ksG.length), paso: ksG.length > 45 ? 2 : 1, nombres, fmt: v => Math.round(v) + "%" };
+    const opG = { px: gr === "sem" ? Math.max(52, pxDia(ksG.length)) : pxDia(ksG.length), paso: ksG.length > 45 ? 2 : 1, nombres, fmt: v => Math.round(v) + "%" };
     const sPr = [{ vals: ksG.map(k => enG(k) ? pct(grupos.get(k), pr.fn) : null), color: pr.color, nombre: pr.nombre, ancho: 2.8, rotular: true }];
     const graf = lineas(sPr, et, 240, { ...opG, ...escala(sPr) });
     const PAL = ["#C0392B", "#E09B00", "#443F8F", "#1F9BB0", "#8F8BC9", "#B88A0B"];
@@ -1805,8 +1808,8 @@
     for (const f of todas) { const k = periodoDe(f.im, f.idd, grT); if (!porPer.has(k)) porPer.set(k, []); porPer.get(k).push(f); }
     const ksT = [...porPer.keys()].sort(), enCT = periodoDe(mk(X.ci.y, X.ci.m), X.ci.d, grT);
     const medH = ksT.map(k => { const r = medirTiempo(porPer.get(k)); return r.n >= MIN_T && (k !== enCT || grT === "mes") ? Math.round(r.med) : null; });
-    const gMed = lineas([{ vals: medH, color: "#2E2A62", nombre: "Tiempo típico (horas)", ancho: 2.6, rotular: true }], ksT.map(k => (grT === "sem" ? "Sem " + rotP(k, "dia") : rotP(k, grT)) + (k === enCT ? "*" : "")), 220,
-      { px: grT === "sem" ? 90 : grT === "mes" ? 140 : pxDia(ksT.length), paso: ksT.length > 45 ? 2 : 1, nombres: ksT.map(k => cap(rotP(k, grT, true))), fmt: v => Math.round(v) + " h" });
+    const gMed = lineas([{ vals: medH, color: "#2E2A62", nombre: "Tiempo típico (horas)", ancho: 2.6, rotular: true }], ksT.map(k => (grT === "sem" ? rotP(k, grT).replace(" al ", " al\n") : rotP(k, grT)) + (k === enCT ? "*" : "")), 220,
+      { px: grT === "sem" ? Math.max(52, pxDia(ksT.length)) : pxDia(ksT.length), paso: ksT.length > 45 ? 2 : 1, nombres: ksT.map(k => cap(rotP(k, grT, true))), fmt: v => Math.round(v) + " h" });
     if (TD.u && TD.refKs.length) {  // mismo periodo y misma referencia que la lectura de arriba
       const mu = medirTiempo(TD.grupos.get(TD.u)).med, ma = medirTiempo(TD.refKs.flatMap(k => TD.grupos.get(k))).med;
       if (mu !== null && ma !== null) { const d = mu - ma;
