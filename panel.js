@@ -1186,14 +1186,17 @@
   function periodoDe(m, d, gr) {
     if (gr === "mes") return m;
     if (gr === "dia") return m + "-" + pad(d);
-    const dt = utcDe(m, d); dt.setUTCDate(dt.getUTCDate() - (dt.getUTCDay() + 6) % 7); return kDia(dt);  // lunes de su semana
+    const dt = utcDe(m, d); dt.setUTCDate(dt.getUTCDate() - (dt.getUTCDay() + 6) % 7);  // lunes de su semana
+    const k = kDia(dt); return k.slice(0, 7) === m ? k : m + "-01";  // si el lunes cae en el mes anterior, la semana empieza el 1
   }
+  // último día de la semana que empieza en k: el domingo, o el último día del mes si el mes termina antes
+  function finSem(k) { const m = k.slice(0, 7), d = +k.slice(8, 10), w = (dow(m, d) + 6) % 7; return Math.min(d + 6 - w, diasMes(m)); }
   function rotP(k, gr, largo) {
     if (gr === "mes") return largo ? MESL[parte(k)[1]] : nombreMes(k);
     const m = k.slice(0, 7), d = +k.slice(8, 10);
     if (gr === "dia") return largo ? "el " + DL[dow(m, d)] + " " + ddmm(m, d) : ddmm(m, d);
-    const f = utcDe(m, d); f.setUTCDate(f.getUTCDate() + 6); const kf = kDia(f);
-    return (largo ? "la semana del " : "") + ddmm(m, d) + " al " + ddmm(kf.slice(0, 7), +kf.slice(8, 10));
+    const fin = finSem(k);
+    return (largo ? "la semana del " : "") + ddmm(m, d) + " al " + ddmm(m, fin);
   }
   function selGrupo() {
     const caja = c("div", "pn-chips pn-vistas");
@@ -1249,8 +1252,8 @@
     // ---- columnas como tabla dinámica: mes ▸ semana ▸ día (+ abre, − cierra)
     const diaK = f => { const [m, d] = op.dia(f); return m + "-" + pad(d); };
     const AB = S.perAb || {};
-    const mesDeK = k => { if (gr === "mes") return k; if (gr === "dia") return k.slice(0, 7);
-      const j = utcDe(k.slice(0, 7), +k.slice(8, 10)); j.setUTCDate(j.getUTCDate() + 3); return kDia(j).slice(0, 7); };  // la semana va al mes de su jueves
+    const mesDeK = k => { if (gr === "mes") return k; if (gr === "dia" || gr === "sem") return k.slice(0, 7);
+      return k; };  // la semana ya viene partida en su mes (periodoDe)
     const abiertoP = k => gr !== "dia" && !!AB[gr + "|" + k];
     const abiertoM = m => gr === "mes" || AB["M|" + m] !== false;
     const mesesT = [...new Set(ks.map(mesDeK))], ksDe = new Map(mesesT.map(m => [m, ks.filter(k => mesDeK(k) === m)]));
@@ -1366,7 +1369,7 @@
     const leer = [], val = k => tasa(grupos.get(k), pr.fn), nomP = NOM_T[gr], art = { dia: ["los", "últimos"], sem: ["las", "últimas"], mes: ["los", "últimos"] }[gr];
     const dk = k => dow(k.slice(0, 7), +k.slice(8, 10));
     const esDV = k => gr !== "dia" || esVenta(k.slice(0, 7), +k.slice(8, 10));
-    const cerr = ks.filter(k => k !== enC && val(k) !== null && maduro(k) && esDV(k));
+    const cerr = ks.filter(k => k !== enC && val(k) !== null && maduro(k) && esDV(k) && (gr !== "sem" || finSem(k) - +k.slice(8, 10) >= 2));
     const pond = kk => { let a = 0, b = 0; for (const k of kk) { const [x, y] = pr.fn(grupos.get(k)); a += x; b += y; } return b ? a / b : null; };
     const pts = d => { const n = Math.abs(Math.round(d * 100)); return n + (n === 1 ? " pt" : " pts"); };
     let u = null, refKs = [], refTxt = "";
@@ -1416,7 +1419,7 @@
       const lc = grupos.get(enC), [x, y] = pr.fn(lc), pe = op.pendientes ? op.pendientes(lc) : 0;
       leer.push([cap(rotP(enC, gr, true)) + " (en curso) va en ", { b: y ? fv(x / y) : "—" }, " con " + n0(y) + " " + den + (pe ? "; " + n0(pe) + " " + op.txtPend + ", así que todavía no es comparable." : ".")]);
     }
-    const nota = "Cada " + nomP[0] + ": " + pr.nombre.toLowerCase() + " sobre las " + den + " de ese " + nomP[0] + (gr === "sem" ? " (lunes a domingo, aunque cruce el mes)" : "") +
+    const nota = "Cada " + nomP[0] + ": " + pr.nombre.toLowerCase() + " sobre las " + den + " de ese " + nomP[0] + (gr === "sem" ? " (lunes a domingo; la semana que cruza el fin de mes se parte en dos, una en cada mes)" : "") +
       ". Sin punto si hay menos de " + MIN_T + (op.pendientes ? " o si más del 10% sigue en revisión" : "") + ". La escala empieza donde empiezan los datos, para que se vea cuánto se mueve" + (gr === "mes" ? ". * en curso." : "; el " + NOM_T[gr][0] + " en curso no se grafica hasta cerrar.");
     const notaT = (gr === "dia" ? "" : "Usa + en cada " + nomP[0] + " para ver sus días y − para volver a su total. ") + (verQ ? "Cada celda: cuántos casos hubo en el " + nomP[0] + " (pasa el cursor para ver el %); el color sigue la tasa." : "Cada celda: % del " + nomP[0] + " (pasa el cursor para ver los casos).") + " Rojo: peor que el total del periodo elegido (" + fv(ref) + "); verde: mejor. Gris: menos de 5 " + den + (op.pendientes ? " o más del 10% aún en revisión (°)" : "") + ". * en curso.";
     return { graf, grafPartes, tabla: tb, botP, selQ, tbDet, titDet, notaDet, leer, nota, notaT, ref, gr, u, refKs, grupos, refTxt };
