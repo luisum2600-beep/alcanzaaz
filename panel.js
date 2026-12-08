@@ -9,7 +9,7 @@
   const FRANJAS = [[0, 9, "00 a 09 h"], [9, 12, "09 a 12 h"], [12, 15, "12 a 15 h"], [15, 18, "15 a 18 h"], [18, 21, "18 a 21 h"], [21, 24, "21 a 24 h"]];
   const RANGOS_H = [[0, 3, "Menos de 3 h"], [3, 6, "3 a 6 h"], [6, 12, "6 a 12 h"], [12, 18, "12 a 18 h"], [18, 24, "18 a 24 h"], [24, 48, "24 a 48 h"], [48, 1e9, "Más de 48 h"]];
   const TRAMOS = [[0, 3, "0 a 3 días"], [4, 7, "4 a 7 días"], [8, 15, "8 a 15 días"], [16, 30, "16 a 30 días"], [31, 1e9, "Más de 30 días"]];
-  const PAGINAS = [["pulso", "Pulso del día", "rayo"], ["meta", "Meta y avance", "diana"], ["venta", "Ventas", "recibo"], ["inst", "Instalaciones", "trofeo"], ["efect", "Efectividad", "sube"], ["embudo", "Embudo de validación", "embudo"],
+  const PAGINAS = [["pulso", "Pulso del día", "rayo"], ["meta", "Meta y avance", "diana"], ["proceso", "Proceso de punta a punta", "embudo"], ["embudo", "Rechazos y observaciones", "embudo"],
                    ["tiempo", "Tiempo de instalación", "fuego"],
                    ["backlog", "Por instalar", "candado"], ["planes", "Planes", "personas"]];
   const SEGS = [["canal", "Canal"], ["jefe", "Jefe"], ["sup", "Supervisor"], ["vend", "Vendedor"], ["distrito", "Distrito"], ["plan", "Plan"], ["origen", "Origen"], ["red", "Red"]];
@@ -56,9 +56,9 @@
       return { dim: dims[v], tv, ti, e, d: B.distritos[d] || "Sin dato", t: B.tarifas[t] === "SIN DATO" ? "Sin plan registrado" : B.tarifas[t], o: B.origenes[o], red: p ? "Pangea" : "Fiberlux", c,
                vm: mk(a.y, a.m), vd: a.d, vh: a.h, vmin: a.h * 60 + a.mi, vw: dow(mk(a.y, a.m), a.d), iw: b ? dow(mk(b.y, b.m), b.d) : null, im: b ? mk(b.y, b.m) : null, idd: b ? b.d : null, ih: b ? b.h : null, imin: b ? b.h * 60 + b.mi : null };
     });
-    const pre = (B.pre || []).map(([v, tr, ev, ec, sc, fi, mo, cl, tval, tobs, xe]) => {
+    const pre = (B.pre || []).map(([v, tr, ev, ec, sc, fi, mo, cl, tval, tobs, xe, tcu = -1, tci = -1, tin = -1, rp = 0]) => {
       const a = fh(tr);
-      return { dim: dims[v], tr, ev, ec, sc, fi, mo: (B.motivos_pre || [])[mo] || "", gm: (B.grupos_mo || [])[mo] || "", xe: (B.excepciones_pre || [])[xe] || "", gx: (B.grupos_ex || [])[xe] || "", cl, tval, tobs, vm: mk(a.y, a.m), vd: a.d, vh: a.h, vmin: a.h * 60 + a.mi, vw: dow(mk(a.y, a.m), a.d) };
+      return { dim: dims[v], tr, ev, ec, sc, fi, tcu, tci, tin, rp, mo: (B.motivos_pre || [])[mo] || "", gm: (B.grupos_mo || [])[mo] || "", xe: (B.excepciones_pre || [])[xe] || "", gx: (B.grupos_ex || [])[xe] || "", cl, tval, tobs, vm: mk(a.y, a.m), vd: a.d, vh: a.h, vmin: a.h * 60 + a.mi, vw: dow(mk(a.y, a.m), a.d) };
     });
     const mesesPre = [...new Set(pre.map(f => f.vm))].sort();
     return { B, dims, filas, pre, mesesPre, ci: fh(B.corte_inst), cv: fh(B.corte_venta), cp: B.corte_pre !== undefined ? fh(B.corte_pre) : null };
@@ -652,6 +652,85 @@
     return [["Mejor: "], { b: arriba.k + " " + flecha(arriba.v), cls: clsVar(arriba.v) }, ["; peor: "], { b: abajo.k + " " + flecha(abajo.v), cls: clsVar(abajo.v) }, ["."]].flat();
   }
 
+  // ---------------------------------------------------------------- página: proceso de punta a punta
+  // Preventa (SIG) → validada → programada (cupo y cita) → instalada (Scord, por OS). Cada mes se mira a la misma altura:
+  // las preventas registradas hasta el mismo momento del mes y lo que cada una había avanzado a ese momento.
+  const PASOS_P = [["val", "pre", "Validación", "Validaciones"], ["prog", "val", "Programación (cupo y cita)", "Validaciones"],
+    ["inst", "prog", "Instalación", "Agenda y Operaciones"], ["inst", "pre", "De punta a punta", ""]];
+  const minMes = m => { const [y, mm] = parte(m); return (Date.UTC(y, mm - 1, 1) - Date.UTC(2026, 0, 1)) / 60000; };
+  function etapasPre(lista, lim) {
+    const r = { pre: 0, val: 0, prog: 0, inst: 0 };
+    for (const f of lista) {
+      r.pre++;
+      const cu = f.tcu >= 0 && f.tcu <= lim;
+      if ((f.tval >= 0 && f.tval <= lim) || cu) r.val++;
+      if (cu) r.prog++;
+      if (f.tin >= 0 && f.tin <= lim) r.inst++;
+    }
+    return r;
+  }
+  const tasaP = (r, p) => r[p[1]] ? r[p[0]] / r[p[1]] : null;
+  const vpts = (a, b, fuerte) => a === null || b === null ? { t: "—" } :
+    { t: (a - b >= 0 ? "▲ " : "▼ ") + Math.abs(Math.round((a - b) * 100)) + " pts", cls: (a - b >= 0.005 ? "ok" : a - b <= -0.005 ? "mal" : "") + (fuerte ? " pill" : "") };
+  const mediana = v => { const s = v.filter(x => x !== null && isFinite(x)).sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : null; };
+  const ETAPAS_P = [["pre", "Preventas"], ["val", "Validadas"], ["prog", "Programadas"], ["inst", "Instaladas"]];
+
+  function pagProceso(cuerpo) {
+    const ct = X.cp;
+    if (!ct || !X.pre.length) { cuerpo.append(c("div", "vacio", "Sin datos del SIG.")); return; }
+    const kc = mk(ct.y, ct.m), mes = S.mes, enCurso = mes === kc;
+    const corte = X.B.corte_pre, off = corte - minMes(kc);
+    const prev = X.mesesPre.filter(m => m < mes).slice(-3).reverse();
+    const meses = [mes, ...prev];
+    const limDe = m => enCurso ? minMes(m) + off : Infinity;
+    // días elegidos en el filtro (del mes base): los mismos números de día en cada mes anterior; el avance se mide a la misma altura
+    const dNum = diasSet ? new Set([...diasSet].filter(k => k.startsWith(mes)).map(k => +k.slice(8, 10))) : null;
+    const lista = m => X.pre.filter(f => f.vm === m && pasa(f.dim) && (!dNum || dNum.has(f.vd)) && okW(f.vw) && okHora(f.vmin) &&
+      (!enCurso || f.tr < minMes(m) + off));
+    const L = Object.fromEntries(meses.map(m => [m, lista(m)]));
+    const R = Object.fromEntries(meses.map(m => [m, etapasPre(L[m], limDe(m))]));
+    const a = R[mes], b = prev.length ? R[prev[0]] : null, nb = prev.length ? MESC[parte(prev[0])[1]].toLowerCase() : "";
+    const rango = dNum && dNum.size ? (dNum.size === 1 ? "del día " + [...dNum][0] : "del " + Math.min(...dNum) + " al " + Math.max(...dNum)) : "";
+    const alTxt = (rango ? "preventas " + rango + " · " : "") + (enCurso ? "avance al " + ddmm(kc, ct.d) + " " + hhmm(ct) : "mes completo");
+    // indicadores
+    const kp = c("div", "pn-kpis");
+    kp.append(kpi("Preventas", n0(a.pre), b ? "vs " + nb + " " + flecha(varP(a.pre, b.pre)) : "", ""));
+    PASOS_P.forEach((p, i) => {
+      const t = tasaP(a, p), tb = b ? tasaP(b, p) : null, d = t !== null && tb !== null ? t - tb : null;
+      kp.append(kpi(i === 3 ? "De 100 preventas, instaladas" : p[2], i === 3 ? (t === null ? "—" : String(Math.round(t * 100))) : pc(t),
+        b && tb !== null ? nb + " " + (i === 3 ? Math.round(tb * 100) : pc(tb)) + (d === null ? "" : " · " + (d >= 0 ? "▲ " : "▼ ") + Math.abs(Math.round(d * 100)) + " pts") : "",
+        d === null ? "" : d <= -0.02 ? "mal" : d >= 0.02 ? "ok" : "medio"));
+    });
+    cuerpo.append(kp);
+    // embudo: barras del mes contra el anterior a la misma altura
+    let peor = -1;
+    if (b) { let mn = Infinity; [0, 1, 2].forEach(i => { const d = (tasaP(a, PASOS_P[i]) ?? 0) - (tasaP(b, PASOS_P[i]) ?? 0); if (d < mn) { mn = d; peor = i; } }); }
+    const items = ETAPAS_P.map(([k, lbl], i) => {
+      const it = { a: a[k], b: b ? b[k] : 0, lbl };
+      if (i && b) { const t = tasaP(a, PASOS_P[i - 1]), d = t - tasaP(b, PASOS_P[i - 1]); it.txt = pc(t) + " pasa · " + (d >= 0 ? "▲ " : "▼ ") + Math.abs(Math.round(d * 100)) + " pts"; it.cls = d <= -0.005 ? "mal" : "ok"; }
+      return it;
+    });
+    const g = c("div", "pn-grid2");
+    g.append(tarjeta("Embudo " + alTxt + " contra " + nb + " a la misma altura",
+      barras2(items, nombreMes(mes) + " " + alTxt, nombreMes(prev[0] || mes) + " a la misma altura", "#443F8F", "#C9C7E3")));
+    const cabP = [[{ t: "Paso", cls: "izq" }, { t: MESC[parte(mes)[1]], cls: "st" }, ...prev.flatMap(m => [{ t: MESC[parte(m)[1]] }, { t: "Var. " + MESC[parte(m)[1]].toLowerCase() }])]];
+    // etapas y, entre cada una, el % que pasa: la comparación se lee de arriba hacia abajo
+    const filasP = [];
+    ETAPAS_P.forEach(([k, nom], i) => {
+      filasP.push(fila([{ t: nom, cls: "izq" }, { t: n0(a[k]), cls: "st" },
+        ...prev.flatMap(m => [{ t: n0(R[m][k]), cls: "tenue" }, R[m][k] >= 3 ? vcel(varP(a[k], R[m][k])) : { t: "—" }])]));
+      if (i < 3) { const p = PASOS_P[i];
+        filasP.push(fila([{ t: "↳ % " + p[2].toLowerCase(), cls: "izq paso" }, { t: pc(tasaP(a, p)), cls: "st paso" },
+          ...prev.flatMap((m, j) => [{ t: pc(tasaP(R[m], p)), cls: "tenue paso" }, vpts(tasaP(a, p), tasaP(R[m], p), i === peor && j === 0)])])); }
+    });
+    filasP.push(fila([{ t: "De 100 preventas, instaladas", cls: "izq" }, { t: String(Math.round((tasaP(a, PASOS_P[3]) || 0) * 100)), cls: "st" },
+      ...prev.flatMap(m => [{ t: String(Math.round((tasaP(R[m], PASOS_P[3]) || 0) * 100)), cls: "tenue" }, vpts(tasaP(a, PASOS_P[3]), tasaP(R[m], PASOS_P[3]))])], "total"));
+    cabP[0][0] = { t: "Etapa y % que pasa", cls: "izq" };
+    g.append(tarjeta("Etapa por etapa contra los meses anteriores", tabla("n ajusta", cabP, filasP),
+      (rango ? "Preventas " + rango + " de cada mes" : "Cada mes con sus preventas registradas hasta la misma altura") + " y lo que habían avanzado a la misma altura. Usa el filtro de Días para comparar otro tramo. Marcado: el paso que más cayó contra " + nb + "."));
+    cuerpo.append(g);
+  }
+
   // ---------------------------------------------------------------- página: pulso del día
   function diaAnterior(k, d) {
     let [y, m] = parte(k); let dd = d;
@@ -1147,7 +1226,7 @@
     const listas = { T: base };
     const INF = new Set(["Rechazo automático: el cliente no firmó", "El cliente no firmó el contrato", "Rechazada sin motivo anotado", "Espera la firma del cliente"]);
     const GR = ["Cliente no completó", "Llenado y documentos", "Duplicados y coincidencias", "Política y riesgo", "Sin motivo anotado", "Otros"];
-    const vista = S.vistaEmb || "embudo";
+    const vista = S.vistaEmb === "embudo" || !S.vistaEmb ? "rech" : S.vistaEmb;  // el embudo vive en Proceso de punta a punta
     const GX = ["Recibo de servicio", "Dirección con cliente activo o deuda", "Firma e identidad", "Servicio adicional", "Cobertura y vivienda", "Otros"];
     const conExc = l => l.filter(f => f.xe);
     const delGrupo = (l, g) => vista === "rech" ? l.filter(f => f.ev === 3 && (f.gm || "Sin motivo anotado") === g).length
@@ -1200,7 +1279,7 @@
           { t: vista === "rech" ? "Por qué se rechaza (preventas · % del total de la fila)" : "Por qué se observa, aunque después pase (preventas · % del total de la fila)", span: gruposV.length }],
          gruposV.map(g => ({ t: g }))];
     const selector = c("div", "pn-chips pn-vistas");
-    for (const [k, txt] of [["embudo", "Embudo"], ["rech", "Por qué se rechaza"], ["obs", "Por qué se observa"], ["exc", "Excepciones"]]) {
+    for (const [k, txt] of [["rech", "Por qué se rechaza"], ["obs", "Por qué se observa"], ["exc", "Excepciones"]]) {
       const b = c("button", vista === k ? "on" : "", txt); b.type = "button";
       b.addEventListener("click", () => { S.vistaEmb = k; pintar(); });
       selector.append(b);
@@ -1344,14 +1423,11 @@
     const motivosCaja = c("div", "pn-barras-2");
     motivosCaja.append(barras(base.filter(f => f.ev === 3), "Por qué se rechaza", "#C0392B"),
       barras(base.filter(f => f.mo && !INFERIDOS.has(f.mo)), "Por qué se observa (aunque después pase)", "#E09B00"));
-    cuerpo.append(flujo, conclusiones("Lo que dice el embudo de validación", leer),
-      tarjeta("Embudo por " + nomSeg().toLowerCase(), [selector, tabla("n", cab, filasT)],
+    cuerpo.append(tarjeta("Motivos por " + nomSeg().toLowerCase(), [selector, tabla("n", cab, filasT)],
         (vista === "embudo" ? "El recorrido en cuatro pasos: la preventa entra al SIG, se valida, pasa a Scord como venta y se instala. Cada celda: cuántas llegaron a ese paso · % que pasó desde el paso anterior. La última columna: de cada 100 preventas, cuántas se instalaron."
          : vista === "exc" ? "Preventas que el SIG aprobó con una excepción y cómo terminaron al pasar a Scord como venta (% sobre las que pasaron). A la derecha, el mismo % de las preventas sin excepción del mismo equipo, para comparar."
          : "Cada celda: preventas con ese motivo · % de las preventas de la fila; color más intenso, más alto.")),
-      tarjeta("Día a día", [selDia, tabla("i pn-horiz pn-emb", cabD, filasD)], "Por fecha en que la preventa entró al SIG. Los días recientes aún tienen preventas en revisión. Usa + y − en cada mes para ver sus días o solo su total. Corregir lo que pidió la mesa no es lo mismo que una excepción: en la primera, el vendedor arregló un dato o documento; en la excepción, la preventa no cumplía una regla y se aprobó igual."),
-      tarjeta("Preventas, validadas e instaladas por día", g, "Cada punto es un día de ingreso al SIG; pasa el cursor para ver el detalle."),
-      tarjeta("Por qué se rechaza y por qué se observa", motivosCaja, "Motivos de la mesa agrupados por cercanía. Rechazadas sin motivo anotado: si el cliente no firmó, el motivo es la firma (el sistema las rechaza solo); si firmó, quedan como sin motivo anotado. Debajo de cada barra, sus dos motivos principales. En la tabla día a día, abre Observadas, Sin revisar o Rechazadas para ver cada grupo y motivo por día."));
+      tarjeta("Por qué se rechaza y por qué se observa", motivosCaja, "Motivos de la mesa agrupados por cercanía. Rechazadas sin motivo anotado: si el cliente no firmó, el motivo es la firma (el sistema las rechaza solo); si firmó, quedan como sin motivo anotado. Debajo de cada barra, sus dos motivos principales."));
   }
 
   // ---------------------------------------------------------------- página: tiempo de instalación
@@ -1575,7 +1651,7 @@
     const pag = PAGINAS.find(p => p[0] === S.pag);
     subtitulo.textContent = pag[1];
     cuerpo.replaceChildren();
-    const fn = { pulso: pagPulso, meta: pagMeta, venta: x => pagDiaria(x, "vent"), inst: x => pagDiaria(x, "inst"), efect: pagEfect, embudo: pagEmbudo, tiempo: pagTiempo, backlog: pagBacklog, planes: pagPlanes }[S.pag];
+    const fn = { pulso: pagPulso, meta: pagMeta, venta: x => pagDiaria(x, "vent"), inst: x => pagDiaria(x, "inst"), efect: pagEfect, proceso: pagProceso, embudo: pagEmbudo, tiempo: pagTiempo, backlog: pagBacklog, planes: pagPlanes }[S.pag];
     try { fn(cuerpo); } catch (e) { console.error(e); cuerpo.append(c("div", "vacio", "No se pudo armar esta página. Intenta con otros filtros.")); }
   }
 
@@ -1586,7 +1662,7 @@
     try { B = await cargar(); } catch (e) { B = null; }
     if (!B) { app.replaceChildren(c("div", "vacio", "No pudimos cargar el tablero. Intenta otra vez en un momento.")); return; }
     X = preparar(B);
-    S = { pag: "pulso", mes: B.mes, meses: [...new Set([...B.meses_venta, ...X.mesesPre])].sort(), hora: 24, dows: [0, 1, 2, 3, 4, 5, 6], d1: 1, d2: 31, diasSel: [], fechaPulso: null, canal: [], jefe: [], sup: [], vend: [], multiAb: null, mesAb: {}, seg: "canal", modo: "dia", mirada: "vent", vistaEmb: "embudo", vistaDia: "agrupado", abiertos: new Set(), cerrados: new Set(), todo: false };
+    S = { pag: "pulso", mes: B.mes, meses: [...new Set([...B.meses_venta, ...X.mesesPre])].sort(), hora: 24, dows: [0, 1, 2, 3, 4, 5, 6], d1: 1, d2: 31, diasSel: [], fechaPulso: null, canal: [], jefe: [], sup: [], vend: [], multiAb: null, mesAb: {}, seg: "canal", modo: "dia", mirada: "vent", vistaEmb: "rech", vistaDia: "agrupado", abiertos: new Set(), cerrados: new Set(), todo: false };
     raiz = c("div", "pn");
     if (!window.__pnMultiCerrar) {  // un clic fuera de la lista o Esc la cierra
       window.__pnMultiCerrar = true;
