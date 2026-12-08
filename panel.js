@@ -698,7 +698,7 @@
       const filasT = jerarquia(listas, (kk, sb, p) => linea(kk, sb, p), sb => sb.H.length + sb.A.length / 1000).concat([linea("Total", listas, null, "total")]);
       const cab = [[{ t: nomCol(), cls: "izq" }, { t: ddmm(k, D), cls: "st" }, { t: ddmm(ka, da) }, { t: "Dif." },
         { t: "HC" }, { t: esP ? "HC s/preventa" : esV ? "HC s/venta" : "HC s/inst." }, { t: "%" },
-        { t: (esP ? "s/preventa" : esV ? "s/venta" : "s/inst.") + " más de 2 días" }, { t: "%" },
+        { t: "+2 días" }, { t: "%" },
         ...comps.flatMap((m, i) => [...diasC[i].map(d => ({ t: ddmm(m, d) })), { t: "Prom. " + MESC[parte(m)[1]].toLowerCase(), cls: "st" }, { t: "Var." }]),
         ...(conCuota ? [{ t: "Obj. a esta hora" }, { t: "% obj." }] : [])]];
       const nom = esP ? "Preventas" : esV ? "Ventas" : "Instaladas", H = listas.H.length, AY = listas.A.length;
@@ -712,7 +712,7 @@
       if (conCuota) { const o = ent(objDe(null)); leer.push([(lim >= 1439 ? "Objetivo de instaladas del día: " + n0r(o) + " (la cuota repartida en días de venta). Se hizo el " : "Objetivo de instaladas a esta hora: " + n0r(o) + " (la cuota del día repartida según cómo se instala por hora). Vamos en "), { b: pc(o ? H / o : null), cls: tono(o ? H / o : null) }, "."]); }
       const mv = moverse(nivel0); if (mv) leer.push([nom + " por " + nomSeg().toLowerCase() + (comps.length ? " contra los " + DLP[wd] + " de " + MESL[parte(comps[0])[1]] : " contra ayer") + ". ", ...mv]);
       pila.append(tarjeta(nom + (S.fechaPulso ? " del " + ddmm(k, D) + " contra el día anterior" : " de hoy contra ayer") + " y el mismo día de meses anteriores", tabla(esP ? "p" : esV ? "v" : "i", cab, filasT),
-        (esP ? "Preventas: lo que entró al SIG para validarse, llegue o no a ser venta. " : "") + "Todo hasta la misma hora (" + hTxt + "). Promedio: los " + DLP[wd] + " de venta de cada mes. HC: padrón con cuota (CCI y Dealer: quien vendió en el mes). HC s/" + (esP ? "preventa" : esV ? "venta" : "inst.") + ": sin " + (esP ? "preventa" : esV ? "venta" : "instalación") + " el " + ddmm(k, D) + "; %: sobre el HC. Más de 2 días: sin " + (esP ? "preventa" : esV ? "venta" : "instalación") + " el " + ddmm(k, D) + ", el " + ddmm(ka, da) + " ni el " + ddmm(kb, db) + " (días de venta)" + (conCuota ? "; objetivo a esta hora: cuota diaria por la parte del día que se instala hasta esa hora en " + MESL[parte(comps[0] || k)[1]] + "." : ".")));
+        (esP ? "Preventas: lo que entró al SIG para validarse, llegue o no a ser venta. " : "") + "Todo hasta la misma hora (" + hTxt + "). Promedio: los " + DLP[wd] + " de venta de cada mes. HC: padrón con cuota (CCI y Dealer: quien vendió en el mes). HC s/" + (esP ? "preventa" : esV ? "venta" : "inst.") + ": sin " + (esP ? "preventa" : esV ? "venta" : "instalación") + " el " + ddmm(k, D) + "; %: sobre el HC. +2 días: sin " + (esP ? "preventa" : esV ? "venta" : "instalación") + " el " + ddmm(kb, db) + ", " + ddmm(ka, da) + " ni " + ddmm(k, D) + (conCuota ? "; objetivo a esta hora: cuota diaria por la parte del día que se instala hasta esa hora en " + MESL[parte(comps[0] || k)[1]] + "." : ".")));
       // la madrugada (antes de las 5 h) va junta en el primer punto, para que la suma cuadre con la tabla
       const H0 = 5, hh = Array.from({ length: 24 - H0 }, (_, i) => i + H0);
       const porHora = (l, n, hasta) => { const a = Array(24).fill(0); for (const f of l) a[Math.min(23, Math.floor(ev(f).min / 60))] += 1;
