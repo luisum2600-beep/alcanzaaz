@@ -53,7 +53,7 @@
     const dims = B.dims.map(([n, canal, jefe, sup]) => ({ n, canal, jefe, sup }));
     const filas = B.filas.map(([v, tv, ti, e, d, t, o, p, c]) => {
       const a = fh(tv), b = ti >= 0 ? fh(ti) : null;
-      return { dim: dims[v], tv, ti, e, d: B.distritos[d] || "Sin dato", t: B.tarifas[t] === "SIN DATO" ? "Sin plan registrado" : B.tarifas[t], o: B.origenes[o], red: p ? "Pangea" : "Fiberlux", c,
+      return { dim: dims[v], tv, ti, e, d: B.distritos[d] || "Sin dato", t: B.tarifas[t] === "SIN DATO" ? "Sin plan aún (por instalar)" : B.tarifas[t], o: B.origenes[o], red: p ? "Pangea" : "Fiberlux", c,
                vm: mk(a.y, a.m), vd: a.d, vh: a.h, vmin: a.h * 60 + a.mi, vw: dow(mk(a.y, a.m), a.d), iw: b ? dow(mk(b.y, b.m), b.d) : null, im: b ? mk(b.y, b.m) : null, idd: b ? b.d : null, ih: b ? b.h : null, imin: b ? b.h * 60 + b.mi : null };
     });
     const pre = (B.pre || []).map(([v, tr, ev, ec, sc, fi, mo, cl, tval, tobs, xe, tcu = -1, tci = -1, tin = -1, rp = 0]) => {
@@ -552,7 +552,8 @@
       const listas = { A: [] };
       cerrados.forEach(m => { listas["C" + m] = []; listas["H" + m] = []; });
       // misma altura: los mismos días de venta del mes y hasta la misma hora del corte
-      const nA = enMes ? nVenta(mes, 1, dia) : 0, limH = enMes ? ct.h * 60 + ct.mi : 1440;
+      // si el día del corte no es de venta (domingo o feriado), los meses anteriores van con su último día de venta completo
+      const nA = enMes ? nVenta(mes, 1, dia) : 0, limH = enMes && esVenta(mes, dia) ? ct.h * 60 + ct.mi : 1440;
       const altDe = m => enMes ? { dia: diaN(m, nA), lim: limH } : { dia: 31, lim: 1440 };
       const alts = Object.fromEntries(cerrados.map(m => [m, altDe(m)]));
       for (const f of fuente) {
@@ -564,7 +565,8 @@
       const diaDe = f => esI ? f.idd : f.vd;
       const bloque = (sb, cuota) => {
         const act = sb.A.length, comp = sb.A.filter(f => diaDe(f) <= ultComp).length;
-        const proy = Math.max(act, Math.round(comp + (diasComp ? comp / diasComp : 0) * diasResto));
+        const fuera = sb.A.filter(f => diaDe(f) > ultComp && !esVenta(mes, diaDe(f))).length;  // lo hecho en domingo o feriado tras el último día completo
+        const proy = Math.max(act, Math.round(comp + fuera + (diasComp ? comp / diasComp : 0) * diasResto));
         return { act, proy, cuota, obj: 0, cer: cerrados.map(m => sb["C" + m].length), alt: cerrados.map(m => sb["H" + m].length), ritmo: diasComp ? comp / diasComp : 0 };
       };
       const conCuotaE = true;  // misma forma en las tres etapas: la cuota es la de instaladas y en ventas y preventas sirve de referencia
@@ -599,7 +601,7 @@
         "Cuota de la etapa: instaladas, la cargada; ventas, instaladas ÷ 0.9; preventas, ventas ÷ la tasa de preventa a venta de cada canal en los 3 meses cerrados (" +
           Object.entries(tasaPreVenta()).map(([k, v]) => k + " " + pc(v)).join(", ") + "; sin SIG, sin cuota de preventas). Objetivo a la fecha: lo que toca de esa cuota hasta el " + ddmm(mes, dia) + " según el reparto diario (ver día a día). " +
         "Proyección: lo que va del mes más el ritmo de los " + diasComp + " días de venta completos por los " + diasResto + " que faltan (lunes a sábado sin feriados). " +
-        (enMes ? "Avance: los meses anteriores a la misma altura (los primeros " + nA + " días de venta, hasta la misma hora). " : "") +
+        (enMes ? "Avance: los meses anteriores a la misma altura (los primeros " + nA + " días de venta" + (esVenta(mes, dia) ? ", hasta la misma hora" : " completos: el " + ddmm(mes, dia) + " es domingo o feriado") + "). " : "") +
         "Mes completo: la proyección contra cada mes cerrado completo" + (esI ? "; septiembre usa las ventas desde agosto para tener sus instaladas completas" : "") + ". Respeta los filtros de canal, jefe, supervisor y vendedor; no los de días ni hora.";
     };
     const nota = c("div", "pn-nota-in");
@@ -682,11 +684,15 @@
     const corte = X.B.corte_pre, off = corte - minMes(kc);
     const prev = X.mesesPre.filter(m => m < mes).slice(-3).reverse();
     const meses = [mes, ...prev];
-    const limDe = m => enCurso ? minMes(m) + off : Infinity;
+    // misma altura que Meta y avance: los mismos días de venta del mes y hasta la misma hora; si el corte cae en domingo o feriado,
+    // los meses anteriores van con su último día de venta completo
+    const nA = enCurso ? nVenta(kc, 1, ct.d) : 0, limH = enCurso && esVenta(kc, ct.d) ? ct.h * 60 + ct.mi : 1440;
+    const alt = m => m === kc || !nA ? null : { dia: diaN(m, nA), lim: limH };
+    const limDe = m => !enCurso ? Infinity : alt(m) ? minMes(m) + (alt(m).dia - 1) * 1440 + Math.min(alt(m).lim, 1439) : minMes(m) + off;
+    const dentro = (f, m) => !enCurso || (alt(m) ? antesDe({ d: f.vd, min: f.vmin }, alt(m)) : f.tr < minMes(m) + off);
     // días elegidos en el filtro (del mes base): los mismos números de día en cada mes anterior; el avance se mide a la misma altura
     const dNum = diasSet ? new Set([...diasSet].filter(k => k.startsWith(mes)).map(k => +k.slice(8, 10))) : null;
-    const lista = m => X.pre.filter(f => f.vm === m && pasa(f.dim) && (!dNum || dNum.has(f.vd)) && okW(f.vw) && okHora(f.vmin) &&
-      (!enCurso || f.tr < minMes(m) + off));
+    const lista = m => X.pre.filter(f => f.vm === m && pasa(f.dim) && (!dNum || dNum.has(f.vd)) && okW(f.vw) && okHora(f.vmin) && dentro(f, m));
     const L = Object.fromEntries(meses.map(m => [m, lista(m)]));
     const R = Object.fromEntries(meses.map(m => [m, etapasPre(L[m], limDe(m))]));
     const a = R[mes], b = prev.length ? R[prev[0]] : null, nb = prev.length ? MESC[parte(prev[0])[1]].toLowerCase() : "";
@@ -727,7 +733,7 @@
       ...prev.flatMap(m => [{ t: String(Math.round((tasaP(R[m], PASOS_P[3]) || 0) * 100)), cls: "tenue" }, vpts(tasaP(a, PASOS_P[3]), tasaP(R[m], PASOS_P[3]))])], "total"));
     cabP[0][0] = { t: "Etapa y % que pasa", cls: "izq" };
     g.append(tarjeta("Etapa por etapa contra los meses anteriores", tabla("n ajusta", cabP, filasP),
-      (rango ? "Preventas " + rango + " de cada mes" : "Cada mes con sus preventas registradas hasta la misma altura") + " y lo que habían avanzado a la misma altura. Usa el filtro de Días para comparar otro tramo. Marcado: el paso que más cayó contra " + nb + "."));
+      (rango ? "Preventas " + rango + " de cada mes" : "Cada mes con sus preventas registradas hasta la misma altura") + " y lo que habían avanzado a esa altura" + (enCurso && nA ? " (los primeros " + nA + " días de venta, hasta la misma hora, igual que en Meta y avance)" : "") + ". Validadas, programadas e instaladas son solo de esas preventas: por eso no calzan con Meta y avance, que cuenta todas las ventas e instalaciones del mes (las instaladas incluyen ventas del mes anterior). Usa el filtro de Días para comparar otro tramo. Marcado: el paso que más cayó contra " + nb + "."));
     cuerpo.append(g);
   }
 
@@ -748,12 +754,14 @@
   function pagPulso(cuerpo) {
     const kp = c("div", "pn-kpis"), pila = c("div", "pn-pila"), graf = c("div", "pn-grid2 pareja"), leer = [];
     const txtAy = S.fechaPulso ? "Día anterior" : "Ayer";
+    let fer = null;  // si el día mirado es feriado, se avisa: el promedio del mismo día de semana es solo referencia
     // en el orden del proceso: preventas (SIG) → ventas (Scord) → instaladas
     for (const tipo of [...(X.cp && X.pre.length ? ["P"] : []), "V", "I"]) {
       const esP = tipo === "P", esV = tipo !== "I", src = esP ? X.pre : X.filas;
       const a = altura(esV, esP, true), k = a.k, D = a.dia, ev = esP ? (f => ({ m: f.vm, d: f.vd, min: f.vmin })) : evento(esV);
       const lim = S.hora < 24 ? S.hora * 60 : a.lim, hTxt = S.hora < 24 ? pad(S.hora) + ":00" : hhmm(a.corte);
       const [ka, da] = diaAnterior(k, D), wd = dow(k, D);
+      if (FER.has(k + "-" + pad(D))) fer = ddmm(k, D);
       const comps = (esP ? X.mesesPre : esV ? X.B.meses_venta : X.B.meses_inst).filter(m => m < k && S.meses.includes(m)).reverse().slice(0, 3);  // los 3 meses anteriores, igual en las tres etapas
       // un domingo no es "día de venta" (esVenta los excluye): para comparar un domingo se usan los domingos de cada mes que no son
       // feriado y tuvieron al menos un registro; si no, los promedios de nov, oct y sep quedaban en blanco
@@ -781,7 +789,7 @@
       let share = 1;
       if (conCuota && comps.length) { let t = 0, h = 0; for (const f of src) { const e = ev(f); if (!e || e.m !== comps[0]) continue; t++; if (e.min <= lim) h++; } share = t ? h / t : 1; }
       const U = conCuota ? unidades() : [], nMes = nVenta(k, 1, diasMes(k));
-      const objDe = path => (path ? U.filter(u => cumple(u, path)) : U).reduce((s, u) => s + u.cuota, 0) / nMes * share;
+      const objDe = path => objEtapa(U, "inst", path, k, D, D) * share;  // mismo reparto diario que Meta (feriado y domingo: 0)
       const nivel0 = [];
       // HC: vendedores con cuota del padrón + los que tuvieron movimiento en el mes (en CCI y Dealer la cuota es por socio)
       const hcMap = new Map();
@@ -838,7 +846,8 @@
       comps.forEach((m, i) => { l1.push("; los " + DLP[wd] + " de " + MESL[parte(m)[1]] + " iban " + n0r(proms[i]) + " (", { b: flecha(varP(H, proms[i])), cls: clsVar(varP(H, proms[i])) }, ")"); });
       l1.push(".");
       leer.push(l1);
-      if (conCuota) { const o = ent(objDe(null)); leer.push([(lim >= 1439 ? "Objetivo de instaladas del día: " + n0r(o) + " (la cuota repartida en días de venta). Se hizo el " : "Objetivo de instaladas a esta hora: " + n0r(o) + " (la cuota del día repartida según cómo se instala por hora). Vamos en "), { b: pc(o ? H / o : null), cls: tono(o ? H / o : null) }, "."]); }
+      if (conCuota && !ent(objDe(null))) leer.push(["Sin objetivo de instaladas el " + ddmm(k, D) + ": en el reparto de la cuota es día sin instalación (domingo o feriado)."]);
+      else if (conCuota) { const o = ent(objDe(null)); leer.push([(lim >= 1439 ? "Objetivo de instaladas del día: " + n0r(o) + " (la cuota repartida en días de venta). Se hizo el " : "Objetivo de instaladas a esta hora: " + n0r(o) + " (la cuota del día repartida según cómo se instala por hora). Vamos en "), { b: pc(o ? H / o : null), cls: tono(o ? H / o : null) }, "."]); }
       const mv = moverse(nivel0); if (mv) leer.push([nom + " por " + nomSeg().toLowerCase() + (comps.length ? " contra los " + DLP[wd] + " de " + MESL[parte(comps[0])[1]] : " contra ayer") + ". ", ...mv]);
       pila.append(tarjeta(nom + (S.fechaPulso ? " del " + ddmm(k, D) + " contra el día anterior" : " de hoy contra ayer") + " y el mismo día de meses anteriores", tabla(esP ? "p" : esV ? "v" : "i", cab, filasT),
         (esP ? "Preventas: lo que entró al SIG para validarse, llegue o no a ser venta. " : "") + "Todo hasta la misma hora (" + hTxt + "). Promedio: los " + DLP[wd] + " de venta de cada mes. HC: padrón con cuota (CCI y Dealer: quien vendió en el mes). HC s/" + (esP ? "preventa" : esV ? "venta" : "inst.") + ": sin " + (esP ? "preventa" : esV ? "venta" : "instalación") + " el " + ddmm(k, D) + "; %: sobre el HC. +3 días: sin " + (esP ? "preventa" : esV ? "venta" : "instalación") + " del " + ddmm(kb, db) + " al " + ddmm(k, D) + " (3 días de venta y hoy; si vendió el domingo, cuenta)" + (conCuota ? "; objetivo a esta hora: cuota diaria por la parte del día que se instala hasta esa hora en " + MESL[parte(comps[0] || k)[1]] + "." : ".")));
@@ -850,10 +859,11 @@
       const series = [{ vals: porHora(full.A, 1), color: "#C9C7DE", nombre: txtAy + " " + ddmm(ka, da), ancho: 1.6 },
         { vals: porHora(full.S, 1), color: "#5B7FD6", nombre: "Semana pasada " + ddmm(ks, ds), ancho: 1.6 },
         ...comps.map((m, i) => ({ vals: porHora(full["C" + i], diasC[i].length), color: i ? "#8F8BC9" : "#B88A0B", nombre: "Prom. " + DLP[wd] + " " + MESC[parte(m)[1]].toLowerCase(), guiones: "5 4", ancho: 1.8 })),
-        { vals: porHora(full.H, 1, Math.floor(lim / 60)), color: esP ? "#1F9BB0" : esV ? "#E8892B" : "#2E2A62", nombre: (S.fechaPulso ? "Día " : "Hoy ") + ddmm(k, D), rotular: true, ancho: 3 }];
+        { vals: porHora(full.H, 1, Math.floor((lim - 1) / 60)), color: esP ? "#1F9BB0" : esV ? "#E8892B" : "#2E2A62", nombre: (S.fechaPulso ? "Día " : "Hoy ") + ddmm(k, D), rotular: true, ancho: 3 }];
       pila.append(tarjeta(nom + " por hora · " + DL[wd] + " " + ddmm(k, D), lineas(series, ["Antes 5 h", ...hh.map(i => pad(i) + " h")], 280),
         "Cada punto: lo registrado en esa hora; el primero junta todo lo de antes de las 5 de la mañana. Promedios: los " + DLP[wd] + " de venta de cada mes."));
     }
+    if (fer) leer.unshift([{ b: "El " + fer + " es feriado:" }, " se vende e instala menos que un día normal, así que la comparación con los mismos días de meses anteriores es solo referencia."]);
     cuerpo.append(kp, conclusiones("Lo que dice el día", leer), pila);
   }
 
@@ -1423,11 +1433,12 @@
     const motivosCaja = c("div", "pn-barras-2");
     motivosCaja.append(barras(base.filter(f => f.ev === 3), "Por qué se rechaza", "#C0392B"),
       barras(base.filter(f => f.mo && !INFERIDOS.has(f.mo)), "Por qué se observa (aunque después pase)", "#E09B00"));
-    cuerpo.append(tarjeta("Motivos por " + nomSeg().toLowerCase(), [selector, tabla("n", cab, filasT)],
+    const msP = S.meses.filter(m => X.mesesPre.includes(m)), perP = msP.length > 1 ? " · preventas de " + MESC[parte(msP[0])[1]].toLowerCase() + " a " + MESC[parte(msP[msP.length - 1])[1]].toLowerCase() + (diasSet ? " (días elegidos)" : "") : msP.length ? " · preventas de " + nombreMes(msP[0]).toLowerCase() + (diasSet ? " (días elegidos)" : "") : "";
+    cuerpo.append(tarjeta("Motivos por " + nomSeg().toLowerCase() + perP, [selector, tabla("n", cab, filasT)],
         (vista === "embudo" ? "El recorrido en cuatro pasos: la preventa entra al SIG, se valida, pasa a Scord como venta y se instala. Cada celda: cuántas llegaron a ese paso · % que pasó desde el paso anterior. La última columna: de cada 100 preventas, cuántas se instalaron."
          : vista === "exc" ? "Preventas que el SIG aprobó con una excepción y cómo terminaron al pasar a Scord como venta (% sobre las que pasaron). A la derecha, el mismo % de las preventas sin excepción del mismo equipo, para comparar."
          : "Cada celda: preventas con ese motivo · % de las preventas de la fila; color más intenso, más alto.")),
-      tarjeta("Por qué se rechaza y por qué se observa", motivosCaja, "Motivos de la mesa agrupados por cercanía. Rechazadas sin motivo anotado: si el cliente no firmó, el motivo es la firma (el sistema las rechaza solo); si firmó, quedan como sin motivo anotado. Debajo de cada barra, sus dos motivos principales."));
+      tarjeta("Por qué se rechaza y por qué se observa" + perP, motivosCaja, "Motivos de la mesa agrupados por cercanía. Rechazadas sin motivo anotado: si el cliente no firmó, el motivo es la firma (el sistema las rechaza solo); si firmó, quedan como sin motivo anotado. Debajo de cada barra, sus dos motivos principales."));
   }
 
   // ---------------------------------------------------------------- página: tiempo de instalación
@@ -1537,7 +1548,7 @@
     const filasT = jerarquia({ L: lista }, (k, sb) => linea(k, sb.L), sb => sb.L.length).concat([linea("Total", lista, "total")]);
     const sinPrecio = tarifas.filter(t => !P[t]);
     cuerpo.append(tarjeta((esV ? "Ventas" : "Instaladas") + " por plan · " + nombreMes(S.mes), tabla(esV ? "v" : "i", cab, filasT),
-      "ARPU de lista con el precio de la oferta de diciembre." + (sinPrecio.length ? " Sin precio cargado (no entran en el ARPU): " + sinPrecio.join(", ") + "." : "")));
+      "ARPU de lista con el precio de la oferta de diciembre. El plan se registra al instalar: las ventas que aún no se instalan salen como «Sin plan aún»." + (sinPrecio.filter(x => !/^Sin plan/.test(x)).length ? " Sin precio cargado (no entran en el ARPU): " + sinPrecio.filter(x => !/^Sin plan/.test(x)).join(", ") + "." : "")));
   }
 
   // ---------------------------------------------------------------- armado general
