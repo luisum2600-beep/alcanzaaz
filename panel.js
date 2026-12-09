@@ -725,17 +725,8 @@
         d === null ? "" : d <= -0.02 ? "mal" : d >= 0.02 ? "ok" : "medio"));
     });
     cuerpo.append(kp);
-    // embudo: barras del mes contra el anterior a la misma altura
     let peor = -1;
     if (b) { let mn = Infinity; [0, 1, 2].forEach(i => { const d = (tasaP(a, PASOS_P[i]) ?? 0) - (tasaP(b, PASOS_P[i]) ?? 0); if (d < mn) { mn = d; peor = i; } }); }
-    const items = ETAPAS_P.map(([k, lbl], i) => {
-      const it = { a: a[k], b: b ? b[k] : 0, lbl };
-      if (i && b) { const t = tasaP(a, PASOS_P[i - 1]), d = t - tasaP(b, PASOS_P[i - 1]); it.txt = pc(t) + " pasa · " + (d >= 0 ? "▲ " : "▼ ") + Math.abs(Math.round(d * 100)) + " pts"; it.cls = d <= -0.005 ? "mal" : "ok"; }
-      return it;
-    });
-    const g = c("div", "pn-grid2");
-    g.append(tarjeta("Embudo " + alTxt + " contra " + nb + " a la misma altura",
-      barras2(items, nombreMes(mes) + " " + alTxt, nombreMes(prev[0] || mes) + " a la misma altura", "#443F8F", "#C9C7E3")));
     const cabP = [[{ t: "Paso", cls: "izq" }, { t: MESC[parte(mes)[1]], cls: "st" }, ...prev.flatMap(m => [{ t: MESC[parte(m)[1]] }, { t: "Var. " + MESC[parte(m)[1]].toLowerCase() }])]];
     // etapas y, entre cada una, el % que pasa: la comparación se lee de arriba hacia abajo
     const filasP = [];
@@ -749,9 +740,70 @@
     filasP.push(fila([{ t: "De 100 preventas, instaladas", cls: "izq" }, { t: String(Math.round((tasaP(a, PASOS_P[3]) || 0) * 100)), cls: "st" },
       ...prev.flatMap(m => [{ t: String(Math.round((tasaP(R[m], PASOS_P[3]) || 0) * 100)), cls: "tenue" }, vpts(tasaP(a, PASOS_P[3]), tasaP(R[m], PASOS_P[3]))])], "total"));
     cabP[0][0] = { t: "Etapa y % que pasa", cls: "izq" };
-    g.append(tarjeta("Etapa por etapa contra los meses anteriores", tabla("n ajusta", cabP, filasP),
-      (rango ? "Preventas " + rango + " de cada mes" : "Cada mes con sus preventas registradas hasta la misma altura") + " y lo que habían avanzado a esa altura" + (enCurso && nA ? " (los primeros " + nA + " días de venta, hasta la misma hora, igual que en Meta y avance)" : "") + ". Validadas, programadas e instaladas son solo de esas preventas: por eso no calzan con Meta y avance, que cuenta todas las ventas e instalaciones del mes (las instaladas incluyen ventas del mes anterior). Usa el filtro de Días para comparar otro tramo. Marcado: el paso que más cayó contra " + nb + "."));
-    cuerpo.append(g);
+    const tablaAltura = tarjeta("Etapa por etapa contra los meses anteriores, a la misma altura", tabla("n ajusta", cabP, filasP), (rango ? "Preventas " + rango + " de cada mes" : "Cada mes con sus preventas registradas hasta la misma altura") + " y lo que habían avanzado a esa altura" + (enCurso && nA ? " (los primeros " + nA + " días de venta, hasta la misma hora, igual que en Meta y avance)" : "") + ". Validadas, programadas e instaladas son solo de esas preventas: por eso no calzan con Meta y avance, que cuenta todas las ventas e instalaciones del mes (las instaladas incluyen ventas del mes anterior). Usa el filtro de Días para comparar otro tramo. Marcado: el paso que más cayó contra " + nb + ".");
+    // ---- el embudo nivel a nivel por día, semana o mes (mismo formato que Rechazos y Tiempo)
+    if (!esJer()) S.seg = "canal";
+    const base = X.pre.filter(f => pasa(f.dim) && S.meses.includes(f.vm) && f.vd >= S.d1 && f.vd <= S.d2 && okDia(f.vm, f.vd) && okW(f.vw) && okHora(f.vmin));
+    if (!base.length) { cuerpo.append(c("div", "vacio", "No hay preventas con estos filtros."), tablaAltura); return; }
+    const cnt = (l, fn) => { let n = 0; for (const f of l) if (fn(f)) n++; return n; };
+    const enRev = f => f.ev === 1 || f.ev === 2, esVal = f => f.ev === 0, conOrd = f => esVal(f) && conOrden(f), inst = f => conOrd(f) && instPre(f);
+    const qq = (x, y) => y ? x / y : null;
+    // flujo de la selección: preventas → validadas → con cupo y orden en Scord → instaladas, y a dónde se va el que no pasa
+    const PF = pasosPre(base);
+    const flujo = c("div", "emb-flujo");
+    const pasoF = (num, rot, n, sub, finF) => { const x = c("div", "emb-paso" + (finF ? " fin" : "")); x.append(c("small", null, num), c("b", null, n0(n)), c("span", null, rot), c("em", null, sub)); return x; };
+    const flechaF = (p, tono, fugas) => { const x = c("div", "emb-flecha"); x.append(c("strong", "pasa " + tono, "pasa " + pc(p)), c("i", null, "→"));
+      for (const [txt, n] of fugas) if (n) x.append(c("span", "fuga", "−" + n0(n) + " " + txt)); return x; };
+    flujo.append(pasoF("1", "Preventas en el SIG", PF.reg, "registradas"),
+      flechaF(qq(PF.val, PF.reg), tPaso(qq(PF.val, PF.reg), 0.7, 0.6), [["rechazadas", PF.rech], ["aún en revisión", PF.mesa]]),
+      pasoF("2", "Validadas", PF.val, pc(qq(PF.val, PF.reg)) + " de las preventas"),
+      flechaF(qq(PF.ord, PF.val), tPaso(qq(PF.ord, PF.val), 0.9, 0.8), [["en espera (stand by)", PF.sb], ["sin cupo", PF.sinCupo]]),
+      pasoF("3", "Con cupo y orden en Scord", PF.ord, pc(qq(PF.ord, PF.reg)) + " de las preventas"),
+      flechaF(qq(PF.ins, PF.ord), tPaso(qq(PF.ins, PF.ord), 0.9, 0.8), [["por instalar", PF.pend], ["anuladas", PF.anu]]),
+      pasoF("4", "Instaladas", PF.ins, pc(qq(PF.ins, PF.reg)) + " de las preventas", true));
+    // qué tasa se sigue en el tiempo
+    const VIS = {
+      punta: { nombre: "Instaladas", color: "#443F8F", den: "Preventas", fn: l => [cnt(l, inst), l.length],
+               pend: l => cnt(l, f => enRev(f) || (esVal(f) && !instPre(f) && f.sc !== 2 && (f.sc === 1 || f.ec === 1))), txtPend: "preventas aún en camino (en revisión o por instalar)" },
+      val: { nombre: "Validadas", color: "#1F9BB0", den: "Preventas", fn: l => [cnt(l, esVal), l.length], pend: l => cnt(l, enRev), txtPend: "preventas en revisión" },
+      ord: { nombre: "Con cupo y orden", color: "#8F8BC9", den: "Validadas", fn: l => [cnt(l, conOrd), cnt(l, esVal)],
+             pend: l => cnt(l, f => esVal(f) && !conOrden(f) && f.ec !== 2), txtPend: "validadas aún sin cupo" },
+      ins: { nombre: "Instaladas", color: "#B88A0B", den: "Ventas con orden", fn: l => [cnt(l, inst), cnt(l, conOrd)],
+             pend: l => cnt(l, f => conOrd(f) && !instPre(f) && f.sc !== 2), txtPend: "ventas por instalar" } };
+    const vistaP = VIS[S.vistaProc] ? S.vistaProc : "punta", V = VIS[vistaP];
+    const selV = c("div", "pn-chips pn-vistas");
+    for (const [k, txt] of [["punta", "De punta a punta"], ["val", "1 · Validación"], ["ord", "2 · Cupo y orden"], ["ins", "3 · Instalación"]]) {
+      const bt = c("button", vistaP === k ? "on" : "", txt); bt.type = "button";
+      bt.addEventListener("click", () => { S.vistaProc = k; pintar(); });
+      selV.append(bt);
+    }
+    const partesP = [{ nombre: "1 · Validación", fn: VIS.val.fn }, { nombre: "2 · Cupo y orden", fn: VIS.ord.fn }, { nombre: "3 · Instalación", fn: VIS.ins.fn }];
+    const detalleP = [
+      { nombre: "1 · Validadas, sobre las preventas", fn: VIS.val.fn, hijos: [
+        { nombre: "Rechazadas", fn: l => [cnt(l, f => f.ev === 3), l.length] }, { nombre: "Aún en revisión", fn: l => [cnt(l, enRev), l.length] }] },
+      { nombre: "2 · Con cupo y orden en Scord, sobre las validadas", fn: VIS.ord.fn, hijos: [
+        { nombre: "En espera (stand by)", fn: l => [cnt(l, f => esVal(f) && !conOrden(f) && f.ec === 2), cnt(l, esVal)] },
+        { nombre: "Sin cupo", fn: l => [cnt(l, f => esVal(f) && !conOrden(f) && f.ec !== 2), cnt(l, esVal)] }] },
+      { nombre: "3 · Instaladas, sobre las ventas con orden", fn: VIS.ins.fn, hijos: [
+        { nombre: "Por instalar", fn: l => [cnt(l, f => conOrd(f) && !instPre(f) && f.sc !== 2), cnt(l, conOrd)] },
+        { nombre: "Anuladas en Scord", fn: l => [cnt(l, f => conOrd(f) && !instPre(f) && f.sc === 2), cnt(l, conOrd)] }] }];
+    const TD = tendencia({ lista: base, dia: f => [f.vm, f.vd], corte: [mk(ct.y, ct.m), ct.d], principal: V, bajoBueno: false, den: V.den,
+      partes: vistaP === "punta" ? partesP : null, txtPartes: "cada paso sobre el anterior", pendientes: V.pend, txtPend: V.txtPend,
+      detalle: detalleP, detalleEnOrden: true, nomDetalle: "Paso del embudo", casosDetalle: "Pasan", tituloDetalle: "El embudo nivel a nivel",
+      totalDetalle: "De punta a punta: instaladas sobre las preventas", fnTotal: VIS.punta.fn,
+      notaDetalle: "Cada fila es un paso del embudo: el % que pasa sobre el paso anterior en ese periodo y, debajo, a dónde se va el que no pasa (sobre la misma base). Rojo: peor que el promedio de ese mismo paso; verde: mejor. Haz clic en un canal, jefe, supervisor o vendedor en la tabla de arriba para ver solo su embudo." });
+    const msP = S.meses.filter(m => X.mesesPre.includes(m));
+    const perP = rangoTxt() ? " · " + rangoTxt() : msP.length > 1 ? " · preventas de " + MESC[parte(msP[0])[1]].toLowerCase() + " a " + MESC[parte(msP[msP.length - 1])[1]].toLowerCase() : msP.length ? " · preventas de " + nombreMes(msP[0]).toLowerCase() : "";
+    const titV = { punta: "De 100 preventas, instaladas", val: "Validación: validadas sobre las preventas", ord: "Cupo y orden: validadas que pasan a Scord", ins: "Instalación: ventas con orden que se instalan" }[vistaP];
+    const porP = " por " + NOM_T[TD.gr][0];
+    const ctrl = c("div", "pn-ctrl"); ctrl.append(selV, selGrupo());
+    cuerpo.append(tarjeta("El embudo de punta a punta" + perP, flujo, "Cada preventa en el paso al que llegó. Validadas: aprobadas en la mesa. Con cupo y orden: tienen cupo y la orden ya está en Scord (es venta). Instaladas: ya activas. Debajo de cada flecha, a dónde se fue el que no pasó. Las preventas de los últimos días todavía avanzan."),
+      conclusiones("Cómo viene: " + titV.toLowerCase() + porP, TD.leer),
+      tarjeta(titV + porP + perP, [ctrl, TD.graf], TD.nota + " Un periodo se lee cuando menos del 10% de sus " + V.den.toLowerCase() + " sigue en camino; antes, su tasa sale baja."),
+      ...(TD.grafPartes ? [tarjeta("Cada paso del embudo" + porP, TD.grafPartes, "Cada línea: el % que pasa ese paso sobre el anterior (validadas sobre preventas, con orden sobre validadas, instaladas sobre las que tienen orden). Así se ve qué paso mueve el de punta a punta.")] : []),
+      tarjeta(titV + porP + " · " + nomCol().toLowerCase(), [TD.botP, TD.tabla], TD.notaT + " Haz clic en un nombre para ver abajo su embudo."),
+      tarjeta(TD.titDet, [TD.selQ(), TD.tbDet], TD.notaDet),
+      tablaAltura);
   }
 
   // ---------------------------------------------------------------- página: pulso del día
@@ -1233,7 +1285,8 @@
     const [aT, bT] = pr.fn(op.lista), ref = bT ? aT / bT : null;
     // gráfico de la tasa por periodo
     const pct = (l, fn) => { const t = tasa(l, fn); return t === null ? null : Math.round(t * 100); };  // entero: igual que el texto
-    const enG = k => maduro(k) && (k !== enC || gr === "mes");  // va en el gráfico
+    const corta = k => gr === "sem" && finSem(k) - +k.slice(8, 10) < 2;  // pedazo de semana de 1 o 2 días (cruce de mes): se ve en la tabla, no en el gráfico
+    const enG = k => maduro(k) && !corta(k) && (k !== enC || gr === "mes");  // va en el gráfico
     // el gráfico llega hasta el último periodo que se puede leer: sin columnas vacías a la derecha
     let fin = ks.length; while (fin > 0 && !enG(ks[fin - 1])) fin--;
     const ksG = ks.slice(0, fin);
@@ -1358,7 +1411,7 @@
           if (filaD(h.nombre, h.fn, 1, idh, nietos.length > 0)) for (const n of nietos) filaD(n.nombre, n.fn, 2, idh + " › " + n.nombre, false);
         }
       }
-      filaD(op.totalDetalle || "Total " + pr.nombre.toLowerCase(), pr.fn, 0, "det › total", false, "total");
+      filaD(op.totalDetalle || "Total " + pr.nombre.toLowerCase(), op.fnTotal || pr.fn, 0, "det › total", false, "total");
       tbDet = tabla("n pn-horiz pn-mot", cabT(op.nomDetalle || "Motivo", op.casosDetalle || "Casos"), filasD);
       requestAnimationFrame(() => { const w = tbDet.parentElement; if (w) w.scrollLeft = w.scrollWidth; });
       titDet = (op.tituloDetalle || "Por qué") + " por " + NOM_T[gr][0] + " · " + (selT ? selT.id : "todos");
@@ -1396,7 +1449,7 @@
       if (vRef !== null && op.partes) {  // qué parte del indicador explica el cambio
         const xs = op.partes.map(s => { const p1 = tasa(grupos.get(u), s.fn, 1), p0 = tasa(refL, s.fn, 1); return { s, p1, p0, d: p1 === null || p0 === null ? 0 : p1 - p0 }; })
           .filter(x => Math.abs(x.d) >= 0.01).sort((x, y) => Math.abs(y.d) - Math.abs(x.d));
-        if (xs.length) leer.push(["Lo que más se movió contra " + refTxt + ": ", ...xs.slice(0, 2).flatMap((x, i) => [i ? "; " : "", { b: x.s.nombre + " " + fv(x.p0) + " → " + fv(x.p1), cls: malo(x.d) ? "mal" : "ok" }]), " (% sobre " + den + ")."]);
+        if (xs.length) leer.push(["Lo que más se movió contra " + refTxt + ": ", ...xs.slice(0, 2).flatMap((x, i) => [i ? "; " : "", { b: x.s.nombre + " " + fv(x.p0) + " → " + fv(x.p1), cls: malo(x.d) ? "mal" : "ok" }]), " (" + (op.txtPartes || "% sobre " + den) + ")."]);
       }
       if (vRef !== null) {  // quién se movió más en el nivel elegido (con base suficiente en los dos)
         const porK = lst => { const m = new Map(); for (const f of lst) { const kk = llave(f, S.seg); if (!m.has(kk)) m.set(kk, []); m.get(kk).push(f); } return m; };
@@ -1413,7 +1466,7 @@
       // periodos posteriores que aún no se pueden leer
       const verdes = ks.filter(k => k > u && k !== enC && !maduro(k));
       if (verdes.length) leer.push([cap(verdes.length === 1 ? rotP(verdes[0], gr, true) : art[0] + " " + verdes.length + " " + nomP[1] + " siguientes (hasta " + rotP(verdes[verdes.length - 1], gr, true) + ")") + " todavía ",
-        { b: "no se leen", cls: "medio" }, ": más del 10% de sus " + den + " sigue en revisión y el " + pr.nombre.toLowerCase() + " va a subir."]);
+        { b: verdes.length === 1 ? "no se lee" : "no se leen", cls: "medio" }, ": más del 10% de sus " + den + " sigue en camino y su tasa todavía va a subir."]);
     }
     if (enC && grupos.has(enC)) {
       const lc = grupos.get(enC), [x, y] = pr.fn(lc), pe = op.pendientes ? op.pendientes(lc) : 0;
