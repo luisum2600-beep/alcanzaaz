@@ -1291,7 +1291,7 @@ let datosEquipo = null;
 function botonTablero(d) {
   const viejo = document.getElementById("btn-tablero");
   if (viejo) viejo.remove();
-  if (!d.lector) return;
+  if (!d.lector && !d.tablero) return;   // gerencia (todo) y cada jefe (solo su jefatura, archivo propio)
   datosEquipo = d;
   const der = document.querySelector("header .der");
   const b = el("button", "salir-top tablero-btn", "Tablero de venta");
@@ -1302,6 +1302,7 @@ function botonTablero(d) {
   // mapa de gerencia: cobertura, penetración, base de clientes y venta por plano (archivo cifrado aparte, solo gerencia)
   const vm = document.getElementById("btn-mapa");
   if (vm) vm.remove();
+  if (!d.lector) return;   // el mapa trae la base de clientes de todos: solo gerencia
   const m = el("button", "salir-top tablero-btn", "Mapa");
   m.id = "btn-mapa";
   m.type = "button";
