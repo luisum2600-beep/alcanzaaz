@@ -589,12 +589,42 @@
     const cabD = [[{ t: nombreMes(mes), cls: "izq" }, ...col.map(x => ({ t: DS[dow(mes, x.d)] + " " + x.d + (parcial && x.d === ct.d ? "*" : ""), cls: x.dom ? "dom" : "" })), { t: "Mes", cls: "st" }]];
     const et_ = [], vo = [], vi = []; let a1 = 0, a2 = 0;
     for (let d = S.d1; d <= S.d2; d++) { a1 += objDia(d); et_.push(String(d)); vo.push(Math.round(a1)); if (d <= ult) { a2 += dI.get(d) || 0; vi.push(a2); } else vi.push(null); }
+    // ---- gráfico por día (pedido de Luis, 09.12): objetivo del día, lo real, lo que hace falta por día desde hoy para llegar a la
+    // cuota y los dos meses anteriores alineados por día de venta (el 5.º día de venta contra el 5.º día de venta)
+    const disp = et === "inst" ? X.B.meses_inst : et === "pre" ? X.mesesPre : X.B.meses_venta;
+    const previos = disp.filter(m => m < mes).slice(-2).reverse();   // M-1, M-2
+    const evD = et === "pre" ? (f => ({ m: f.vm, d: f.vd, min: f.vmin })) : evento(et !== "inst");
+    const porDiaPrev = Object.fromEntries(previos.map(m => [m, new Map()]));
+    for (const f of et === "pre" ? X.pre : X.filas) {
+      if (!f.dim || !pasa(f.dim)) continue;
+      const e = evD(f); if (!e || !porDiaPrev[e.m] || !okHora(e.min)) continue;
+      porDiaPrev[e.m].set(e.d, (porDiaPrev[e.m].get(e.d) || 0) + 1);
+    }
+    const finM = diasMes(mes), diasG = []; for (let d = S.d1; d <= finM; d++) diasG.push(d);
+    const realHasta = diasG.filter(d => d <= ult).reduce((s, d) => s + (dI.get(d) || 0), 0);
+    const objResto = diasG.filter(d => d > ult).reduce((s, d) => s + objDia(d), 0);
+    const factorNec = objResto > 0 ? Math.max(0, cuotaT - realHasta) / objResto : 0;
+    const prevVal = (m, d) => { if (!esVenta(mes, d)) return null; const n = nVenta(mes, 1, d), dm = diaN(m, n); return nVenta(m, 1, dm) === n ? porDiaPrev[m].get(dm) || 0 : null; };
+    const COL_P = ["#8F8BC9", "#B9B7D6"];
+    const serD = [
+      { vals: diasG.map(d => Math.round(objDia(d)) || null), color: "#B88A0B", nombre: "Objetivo del día (cuota repartida)", guiones: "5 4", ancho: 2 },
+      ...previos.map((m, i) => ({ vals: diasG.map(d => prevVal(m, d)), color: COL_P[i], nombre: (i ? "M-2 · " : "M-1 · ") + nombreMes(m) + " (mismo día de venta)", ancho: 1.6 })),
+      { vals: diasG.map(d => d > ult && objDia(d) ? Math.round(objDia(d) * factorNec) : null), color: "#C0392B", nombre: "Lo que hace falta por día para llegar a la cuota", guiones: "3 3", ancho: 2.2, punto: true },
+      // el día en curso (aún no cierra) y los domingos o feriados sin movimiento no van al gráfico: se ven en la tabla
+      { vals: diasG.map(d => { if (d > ult || (parcial && d === ult)) return null; const v = dI.get(d) || 0; return !v && !esVenta(mes, d) ? null : v; }),
+        color: "#443F8F", nombre: nom + " reales", punto: true, rotular: true, ancho: 2.8 }];
+    const notaD = "Cada día: el objetivo es la cuota de " + nom.toLowerCase() + " (" + n0(Math.round(cuotaT)) + ") repartida como en la tabla. " +
+      (objResto > 0 ? "Lo que hace falta: lo que queda de la cuota (" + n0(Math.max(0, Math.round(cuotaT - realHasta))) + ") repartido en los días que faltan con la misma forma del objetivo (" +
+        (factorNec >= 1 ? "hay que hacer " + Math.round((factorNec - 1) * 100) + "% más que el objetivo de cada día" : "basta con " + Math.round(factorNec * 100) + "% del objetivo de cada día") + "). " : "") +
+      (previos.length ? "Los meses anteriores van alineados por día de venta (el n.º día de lunes a sábado sin feriados de cada mes); domingos y feriados sin comparación." : "") + (parcial ? " El día en curso no se grafica hasta cerrar (está en la tabla)." : "");
     caja.replaceChildren(
       tarjeta("Día a día contra el objetivo · " + nom, tabla((et === "inst" ? "i" : et === "vent" ? "v" : "p") + " pn-horiz sin-orden", cabD, filasD),
         "Objetivo: la cuota de " + nom.toLowerCase() + " (" + n0(Math.round(cuotaT)) + ")" + (X.B.plan_diario && mes === X.B.mes ? (et === "inst" ?
         " repartida según cuándo se instala lo que se vende (demora real de instalación, sin domingos ni feriados, más lo del mes anterior)." :
         " repartida con el factor histórico de cada día de cada canal (día de la semana, feriados, domingos y fin de año).") :
         " repartida en días de venta (lunes a sábado sin feriados).") + (parcial ? " * Día en curso: aún no cierra." : "")),
+      tarjeta(nom + " por día: objetivo, real, lo que falta y meses anteriores", lineas(serD, diasG.map(d => DS[dow(mes, d)] + " " + d), 300,
+        { nombres: diasG.map(d => DL[dow(mes, d)] + " " + ddmm(mes, d)) }), notaD),
       tarjeta(nom + " acumuladas contra el objetivo", lineas([{ vals: vo, color: "#B88A0B", nombre: "Objetivo acumulado", guiones: "5 4" },
         { vals: vi, color: "#443F8F", nombre: nom + " acumuladas", punto: true, rotular: true, ancho: 2.5 }], et_, 300)));
   }
