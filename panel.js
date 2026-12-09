@@ -10,10 +10,10 @@
   const RANGOS_H = [[0, 3, "Menos de 3 h"], [3, 6, "3 a 6 h"], [6, 12, "6 a 12 h"], [12, 18, "12 a 18 h"], [18, 24, "18 a 24 h"], [24, 48, "24 a 48 h"], [48, 1e9, "Más de 48 h"]];
   const TRAMOS = [[0, 3, "0 a 3 días"], [4, 7, "4 a 7 días"], [8, 15, "8 a 15 días"], [16, 30, "16 a 30 días"], [31, 1e9, "Más de 30 días"]];
   const PAGINAS = [["pulso", "Pulso del día", "rayo"], ["meta", "Meta y avance", "diana"], ["proceso", "Proceso de punta a punta", "embudo"], ["embudo", "Rechazos y observaciones", "embudo"],
-                   ["tiempo", "Tiempo de instalación", "fuego"],
+                   ["tiempo", "Tiempo de instalación", "fuego"], ["zona", "Por zona", "ubicacion"],
                    ["backlog", "Por instalar", "candado"], ["planes", "Planes", "personas"]];
   const SEGS = [["canal", "Canal"], ["jefe", "Jefe"], ["sup", "Supervisor"], ["vend", "Vendedor"], ["distrito", "Distrito"], ["plan", "Plan"], ["origen", "Origen"], ["red", "Red"]];
-  const SIN_SEG = new Set(["tiempo"]);
+  const SIN_SEG = new Set(["tiempo", "zona"]);
 
   // ---------------------------------------------------------------- fechas
   const fh = min => { const t = new Date(BASE + min * 60000); return { y: t.getUTCFullYear(), m: t.getUTCMonth() + 1, d: t.getUTCDate(), h: t.getUTCHours(), mi: t.getUTCMinutes() }; };
@@ -51,14 +51,15 @@
   function preparar(B) {
     FER = new Set(B.feriados);
     const dims = B.dims.map(([n, canal, jefe, sup]) => ({ n, canal, jefe, sup }));
-    const filas = B.filas.map(([v, tv, ti, e, d, t, o, p, c]) => {
+    const SIN_Z = ["Sin dato", "Sin dato", "Sin dato"], zona = g => (B.geo || [])[g] || SIN_Z;  // [departamento, provincia, distrito]
+    const filas = B.filas.map(([v, tv, ti, e, d, t, o, p, c, g = -1]) => {
       const a = fh(tv), b = ti >= 0 ? fh(ti) : null;
-      return { dim: dims[v], tv, ti, e, d: B.distritos[d] || "Sin dato", t: B.tarifas[t] === "SIN DATO" ? "Sin plan aún (por instalar)" : B.tarifas[t], o: B.origenes[o], red: p ? "Pangea" : "Fiberlux", c,
+      return { dim: dims[v], tv, ti, e, z: zona(g), d: B.distritos[d] || "Sin dato", t: B.tarifas[t] === "SIN DATO" ? "Sin plan aún (por instalar)" : B.tarifas[t], o: B.origenes[o], red: p ? "Pangea" : "Fiberlux", c,
                vm: mk(a.y, a.m), vd: a.d, vh: a.h, vmin: a.h * 60 + a.mi, vw: dow(mk(a.y, a.m), a.d), iw: b ? dow(mk(b.y, b.m), b.d) : null, im: b ? mk(b.y, b.m) : null, idd: b ? b.d : null, ih: b ? b.h : null, imin: b ? b.h * 60 + b.mi : null };
     });
-    const pre = (B.pre || []).map(([v, tr, ev, ec, sc, fi, mo, cl, tval, tobs, xe, tcu = -1, tci = -1, tin = -1, rp = 0, rg = 0]) => {
+    const pre = (B.pre || []).map(([v, tr, ev, ec, sc, fi, mo, cl, tval, tobs, xe, tcu = -1, tci = -1, tin = -1, rp = 0, rg = 0, g = -1]) => {
       const a = fh(tr);
-      return { dim: dims[v], tr, ev, ec, sc, fi, tcu, tci, tin, rp, rg, mo: (B.motivos_pre || [])[mo] || "", gm: (B.grupos_mo || [])[mo] || "", xe: (B.excepciones_pre || [])[xe] || "", gx: (B.grupos_ex || [])[xe] || "", cl, tval, tobs, vm: mk(a.y, a.m), vd: a.d, vh: a.h, vmin: a.h * 60 + a.mi, vw: dow(mk(a.y, a.m), a.d) };
+      return { dim: dims[v], z: zona(g), tr, ev, ec, sc, fi, tcu, tci, tin, rp, rg, mo: (B.motivos_pre || [])[mo] || "", gm: (B.grupos_mo || [])[mo] || "", xe: (B.excepciones_pre || [])[xe] || "", gx: (B.grupos_ex || [])[xe] || "", cl, tval, tobs, vm: mk(a.y, a.m), vd: a.d, vh: a.h, vmin: a.h * 60 + a.mi, vw: dow(mk(a.y, a.m), a.d) };
     });
     const mesesPre = [...new Set(pre.map(f => f.vm))].sort();
     return { B, dims, filas, pre, mesesPre, ci: fh(B.corte_inst), cv: fh(B.corte_venta), cp: B.corte_pre !== undefined ? fh(B.corte_pre) : null };
@@ -804,6 +805,156 @@
       tarjeta(titV + porP + " · " + nomCol().toLowerCase(), [TD.botP, TD.tabla], TD.notaT + " Haz clic en un nombre para ver abajo su embudo."),
       tarjeta(TD.titDet, [TD.selQ(), TD.tbDet], TD.notaDet),
       tablaAltura);
+  }
+
+  // ---------------------------------------------------------------- página: por zona (departamento ▸ provincia ▸ distrito)
+  // Preventas (SIG, por fecha de registro), ventas (Scord sin anuladas, por fecha de venta) e instaladas (Scord, por fecha de
+  // instalación): cada una en su propia fecha. Scord y el SIG traen provincia y distrito; el departamento sale de la provincia
+  // (script 38). Pedido de Luis, 09.12.2026.
+  const MED_Z = [["pre", "Preventas", "#1F9BB0", "31, 155, 176", "Prev."], ["vent", "Ventas", "#E09B00", "248, 195, 44", "Vent."],
+                 ["inst", "Instaladas", "#443F8F", "68, 63, 143", "Inst."]];
+  const nodoZ = () => ({ hijos: new Map(), n: { pre: 0, vent: 0, inst: 0 }, p: { pre: new Map(), vent: new Map(), inst: new Map() } });
+  function eventosZona() {
+    const ok = (m, d, min, w) => S.meses.includes(m) && d >= S.d1 && d <= S.d2 && okDia(m, d) && okHora(min) && okW(w);
+    const out = { pre: [], vent: [], inst: [] };
+    for (const f of X.pre) if (pasa(f.dim) && ok(f.vm, f.vd, f.vmin, f.vw)) out.pre.push({ z: f.z, m: f.vm, d: f.vd });
+    for (const f of X.filas) {
+      if (!pasa(f.dim)) continue;
+      if (f.e !== 2 && ok(f.vm, f.vd, f.vmin, f.vw)) out.vent.push({ z: f.z, m: f.vm, d: f.vd });
+      if (f.e === 0 && f.im && ok(f.im, f.idd, f.imin, f.iw)) out.inst.push({ z: f.z, m: f.im, d: f.idd });
+    }
+    return out;
+  }
+  // árbol departamento ▸ provincia ▸ distrito con el total y el conteo por periodo de cada medida
+  function arbolZona(E, perDe) {
+    const raizZ = nodoZ();
+    for (const [k] of MED_Z) for (const e of E[k]) {
+      const p = perDe(e), sumar = x => { x.n[k]++; x.p[k].set(p, (x.p[k].get(p) || 0) + 1); };
+      let nd = raizZ; sumar(nd);
+      for (const nom of e.z) { if (!nd.hijos.has(nom)) nd.hijos.set(nom, nodoZ()); nd = nd.hijos.get(nom); sumar(nd); }
+    }
+    return raizZ;
+  }
+  function selMedZona(med) {
+    const x = c("div", "pn-chips pn-vistas");
+    x.append(c("span", "pn-chips-t", "En los periodos"));
+    for (const [k, txt] of [["tres", "Las tres"], ...MED_Z.map(m => [m[0], m[1]])]) {
+      const b = c("button", med === k ? "on" : "", txt); b.type = "button";
+      b.addEventListener("click", () => { S.zMed = k; pintar(); });
+      x.append(b);
+    }
+    return x;
+  }
+  function tablaZona(raizZ, ks, med, lead, gr, enC) {
+    const meds = med === "tres" ? MED_Z : MED_Z.filter(m => m[0] === med);
+    const rotK = k => rotP(k, gr) + (k === enC ? "*" : "");
+    const h1 = [{ t: "Departamento › provincia › distrito", cls: "izq", rows: 2 }], h2 = [];
+    for (const k of ks) {
+      if (meds.length > 1) { h1.push({ t: rotK(k), span: meds.length, cls: "mesg" }); h2.push(...meds.map(m => ({ t: m[4] }))); }
+      else h1.push({ t: rotK(k), rows: 2 });
+    }
+    h1.push({ t: "Total", span: 3, cls: "st" }, { t: "% de las " + MED_Z.find(m => m[0] === lead)[1].toLowerCase(), rows: 2, cls: "st" });
+    h2.push(...MED_Z.map(m => ({ t: m[1], cls: "st" })));
+    const totLead = raizZ.n[lead] || 1, filasZ = [];
+    const linea = (nom, nd, nivel, id, hijos, cls) => {
+      const ab = hijos && abierto(id), celdas = [{ t: nom, cls: "izq", nodo: cls === "total" ? undefined : { id, nivel, hijos, ab } }];
+      const tope = Object.fromEntries(meds.map(m => [m[0], Math.max(1, ...ks.map(k => nd.p[m[0]].get(k) || 0))]));
+      for (const k of ks) for (const m of meds) {
+        const v = nd.p[m[0]].get(k) || 0;
+        celdas.push({ t: v ? n0(v) : "·", cls: (v ? "" : "tenue") + (k === enC ? " tenue" : ""), bg: k === enC ? null : calor(v, tope[m[0]], m[3]),
+          tip: n0(v) + " " + m[1].toLowerCase() + " · " + rotP(k, gr, true) + (k === enC ? " (en curso)" : "") });
+      }
+      celdas.push(...MED_Z.map(m => ({ t: n0(nd.n[m[0]]), cls: "st" })), { t: pc(nd.n[lead] / totLead), cls: "st" });
+      filasZ.push(fila(celdas, ((cls || "") + (cls === "total" ? "" : nivel ? " sub n" + nivel : " n0") + (ab ? " abierta" : "")).trim()));
+      return ab;
+    };
+    const orden = m => [...m].sort((a, b) => b[1].n[lead] - a[1].n[lead] || b[1].n.vent - a[1].n.vent || a[0].localeCompare(b[0]));
+    for (const [dep, a] of orden(raizZ.hijos)) {
+      if (!linea(dep, a, 0, "z › " + dep, true)) continue;
+      for (const [prov, b] of orden(a.hijos)) {
+        if (!linea(prov, b, 1, "z › " + dep + " › " + prov, true)) continue;
+        for (const [dist, nd] of orden(b.hijos)) linea(dist, nd, 2, "z › " + dep + " › " + prov + " › " + dist, false);
+      }
+    }
+    linea("Total", raizZ, 0, "z › total", false, "total");
+    const tb = tabla("n pn-horiz", [h1, h2], filasZ);
+    requestAnimationFrame(() => { const w = tb.parentElement; if (w) w.scrollLeft = w.scrollWidth; });  // lo más reciente a la vista
+    return tb;
+  }
+  // lectura: Pareto de distritos, peso por provincia, y quién sube y quién baja en el último periodo cerrado
+  function lecturaZona(raizZ, ks, lead, gr, enC, corta) {
+    const L = MED_Z.find(m => m[0] === lead), nomL = L[1].toLowerCase(), leer = [];
+    const nomN = n => n === 1 ? nomL.replace(/s$/, "") : nomL, deRef = t => t.startsWith("el ") ? "del " + t.slice(3) : "de " + t;
+    const hojas = [];
+    for (const [dep, a] of raizZ.hijos) for (const [prov, b] of a.hijos) for (const [dist, nd] of b.hijos) hojas.push({ dep, prov, dist, nd });
+    const rep = contar(hojas, h => h.dist), nomH = h => h.dist + (rep.get(h.dist) > 1 ? " (" + h.prov + ")" : "");
+    const tot = raizZ.n[lead], conL = hojas.filter(h => h.nd.n[lead] > 0).sort((x, y) => y.nd.n[lead] - x.nd.n[lead]);
+    if (tot) {
+      let acum = 0, n70 = 0;
+      for (const h of conL) { acum += h.nd.n[lead]; n70++; if (acum >= 0.7 * tot) break; }
+      leer.push([{ b: n0(n70) + " de " + n0(conL.length) + " distritos" }, " hacen el 70% de las " + nomL + " (" + n0(acum) + " de " + n0(tot) + "). Los que más pesan: ",
+        ...conL.slice(0, 3).flatMap((h, i) => [i ? ", " : "", { b: nomH(h) }, " " + pc(h.nd.n[lead] / tot)]), "."]);
+      const provs = [];
+      for (const [, a] of raizZ.hijos) for (const [prov, b] of a.hijos) provs.push([prov, b.n[lead]]);
+      provs.sort((x, y) => y[1] - x[1]);
+      if (provs.length > 1) leer.push(["Por provincia: ", ...provs.filter(x => x[1]).slice(0, 5).flatMap(([prov, n], i) => [i ? ", " : "", { b: prov + " " + pc(n / tot) }]), " de las " + nomL + "."]);
+    }
+    // último periodo cerrado contra su referencia (día: el mismo día de la semana de hasta 4 semanas antes)
+    const val = (nd, k) => nd.p[lead].get(k) || 0, dk = k => dow(k.slice(0, 7), +k.slice(8, 10));
+    const cerr = ks.filter(k => k !== enC && !corta(k) && val(raizZ, k) > 0 && (gr !== "dia" || esVenta(k.slice(0, 7), +k.slice(8, 10))));
+    if (cerr.length >= 2) {
+      const u = cerr[cerr.length - 1], refKs = gr === "dia" ? cerr.filter(k => k < u && dk(k) === dk(u)).slice(-4) : [cerr[cerr.length - 2]];
+      if (refKs.length) {
+        const refTxt = gr !== "dia" ? rotP(refKs[0], gr, true) : refKs.length === 1 ? "el " + DL[dk(u)] + " anterior" : "el promedio de los " + refKs.length + " " + DLP[dk(u)] + " anteriores";
+        const refDe = nd => Math.round(refKs.reduce((s2, k) => s2 + val(nd, k), 0) / refKs.length);
+        const a = val(raizZ, u), b = refDe(raizZ), v = varP(a, b);
+        const nd = k => finSem(k) - +k.slice(8, 10) + 1, dias = gr === "sem" && nd(u) !== nd(refKs[0]) ? " (" + nd(u) + " días contra " + nd(refKs[0]) + ": la semana que cruza el fin de mes se parte en dos)" : "";
+        leer.push([cap(rotP(u, gr, true)) + ": ", { b: n0(a) + " " + nomN(a) }, " contra " + n0(b) + " " + deRef(refTxt) + " ", { b: flecha(v), cls: clsVar(v) }, dias + "."]);
+        const MIN_Z = { dia: 3, sem: 10, mes: 30 }[gr];
+        const xs = hojas.map(h => ({ h, a: val(h.nd, u), b: refDe(h.nd) })).filter(x => Math.max(x.a, x.b) >= MIN_Z).map(x => ({ ...x, d: x.a - x.b }));
+        const suben = xs.filter(x => x.d > 0).sort((x, y) => y.d - x.d).slice(0, 2), bajan = xs.filter(x => x.d < 0).sort((x, y) => x.d - y.d).slice(0, 2);
+        const txt = x => nomH(x.h) + " (" + n0(x.b) + " → " + n0(x.a) + ")";
+        const frag = [];
+        if (suben.length) frag.push("sube más ", ...suben.flatMap((x, i) => [i ? " y " : "", { b: txt(x), cls: "ok" }]));
+        if (bajan.length) frag.push(frag.length ? "; baja más " : "baja más ", ...bajan.flatMap((x, i) => [i ? " y " : "", { b: txt(x), cls: "mal" }]));
+        if (frag.length) leer.push(["Por distrito, contra " + refTxt + ": ", ...frag, " (distritos con " + MIN_Z + " o más " + nomL + " en alguno de los dos)."]);
+      }
+    }
+    if (enC && ks.includes(enC)) leer.push([cap(rotP(enC, gr, true)) + " (en curso) va en ", { b: n0(val(raizZ, enC)) + " " + nomN(val(raizZ, enC)) }, "; todavía no es comparable."]);
+    return leer;
+  }
+  function pagZona(cuerpo) {
+    const E = eventosZona(), gr = grEf();
+    if (!E.pre.length && !E.vent.length && !E.inst.length) { cuerpo.append(c("div", "vacio", "No hay preventas, ventas ni instaladas con estos filtros.")); return; }
+    const med = S.zMed || "tres", lead = med === "tres" ? "vent" : med;  // la medida que ordena, el Pareto y la lectura
+    const perDe = e => periodoDe(e.m, e.d, gr), enC = periodoDe(mk(X.cv.y, X.cv.m), X.cv.d, gr);
+    const corta = k => gr === "sem" && finSem(k) - +k.slice(8, 10) < 2;  // pedazo de semana de 1 o 2 días: en la tabla, no en el gráfico
+    const ks = [...new Set(MED_Z.flatMap(([k]) => E[k].map(perDe)))].sort();
+    const raizZ = arbolZona(E, perDe);
+    const porN = " por " + NOM_T[gr][0];
+    // indicadores del periodo elegido
+    const hojas = [];
+    for (const [, a] of raizZ.hijos) for (const [, b] of a.hijos) for (const [, nd] of b.hijos) hojas.push(nd.n[lead]);
+    hojas.sort((x, y) => y - x);
+    let acum = 0, n70 = 0;
+    for (const v of hojas) { if (!v) break; acum += v; n70++; if (acum >= 0.7 * raizZ.n[lead]) break; }
+    const kp = c("div", "pn-kpis");
+    kp.append(...MED_Z.map(m => kpi(m[1], n0(raizZ.n[m[0]]), m[0] === "pre" ? "registradas en el SIG" : m[0] === "vent" ? "órdenes en Scord, sin anuladas" : "activadas en Scord")),
+      kpi("Distritos con " + MED_Z.find(m => m[0] === lead)[1].toLowerCase(), n0(hojas.filter(Boolean).length), n0(n70) + " hacen el 70%"));
+    // tendencia de las tres
+    const ksG = ks.filter(k => !corta(k) && k !== enC);
+    const graf = ksG.length < 2 ? c("div", "vacio", "Elige más días o meses para ver la tendencia.") :
+      lineas(MED_Z.map(([k, nom, col]) => ({ vals: ksG.map(p => raizZ.p[k].get(p) || 0), color: col, nombre: nom, ancho: k === lead ? 2.8 : 1.8, rotular: k === lead })),
+        ksG.map(k => gr === "sem" ? rotP(k, gr).replace(" al ", " al\n") : rotP(k, gr)), 240,
+        { px: gr === "sem" ? Math.max(52, pxDia(ksG.length)) : pxDia(ksG.length), paso: ksG.length > 45 ? 2 : 1, nombres: ksG.map(k => cap(rotP(k, gr, true))) });
+    const ctrl = c("div", "pn-ctrl"); ctrl.append(selMedZona(med), selGrupo());
+    const ctrl2 = c("div", "pn-ctrl"); ctrl2.append(selMedZona(med), selGrupo());
+    const titMed = med === "tres" ? "Preventas, ventas e instaladas" : MED_Z.find(m => m[0] === med)[1];
+    cuerpo.append(kp,
+      conclusiones("Dónde se vende" + porN, lecturaZona(raizZ, ks, lead, gr, enC, corta)),
+      tarjeta("Preventas, ventas e instaladas" + porN, [ctrl, graf], "Cada " + NOM_T[gr][0] + " con su propia fecha: preventas por registro en el SIG, ventas por fecha de venta en Scord (sin anuladas) e instaladas por fecha de activación. Los tres flujos no son las mismas órdenes: una instalada de hoy pudo venderse ayer. El " + NOM_T[gr][0] + " en curso no se grafica hasta cerrar" + (gr === "sem" ? "; la semana que cruza el fin de mes se parte en dos." : ".")),
+      tarjeta(titMed + " por departamento, provincia y distrito" + porN, [ctrl2, tablaZona(raizZ, ks, med, lead, gr, enC)],
+        "Usa ▸ para abrir un departamento o una provincia, o Abrir todo arriba. Ordenado por " + MED_Z.find(m => m[0] === lead)[1].toLowerCase() + ". El color marca, dentro de cada fila, los periodos más altos. El departamento sale de la provincia (ni Scord ni el SIG lo traen). * en curso."));
   }
 
   // ---------------------------------------------------------------- página: pulso del día
@@ -2164,7 +2315,7 @@
   }
   const unicos = arr => [...new Set(arr)].filter(Boolean).sort((a, b) => a.localeCompare(b));
   function botonesArbol() {
-    if (SIN_SEG.has(S.pag) || !esJer() || S.seg === "vend") return [];
+    if (S.pag !== "zona" && (SIN_SEG.has(S.pag) || !esJer() || S.seg === "vend")) return [];  // en Por zona abren el árbol de lugares
     const caja = c("div", "pn-arbol");
     const ab = c("button", null, "Abrir todo"); ab.type = "button";
     ab.addEventListener("click", () => { S.todo = true; S.cerrados.clear(); pintar(); });
@@ -2185,7 +2336,7 @@
     const enS = enJ.filter(d => enSel(S.sup, d.sup));
     S.vend = S.vend.filter(k => enS.some(d => d.n === k));
     const canales = X.B.orden_canales.filter(k => D.some(d => d.canal === k));
-    const disp = S.pag === "embudo" ? [...new Set([...X.B.meses_venta, ...X.mesesPre])].sort() : X.B.meses_venta;
+    const disp = S.pag === "embudo" || S.pag === "zona" ? [...new Set([...X.B.meses_venta, ...X.mesesPre])].sort() : X.B.meses_venta;
     const selMes = S.meses.filter(m => disp.includes(m));
     // días con fecha (día y mes), agrupados por mes, hasta el corte
     const mesCorte = mk(X.cv.y, X.cv.m), opDias = [];
@@ -2223,7 +2374,7 @@
     const pag = PAGINAS.find(p => p[0] === S.pag);
     subtitulo.textContent = pag[1];
     cuerpo.replaceChildren();
-    const fn = { pulso: pagPulso, meta: pagMeta, venta: x => pagDiaria(x, "vent"), inst: x => pagDiaria(x, "inst"), efect: pagEfect, proceso: pagProceso, embudo: pagEmbudo, tiempo: pagTiempo, backlog: pagBacklog, planes: pagPlanes }[S.pag];
+    const fn = { pulso: pagPulso, meta: pagMeta, venta: x => pagDiaria(x, "vent"), inst: x => pagDiaria(x, "inst"), efect: pagEfect, proceso: pagProceso, embudo: pagEmbudo, tiempo: pagTiempo, zona: pagZona, backlog: pagBacklog, planes: pagPlanes }[S.pag];
     try { fn(cuerpo); } catch (e) { console.error(e); cuerpo.append(c("div", "vacio", "No se pudo armar esta página. Intenta con otros filtros.")); }
   }
 
