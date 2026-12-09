@@ -105,10 +105,11 @@
     mapa.addSource("cm-venta", { type: "geojson", data: VACIO });
     mapa.addSource("cm-ruta", { type: "geojson", data: VACIO });
     mapa.addSource("cm-ruta-ult", { type: "geojson", data: VACIO });
-    mapa.addLayer({ id: "cm-nomina-pts", type: "circle", source: "cm-nomina", minzoom: 9, paint: {
-      "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 1.2, 12, 2.2, 15, 4.5, 18, 7],
+    // puntos más grandes y con borde oscuro: sobre el relleno verde de Pangea, un punto verde de 1 a 2 px no se veía (09.12)
+    mapa.addLayer({ id: "cm-nomina-pts", type: "circle", source: "cm-nomina", minzoom: 8, paint: {
+      "circle-radius": ["interpolate", ["linear"], ["zoom"], 8, 1.6, 10, 2.4, 12, 3.4, 15, 6, 18, 9],
       "circle-color": ["match", ["get", "e"], ...COL_NOMINA.flatMap((c, i) => [i, c]), "#888"],
-      "circle-opacity": 0.85, "circle-stroke-color": "#0d0c22", "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 12, 0, 15, 0.6] } });
+      "circle-opacity": 0.95, "circle-stroke-color": "#0d0c22", "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 8, 0.4, 12, 0.9, 15, 1.2] } });
     mapa.addLayer({ id: "cm-venta-pts", type: "circle", source: "cm-venta", paint: {
       "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 2.6, 13, 4.5, 16, 8],
       "circle-color": ["match", ["get", "t"], ...COL_VENTA.flatMap((c, i) => [i, c]), "#888"],
