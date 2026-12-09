@@ -11,7 +11,7 @@
   const TRAMOS = [[0, 3, "0 a 3 días"], [4, 7, "4 a 7 días"], [8, 15, "8 a 15 días"], [16, 30, "16 a 30 días"], [31, 1e9, "Más de 30 días"]];
   const PAGINAS = [["pulso", "Pulso del día", "rayo"], ["meta", "Meta y avance", "diana"], ["proceso", "Proceso de punta a punta", "embudo"], ["embudo", "Rechazos y observaciones", "embudo"],
                    ["tiempo", "Tiempo de instalación", "fuego"], ["zona", "Por zona", "ubicacion"],
-                   ["backlog", "Por instalar", "candado"], ["planes", "Planes", "personas"]];
+                   ["planes", "Planes", "personas"]];  // "Por instalar" sale del menú (09.12): ya está en Meta y en el Pulso
   const SEGS = [["canal", "Canal"], ["jefe", "Jefe"], ["sup", "Supervisor"], ["vend", "Vendedor"], ["distrito", "Distrito"], ["plan", "Plan"], ["origen", "Origen"], ["red", "Red"]];
   const SIN_SEG = new Set(["tiempo", "zona"]);
 
@@ -107,7 +107,7 @@
       const b = c("button", "pn-tg pn-tg-mes", mt.ab ? "−" : "+"); b.type = "button"; b.setAttribute("aria-expanded", String(mt.ab));
       b.setAttribute("aria-label", (mt.ab ? "Cerrar " : "Abrir los días de ") + v);
       x.append(b, c("span", null, String(v)));
-      x.addEventListener("click", () => { S.mesAb = { ...S.mesAb, [mt.m]: !mt.ab }; pintar(); });
+      b.addEventListener("click", e => { e.stopPropagation(); S.mesAb = { ...S.mesAb, [mt.m]: !mt.ab }; pintar(); });
     }
     if (extra && extra.perTg) {
       const pt = extra.perTg;
@@ -115,7 +115,7 @@
       const b = c("button", "pn-tg pn-tg-mes", pt.ab ? "−" : "+"); b.type = "button"; b.setAttribute("aria-expanded", String(pt.ab));
       b.setAttribute("aria-label", (pt.ab ? "Cerrar " : "Abrir los días de ") + v);
       x.append(b, c("span", null, String(v)));
-      x.addEventListener("click", () => { S.perAb = { ...(S.perAb || {}), [pt.id]: !pt.ab }; pintar(); });
+      b.addEventListener("click", e => { e.stopPropagation(); S.perAb = { ...(S.perAb || {}), [pt.id]: !pt.ab }; pintar(); });
     }
     if (extra && extra.sel) {  // fila que se puede elegir: filtra el detalle de abajo (otra vez, o Total, la suelta)
       const sl = extra.sel; x.classList.add("pn-sel"); x.title = sl.id ? "Ver solo " + sl.id + " en el detalle" : "Ver todo en el detalle";
@@ -146,7 +146,62 @@
       tb.append(tr);
     }
     t.append(th, tb);
+    if (!/sin-orden/.test(clase)) ordenable(t, S.pag + "|" + clase + "|" + (cabeceras[0] && cabeceras[0][0] ? cabeceras[0][0].t : ""));
     return t;
+  }
+  // ---- ordenar con clic en el encabezado: mayor a menor, otro clic de menor a mayor. Con árbol (canal ▸ jefe, departamento ▸
+  // provincia), cada nivel se ordena dentro de su padre; el Total queda al final. El orden elegido se mantiene al repintar.
+  const ORD = new Map();
+  function valorOrden(td) {
+    if (!td) return null;
+    const s = String(td.dataset.txt !== undefined ? td.dataset.txt : td.textContent).trim().replace(/−/g, "-");
+    if (!s || s === "·" || s === "—" || s === "-") return null;
+    if (/\d/.test(s)) { const n = parseFloat(s.replace(/[^0-9.\-]/g, "")); if (!isNaN(n)) return s.includes("▼") ? -Math.abs(n) : n; }
+    return s.toLowerCase();
+  }
+  function aplicarOrden(t, col, dir) {
+    const tb = t.tBodies[0]; if (!tb) return;
+    const filas = [...tb.rows], fijas = filas.filter(tr => tr.classList.contains("total"));
+    const nivel = tr => { const m = tr.className.match(/n(\d)/); return m ? +m[1] : 0; };
+    const raizO = { hijos: [] }, pila = [raizO];
+    for (const tr of filas) {
+      if (fijas.includes(tr)) continue;
+      const nv = Math.min(nivel(tr), pila.length - 1), nd = { tr, hijos: [] };
+      pila[nv].hijos.push(nd); pila[nv + 1] = nd; pila.length = nv + 2;
+    }
+    const cmp = (a, b) => {
+      const x = valorOrden(a.tr.cells[col]), y = valorOrden(b.tr.cells[col]);
+      if (x === null && y === null) return 0; if (x === null) return 1; if (y === null) return -1;
+      const r = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y));
+      return dir === "asc" ? r : -r;
+    };
+    const salida = [];
+    const rec = nd => { nd.hijos.sort(cmp); for (const h of nd.hijos) { salida.push(h.tr); rec(h); } };
+    rec(raizO);
+    tb.append(...salida, ...fijas);
+  }
+  function ordenable(t, clave) {
+    const grid = [], cols = new Map();
+    [...t.tHead.rows].forEach((tr, r) => {
+      let col = 0; grid[r] = grid[r] || [];
+      for (const th of tr.cells) {
+        while (grid[r][col]) col++;
+        const cs = th.colSpan || 1, rs = th.rowSpan || 1;
+        for (let i = 0; i < rs; i++) { grid[r + i] = grid[r + i] || []; for (let j = 0; j < cs; j++) grid[r + i][col + j] = th; }
+        if (cs === 1) cols.set(th, col);
+        col += cs;
+      }
+    });
+    const marcar = () => { const o = ORD.get(clave); for (const [th, col] of cols) { th.classList.toggle("asc", !!o && o.col === col && o.dir === "asc"); th.classList.toggle("desc", !!o && o.col === col && o.dir === "desc"); } };
+    for (const [th, col] of cols) {
+      th.classList.add("pn-ord"); th.title = "Ordenar por esta columna";
+      th.addEventListener("click", () => {
+        const o = ORD.get(clave), dir = o && o.col === col && o.dir === "desc" ? "asc" : "desc";
+        ORD.set(clave, { col, dir }); aplicarOrden(t, col, dir); marcar();
+      });
+    }
+    const o = ORD.get(clave);
+    if (o) { aplicarOrden(t, o.col, o.dir); marcar(); }
   }
   function aTexto(t) {
     const out = [];
@@ -536,7 +591,7 @@
     const et_ = [], vo = [], vi = []; let a1 = 0, a2 = 0;
     for (let d = S.d1; d <= S.d2; d++) { a1 += objDia(d); et_.push(String(d)); vo.push(Math.round(a1)); if (d <= ult) { a2 += dI.get(d) || 0; vi.push(a2); } else vi.push(null); }
     caja.replaceChildren(
-      tarjeta("Día a día contra el objetivo · " + nom, tabla((et === "inst" ? "i" : et === "vent" ? "v" : "p") + " pn-horiz", cabD, filasD),
+      tarjeta("Día a día contra el objetivo · " + nom, tabla((et === "inst" ? "i" : et === "vent" ? "v" : "p") + " pn-horiz sin-orden", cabD, filasD),
         "Objetivo: la cuota de " + nom.toLowerCase() + " (" + n0(Math.round(cuotaT)) + ")" + (X.B.plan_diario && mes === X.B.mes ? (et === "inst" ?
         " repartida según cuándo se instala lo que se vende (demora real de instalación, sin domingos ni feriados, más lo del mes anterior)." :
         " repartida con el factor histórico de cada día de cada canal (día de la semana, feriados, domingos y fin de año).") :
@@ -835,51 +890,136 @@
     }
     return raizZ;
   }
-  function selMedZona(med) {
+  // etapa de las tablas: una a la vez, como en Meta y avance (pedido de Luis, 09.12)
+  const ET_Z = [["inst", "Instaladas"], ["vent", "Ventas"], ["pre", "Preventas"]];
+  const corteEt = et => et === "inst" ? X.ci : et === "pre" ? X.cp : X.cv;
+  function selEtZona(et) {
     const x = c("div", "pn-chips pn-vistas");
-    x.append(c("span", "pn-chips-t", "En los periodos"));
-    for (const [k, txt] of [["tres", "Las tres"], ...MED_Z.map(m => [m[0], m[1]])]) {
-      const b = c("button", med === k ? "on" : "", txt); b.type = "button";
-      b.addEventListener("click", () => { S.zMed = k; pintar(); });
+    x.append(c("span", "pn-chips-t", "Etapa"));
+    for (const [k, txt] of ET_Z) {
+      const b = c("button", et === k ? "on" : "", txt); b.type = "button";
+      b.addEventListener("click", () => { S.zEt = k; pintar(); });
       x.append(b);
     }
     return x;
   }
-  function tablaZona(raizZ, ks, med, lead, gr, enC) {
-    const meds = med === "tres" ? MED_Z : MED_Z.filter(m => m[0] === med);
-    const rotK = k => rotP(k, gr) + (k === enC ? "*" : "");
-    const h1 = [{ t: "Departamento › provincia › distrito", cls: "izq", rows: 2 }], h2 = [];
-    for (const k of ks) {
-      if (meds.length > 1) { h1.push({ t: rotK(k), span: meds.length, cls: "mesg" }); h2.push(...meds.map(m => ({ t: m[4] }))); }
-      else h1.push({ t: rotK(k), rows: 2 });
-    }
-    h1.push({ t: "Total", span: 3, cls: "st" }, { t: "% de las " + MED_Z.find(m => m[0] === lead)[1].toLowerCase(), rows: 2, cls: "st" });
-    h2.push(...MED_Z.map(m => ({ t: m[1], cls: "st" })));
-    const totLead = raizZ.n[lead] || 1, filasZ = [];
-    const linea = (nom, nd, nivel, id, hijos, cls) => {
-      const ab = hijos && abierto(id), celdas = [{ t: nom, cls: "izq", nodo: cls === "total" ? undefined : { id, nivel, hijos, ab } }];
-      const tope = Object.fromEntries(meds.map(m => [m[0], Math.max(1, ...ks.map(k => nd.p[m[0]].get(k) || 0))]));
-      for (const k of ks) for (const m of meds) {
-        const v = nd.p[m[0]].get(k) || 0;
-        celdas.push({ t: v ? n0(v) : "·", cls: (v ? "" : "tenue") + (k === enC ? " tenue" : ""), bg: k === enC ? null : calor(v, tope[m[0]], m[3]),
-          tip: n0(v) + " " + m[1].toLowerCase() + " · " + rotP(k, gr, true) + (k === enC ? " (en curso)" : "") });
-      }
-      celdas.push(...MED_Z.map(m => ({ t: n0(nd.n[m[0]]), cls: "st" })), { t: pc(nd.n[lead] / totLead), cls: "st" });
-      filasZ.push(fila(celdas, ((cls || "") + (cls === "total" ? "" : nivel ? " sub n" + nivel : " n0") + (ab ? " abierta" : "")).trim()));
-      return ab;
-    };
-    const orden = m => [...m].sort((a, b) => b[1].n[lead] - a[1].n[lead] || b[1].n.vent - a[1].n.vent || a[0].localeCompare(b[0]));
-    for (const [dep, a] of orden(raizZ.hijos)) {
+  const filaArbol = (celdas, nivel, ab, cls) => fila(celdas, ((cls || "") + (cls === "total" ? "" : nivel ? " sub n" + nivel : " n0") + (ab ? " abierta" : "")).trim());
+  // recorre departamento ▸ provincia ▸ distrito, del más grande al más chico; linea(nombre, nodo, nivel, id, hijos) devuelve si está abierto
+  function recorrerZona(raizN, peso, linea) {
+    const orden = m => [...m].sort((a, b) => peso(b[1]) - peso(a[1]) || a[0].localeCompare(b[0]));
+    for (const [dep, a] of orden(raizN.hijos)) {
       if (!linea(dep, a, 0, "z › " + dep, true)) continue;
       for (const [prov, b] of orden(a.hijos)) {
         if (!linea(prov, b, 1, "z › " + dep + " › " + prov, true)) continue;
         for (const [dist, nd] of orden(b.hijos)) linea(dist, nd, 2, "z › " + dep + " › " + prov + " › " + dist, false);
       }
     }
-    linea("Total", raizZ, 0, "z › total", false, "total");
-    const tb = tabla("n pn-horiz", [h1, h2], filasZ);
-    requestAnimationFrame(() => { const w = tb.parentElement; if (w) w.scrollLeft = w.scrollWidth; });  // lo más reciente a la vista
-    return tb;
+  }
+  // avance del mes por zona, igual que "Avance y proyección del mes" de Meta: meses anteriores a la misma altura, el mes completo
+  // contra los meses cerrados y la proyección. Mira el mes entero (no los filtros de días ni hora); sí canal, jefe, supervisor y vendedor.
+  function avanceZona(mes, et) {
+    const esI = et === "inst", esP = et === "pre";
+    const fuente = esP ? X.pre : X.filas, ev = esP ? (f => ({ m: f.vm, d: f.vd, min: f.vmin })) : evento(!esI);
+    const disponibles = esI ? X.B.meses_inst : esP ? X.mesesPre : X.B.meses_venta;
+    const cerrados = disponibles.filter(m => m < mes).slice(-3), ct = corteEt(et);
+    const enMes = !!ct && mk(ct.y, ct.m) === mes, dia = enMes ? ct.d : 0, parcial = enMes && ct.h < 20, ultComp = parcial ? dia - 1 : dia;
+    const diasComp = ultComp >= 1 ? nVenta(mes, 1, ultComp) : 0, diasResto = nVenta(mes, ultComp + 1, diasMes(mes));
+    const nA = enMes ? nVenta(mes, 1, dia) : 0, limH = enMes && esVenta(mes, dia) ? ct.h * 60 + ct.mi : 1440;
+    const alts = Object.fromEntries(cerrados.map(m => [m, enMes ? { dia: diaN(m, nA), lim: limH } : { dia: 31, lim: 1440 }]));
+    const nodo = () => ({ hijos: new Map(), A: 0, comp: 0, fuera: 0, C: {}, H: {} });
+    const raizA = nodo();
+    for (const f of fuente) {
+      if (!f.dim || !f.z || !pasa(f.dim)) continue;
+      const e = ev(f); if (!e) continue;
+      const act = e.m === mes; if (!act && !alts[e.m]) continue;
+      const enH = !act && antesDe({ d: e.d, min: e.min ?? 0 }, alts[e.m]);
+      const sumar = nd => {
+        if (act) { nd.A++; if (e.d <= ultComp) nd.comp++; else if (!esVenta(mes, e.d)) nd.fuera++; }
+        else { nd.C[e.m] = (nd.C[e.m] || 0) + 1; if (enH) nd.H[e.m] = (nd.H[e.m] || 0) + 1; }
+      };
+      let nd = raizA; sumar(nd);
+      for (const nom of f.z) { if (!nd.hijos.has(nom)) nd.hijos.set(nom, nodo()); nd = nd.hijos.get(nom); sumar(nd); }
+    }
+    const proyDe = nd => Math.max(nd.A, Math.round(nd.comp + nd.fuera + (diasComp ? nd.comp / diasComp : 0) * diasResto));
+    const nC = cerrados.length, rec = cerrados.slice().reverse(), mc = m => MESC[parte(m)[1]], mcl = m => mc(m).toLowerCase();
+    const totP = proyDe(raizA) || 1, nomEt = ET_Z.find(x => x[0] === et)[1].toLowerCase();
+    const cab = [[{ t: "Departamento › provincia › distrito", cls: "izq", rows: 2 },
+      { t: "Avance a la fecha" + (enMes ? " · " + ddmm(mes, dia) + " " + hhmm(ct) : ""), span: 2 * nC + 1, cls: "st" },
+      { t: "Mes completo (meses cerrados y " + (enMes ? "proyección" : "el mes") + ")", span: 2 * nC + 2, cls: "corte" }],
+      [...cerrados.map(m => ({ t: mc(m) })), { t: mc(mes), cls: "st" }, ...rec.map(m => ({ t: "vs " + mcl(m) })),
+        ...cerrados.map((m, i) => ({ t: mc(m), cls: i ? "" : "corte" })), { t: (enMes ? "Proy. " : "") + mcl(mes), cls: nC ? "st" : "st corte" },
+        ...rec.map(m => ({ t: "vs " + mcl(m) })), { t: "% del total" }]];
+    const varC = (a, v, tot) => v >= 3 || tot ? vcel(varP(a, v)) : { t: "—" };
+    const filasA = [];
+    const linea = (nom, nd, nivel, id, hijos, cls) => {
+      const tot = cls === "total", ab = hijos && abierto(id), pr = proyDe(nd);
+      const alt = cerrados.map(m => nd.H[m] || 0), cer = cerrados.map(m => nd.C[m] || 0);
+      filasA.push(filaArbol([{ t: nom, cls: "izq", nodo: tot ? undefined : { id, nivel, hijos, ab } },
+        ...alt.map(v => ({ t: n0(v), cls: "tenue" })), { t: n0(nd.A), cls: "st" }, ...alt.slice().reverse().map(v => varC(nd.A, v, tot)),
+        ...cer.map((v, i) => ({ t: n0(v), cls: i ? "tenue" : "tenue corte" })), { t: n0(pr), cls: nC ? "st" : "st corte" },
+        ...cer.slice().reverse().map(v => varC(pr, v, tot)), { t: pc(pr / totP) }], nivel, ab, cls));
+      return ab;
+    };
+    recorrerZona(raizA, proyDe, linea);
+    linea("Total", raizA, 0, "z › total", false, "total");
+    const nota = (enMes ? "Corte de " + nomEt + ": " + ddmm(mes, dia) + " " + hhmm(ct) + (parcial ? " (día en curso: no entra al ritmo)" : "") + ". " : "") +
+      (enMes ? "Avance: los meses anteriores a la misma altura (los primeros " + nA + " días de venta" + (esVenta(mes, dia) ? ", hasta la misma hora" : " completos") + "). " +
+        "Proyección: lo que va del mes más el ritmo de los " + diasComp + " días de venta completos por los " + diasResto + " que faltan (lunes a sábado sin feriados). " : "") +
+      "Variación con 3 o más en el mes de comparación. Haz clic en el encabezado de una columna para ordenar. Mira el mes entero: respeta canal, jefe, supervisor y vendedor, no los filtros de días ni hora.";
+    return { tabla: tabla("n ajusta", cab, filasA), nota };
+  }
+  // por periodo: los meses en columnas con su variación contra el mes anterior; + abre el mes en semanas o días
+  function periodoZona(E, et, gr) {
+    const sub = gr === "dia" ? "dia" : "sem", ct = corteEt(et), enCm = ct ? mk(ct.y, ct.m) : null;
+    const nodo = () => ({ hijos: new Map(), n: 0, m: new Map(), s: new Map() });
+    const raizP = nodo();
+    for (const e of E[et]) {
+      const ks = periodoDe(e.m, e.d, sub), sumar = nd => { nd.n++; nd.m.set(e.m, (nd.m.get(e.m) || 0) + 1); nd.s.set(ks, (nd.s.get(ks) || 0) + 1); };
+      let nd = raizP; sumar(nd);
+      for (const nom of e.z) { if (!nd.hijos.has(nom)) nd.hijos.set(nom, nodo()); nd = nd.hijos.get(nom); sumar(nd); }
+    }
+    const meses = [...raizP.m.keys()].sort(), AB = S.perAb || {}, abiertoZ = m => !!AB["Z|" + m];
+    const subDe = m => [...raizP.s.keys()].filter(k => k.slice(0, 7) === m).sort();
+    const cols = [], h1 = [], h2 = [], dos = meses.some(abiertoZ);
+    meses.forEach((m, i) => {
+      const enC = m === enCm, rot = nombreMes(m) + (enC ? "*" : "");
+      if (abiertoZ(m)) {
+        const ss = subDe(m);
+        ss.forEach(k => { cols.push({ s: k }); h2.push({ t: sub === "sem" ? rotP(k, "sem").replace(" al ", "–") : ddmm(m, +k.slice(8, 10)), cls: sub === "dia" && dow(m, +k.slice(8, 10)) === 0 ? "dom" : "" }); });
+        cols.push({ m, cls: "mesg" }); h2.push({ t: "Total", cls: "mesg" });
+        h1.push({ t: rot, span: ss.length + 1, perTg: { id: "Z|" + m, ab: true }, cls: "mesg" });
+      } else { cols.push({ m, cls: "mesg" }); h1.push({ t: rot, rows: dos ? 2 : 1, perTg: { id: "Z|" + m, ab: false }, cls: "mesg" }); }
+      if (i > 0 && !enC) { cols.push({ v: m, prev: meses[i - 1] }); h1.push({ t: "vs " + MESC[parte(meses[i - 1])[1]].toLowerCase(), rows: dos ? 2 : 1 }); }
+    });
+    const ultCerr = meses.filter(m => m !== enCm).slice(-1)[0];
+    const cab = [[{ t: "Departamento › provincia › distrito", cls: "izq", rows: dos ? 2 : 1 }, ...h1,
+      { t: "Total", cls: "st", rows: dos ? 2 : 1 }, { t: "% del total", cls: "st", rows: dos ? 2 : 1 }]];
+    if (dos) cab.push(h2);
+    const L = MED_Z.find(x => x[0] === et), totN = raizP.n || 1, filasP = [];
+    const linea = (nom, nd, nivel, id, hijos, cls) => {
+      const tot = cls === "total", ab = hijos && abierto(id);
+      const topeM = Math.max(1, ...meses.filter(m => m !== enCm).map(m => nd.m.get(m) || 0));
+      const celdas = cols.map(col => {
+        if (col.v) { const a = nd.m.get(col.v) || 0, b = nd.m.get(col.prev) || 0; return b >= 3 || tot ? vcel(varP(a, b)) : { t: "—", cls: "tenue" }; }
+        if (col.s) { const v = nd.s.get(col.s) || 0; return { t: v ? n0(v) : "·", cls: v ? "" : "tenue" }; }
+        const v = nd.m.get(col.m) || 0, enC = col.m === enCm;
+        return { t: v ? n0(v) : "·", cls: ((v ? "" : "tenue") + " " + col.cls + (enC ? " tenue" : "")).trim(), bg: enC ? null : calor(v, topeM, L[3]) };
+      });
+      filasP.push(filaArbol([{ t: nom, cls: "izq", nodo: tot ? undefined : { id, nivel, hijos, ab } }, ...celdas,
+        { t: n0(nd.n), cls: "st" }, { t: pc(nd.n / totN), cls: "st" }], nivel, ab, cls));
+      return ab;
+    };
+    recorrerZona(raizP, nd => ultCerr ? nd.m.get(ultCerr) || 0 : nd.n, linea);
+    linea("Total", raizP, 0, "z › total", false, "total");
+    const tb = tabla("n pn-horiz", cab, filasP);
+    requestAnimationFrame(() => { const w = tb.parentElement; if (w) w.scrollLeft = w.scrollWidth; });
+    const bot = c("div", "pn-chips pn-vistas");
+    for (const [ab, txt] of [[true, "+ Abrir meses"], [false, "− Cerrar meses"]]) {
+      const b = c("button", meses.every(m => abiertoZ(m) === ab) ? "on" : "", txt); b.type = "button";
+      b.addEventListener("click", () => { S.perAb = { ...(S.perAb || {}), ...Object.fromEntries(meses.map(m => ["Z|" + m, ab])) }; pintar(); });
+      bot.append(b);
+    }
+    return { tabla: tb, bot, sub };
   }
   // lectura: Pareto de distritos, peso por provincia, y quién sube y quién baja en el último periodo cerrado
   function lecturaZona(raizZ, ks, lead, gr, enC, corta) {
@@ -926,13 +1066,12 @@
   function pagZona(cuerpo) {
     const E = eventosZona(), gr = grEf();
     if (!E.pre.length && !E.vent.length && !E.inst.length) { cuerpo.append(c("div", "vacio", "No hay preventas, ventas ni instaladas con estos filtros.")); return; }
-    const med = S.zMed || "tres", lead = med === "tres" ? "vent" : med;  // la medida que ordena, el Pareto y la lectura
+    const et = S.zEt || "vent", lead = et, nomL = ET_Z.find(x => x[0] === et)[1];
     const perDe = e => periodoDe(e.m, e.d, gr), enC = periodoDe(mk(X.cv.y, X.cv.m), X.cv.d, gr);
-    const corta = k => gr === "sem" && finSem(k) - +k.slice(8, 10) < 2;  // pedazo de semana de 1 o 2 días: en la tabla, no en el gráfico
+    const corta = k => gr === "sem" && finSem(k) - +k.slice(8, 10) < 2;  // pedazo de semana de 1 o 2 días: no va al gráfico
     const ks = [...new Set(MED_Z.flatMap(([k]) => E[k].map(perDe)))].sort();
     const raizZ = arbolZona(E, perDe);
     const porN = " por " + NOM_T[gr][0];
-    // indicadores del periodo elegido
     const hojas = [];
     for (const [, a] of raizZ.hijos) for (const [, b] of a.hijos) for (const [, nd] of b.hijos) hojas.push(nd.n[lead]);
     hojas.sort((x, y) => y - x);
@@ -940,21 +1079,20 @@
     for (const v of hojas) { if (!v) break; acum += v; n70++; if (acum >= 0.7 * raizZ.n[lead]) break; }
     const kp = c("div", "pn-kpis");
     kp.append(...MED_Z.map(m => kpi(m[1], n0(raizZ.n[m[0]]), m[0] === "pre" ? "registradas en el SIG" : m[0] === "vent" ? "órdenes en Scord, sin anuladas" : "activadas en Scord")),
-      kpi("Distritos con " + MED_Z.find(m => m[0] === lead)[1].toLowerCase(), n0(hojas.filter(Boolean).length), n0(n70) + " hacen el 70%"));
-    // tendencia de las tres
+      kpi("Distritos con " + nomL.toLowerCase(), n0(hojas.filter(Boolean).length), n0(n70) + " hacen el 70%"));
     const ksG = ks.filter(k => !corta(k) && k !== enC);
     const graf = ksG.length < 2 ? c("div", "vacio", "Elige más días o meses para ver la tendencia.") :
       lineas(MED_Z.map(([k, nom, col]) => ({ vals: ksG.map(p => raizZ.p[k].get(p) || 0), color: col, nombre: nom, ancho: k === lead ? 2.8 : 1.8, rotular: k === lead })),
         ksG.map(k => gr === "sem" ? rotP(k, gr).replace(" al ", " al\n") : rotP(k, gr)), 240,
         { px: gr === "sem" ? Math.max(52, pxDia(ksG.length)) : pxDia(ksG.length), paso: ksG.length > 45 ? 2 : 1, nombres: ksG.map(k => cap(rotP(k, gr, true))) });
-    const ctrl = c("div", "pn-ctrl"); ctrl.append(selMedZona(med), selGrupo());
-    const ctrl2 = c("div", "pn-ctrl"); ctrl2.append(selMedZona(med), selGrupo());
-    const titMed = med === "tres" ? "Preventas, ventas e instaladas" : MED_Z.find(m => m[0] === med)[1];
+    const av = avanceZona(S.mes, et), pz = periodoZona(E, et, gr);
+    const ctrlP = c("div", "pn-ctrl"); ctrlP.append(selEtZona(et), selGrupo(), pz.bot);
     cuerpo.append(kp,
       conclusiones("Dónde se vende" + porN, lecturaZona(raizZ, ks, lead, gr, enC, corta)),
-      tarjeta("Preventas, ventas e instaladas" + porN, [ctrl, graf], "Cada " + NOM_T[gr][0] + " con su propia fecha: preventas por registro en el SIG, ventas por fecha de venta en Scord (sin anuladas) e instaladas por fecha de activación. Los tres flujos no son las mismas órdenes: una instalada de hoy pudo venderse ayer. El " + NOM_T[gr][0] + " en curso no se grafica hasta cerrar" + (gr === "sem" ? "; la semana que cruza el fin de mes se parte en dos." : ".")),
-      tarjeta(titMed + " por departamento, provincia y distrito" + porN, [ctrl2, tablaZona(raizZ, ks, med, lead, gr, enC)],
-        "Usa ▸ para abrir un departamento o una provincia, o Abrir todo arriba. Ordenado por " + MED_Z.find(m => m[0] === lead)[1].toLowerCase() + ". El color marca, dentro de cada fila, los periodos más altos. El departamento sale de la provincia (ni Scord ni el SIG lo traen). * en curso."));
+      tarjeta("Avance y proyección del mes por departamento, provincia y distrito · " + nomL, [selEtZona(et), av.tabla], av.nota),
+      tarjeta("Preventas, ventas e instaladas" + porN, [selGrupo(), graf], "Cada " + NOM_T[gr][0] + " con su propia fecha: preventas por registro en el SIG, ventas por fecha de venta en Scord (sin anuladas) e instaladas por fecha de activación. Los tres flujos no son las mismas órdenes: una instalada de hoy pudo venderse ayer. El " + NOM_T[gr][0] + " en curso no se grafica hasta cerrar" + (gr === "sem" ? "; la semana que cruza el fin de mes se parte en dos." : ".")),
+      tarjeta(nomL + " por mes y por departamento, provincia y distrito", [ctrlP, pz.tabla],
+        "Cada mes con su total y su variación contra el mes anterior (con 3 o más en ese mes). Usa + en un mes para ver sus " + (pz.sub === "dia" ? "días" : "semanas") + " (Agrupar por cambia entre semanas y días) y ▸ para abrir un departamento o una provincia. Haz clic en el encabezado de una columna para ordenar. El color marca, dentro de cada fila, los meses más altos. El departamento sale de la provincia (ni Scord ni el SIG lo traen). * en curso: sin variación (está en la tabla de avance)."));
   }
 
   // ---------------------------------------------------------------- página: pulso del día
