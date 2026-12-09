@@ -464,10 +464,8 @@
     const ultCompleto = parcial && ult === dia ? ult - 1 : ult;
     const diasComp = ultCompleto >= S.d1 ? nVenta(mes, S.d1, ultCompleto) : 0, diasResto = nVenta(mes, ultCompleto + 1, S.d2);
     const I = ok ? insts() : [], V = ventas(), BK = backlog(), U = conCuota ? unidades() : [];
-    const proyectar = lista => {
-      const comp = lista.filter(f => f.idd <= ultCompleto).length;
-      return Math.max(lista.length, Math.round(comp + (diasComp ? comp / diasComp : 0) * diasResto));
-    };
+    const proyTot = ok ? proyEtapa(mes, "inst") : 0;
+    const proyectar = () => proyTot;  // la misma proyección de la tabla (historia de los meses cerrados)
     // meses anteriores a la misma altura (mismos días de venta y misma hora del corte)
     const aI = altura(false), aV = altura(true);
     const limA = (a, m) => mes === a.k ? { dia: diaN(m, a.n), lim: a.lim } : { dia: 31, lim: 1440 };
@@ -486,14 +484,15 @@
     const segOk = ["canal", "jefe", "sup", "vend"].includes(S.seg);
     const cuotaDe = path => segOk ? U.filter(u => cumple(u, path)).reduce((a, u) => a + u.cuota, 0) : 0;
     const tot = bloque(I, V, BK, U.reduce((a, u) => a + u.cuota, 0), extra);
-    if (conCuota) tot.obj = objEtapa(U, "inst", null, mes, S.d1, ult);  // el mismo reparto diario de la tabla y del día a día
+    if (conCuota) tot.obj = objEtapa(U, "inst", null, mes, S.d1, ult);
+    const cuotaMes = U.reduce((a, u) => a + u.cuota, 0);  // la proyección es del mes entero: se compara con la cuota del mes, no la del periodo  // el mismo reparto diario de la tabla y del día a día
 
     // indicadores
     const kp = c("div", "pn-kpis");
     if (conCuota && ok) {
       kp.append(kpi("Instaladas", n0(tot.inst), "Objetivo a la fecha " + n0(Math.round(tot.obj)) + prevI.map((m, i) => " · vs " + MESC[parte(m)[1]].toLowerCase() + " " + flecha(varP(tot.inst, tot.pI[i]))).join(""), ""),
         kpi("Avance vs objetivo", pc(tot.obj ? tot.inst / tot.obj : null), (tot.inst - Math.round(tot.obj) >= 0 ? "+" : "") + n0(tot.inst - Math.round(tot.obj)) + " instaladas", tono(tot.obj ? tot.inst / tot.obj : null)),
-        kpi("Proyección de cierre", n0(tot.proy), pc(tot.cuota ? tot.proy / tot.cuota : null) + " de la cuota (" + n0(Math.round(tot.cuota)) + ")", tono(tot.cuota ? tot.proy / tot.cuota : null)));
+        kpi("Proyección de cierre", n0(tot.proy), pc(cuotaMes ? tot.proy / cuotaMes : null) + " de la cuota del mes (" + n0(Math.round(cuotaMes)) + ")", tono(cuotaMes ? tot.proy / cuotaMes : null)));
     } else kp.append(kpi("Instaladas", ok ? n0(tot.inst) : "—", ok ? "" : "Sin instalaciones completas de este mes", ""));
     kp.append(kpi("Ventas", n0(tot.vent), prevV.length ? prevV.map((m, i) => "vs " + MESC[parte(m)[1]].toLowerCase() + " " + flecha(varP(tot.vent, tot.pV[i]))).join(" · ") : "Sin anuladas", ""), kpi("Por instalar hoy", n0(tot.pend), "Pendientes al corte", ""));
     cuerpo.append(kp);
@@ -605,6 +604,54 @@
   // Proyección = lo que va + (lo de los días completos ÷ días de venta completos) × días de venta que faltan.
   // Respeta los filtros de canal, jefe, supervisor y vendedor; no los de días, día de la semana ni hora (se mira el mes entero).
   const ETAPAS = { inst: "Instaladas", vent: "Ventas", pre: "Preventas (SIG)" };
+  // ---- altura del mes y proyección (Meta y Por zona). Pedido de Luis, 09.12:
+  //  - El filtro "días del … al …" corta el avance: con "al 5", el avance va hasta el fin del día 5 y los meses anteriores hasta
+  //    su 5.º día de venta equivalente; con "del 3", desde el 3.er día de venta.
+  //  - Proyección = lo que va del mes (desde el día 1, a la misma altura) × (mes completo ÷ lo que se llevaba a esa altura) en los
+  //    meses cerrados. El ritmo parejo de antes se quedaba corto (el mes acelera al final): a los 6 días de venta proyectaba
+  //    entre 78% y 94% del cierre real de agosto a noviembre. Filas con poca historia usan la proporción del total.
+  function proyEtapa(mes, et) {  // proyección del total de la etapa con los filtros de canal a vendedor (indicadores de Meta)
+    const esI = et === "inst", esP = et === "pre", ct = esI ? X.ci : esP ? X.cp : X.cv, enMes = !!ct && mk(ct.y, ct.m) === mes;
+    const disp = esI ? X.B.meses_inst : esP ? X.mesesPre : X.B.meses_venta, cer = disp.filter(m => m < mes).slice(-3);
+    const ev = esP ? (f => ({ m: f.vm, d: f.vd, min: f.vmin })) : evento(!esI), A = alturaMes(mes, ct, enMes);
+    const L = { A: [], P: [] }; cer.forEach(m => { L["C" + m] = []; L["H" + m] = []; L["Q" + m] = []; });
+    for (const f of esP ? X.pre : X.filas) { if (!f.dim || !pasa(f.dim)) continue; const e = ev(f); if (e) A.repartir(e, f, L); }
+    A.fijarTotal(L);
+    return A.proyectar(L);
+  }
+  function alturaMes(mes, ct, enMes) {
+    const dCorte = enMes ? ct.d : 0, recorte = enMes && S.d2 < dCorte;
+    const dia = recorte ? S.d2 : dCorte, parcial = enMes && !recorte && ct.h < 20;
+    const d1 = S.d1 > 1 && (!enMes || S.d1 <= dia) ? S.d1 : 1;
+    const nA = enMes ? nVenta(mes, 1, dia) : 0, nIni = d1 > 1 ? nVenta(mes, 1, d1 - 1) : 0;
+    const limH = recorte || !enMes || !esVenta(mes, dia) ? 1440 : ct.h * 60 + ct.mi;
+    const alt = m => enMes ? { dia: diaN(m, nA), lim: limH } : { dia: 31, lim: 1440 };
+    const ini = m => nIni ? diaN(m, nIni) + 1 : 1;
+    const altC = {}, iniC = {};
+    let fTot = null;
+    const o = { dia, d1, enMes, recorte, parcial, nA,
+      repartir(e, f, L) {
+        if (e.m === mes) {
+          if (e.d <= (enMes ? dia : 31)) { L.P.push(f); if (e.d >= d1) L.A.push(f); }
+        } else if (L["C" + e.m]) {
+          L["C" + e.m].push(f);
+          const a = altC[e.m] || (altC[e.m] = alt(e.m)), i = iniC[e.m] || (iniC[e.m] = ini(e.m));
+          if (antesDe({ d: e.d, min: e.min ?? 0 }, a)) { L["Q" + e.m].push(f); if (e.d >= i) L["H" + e.m].push(f); }
+        }
+      },
+      factor(sb) {
+        let c = 0, q = 0;
+        for (const k in sb) { if (k[0] === "C") c += sb[k].length; else if (k[0] === "Q") q += sb[k].length; }
+        return q >= 20 ? c / q : null;
+      },
+      fijarTotal(L) { fTot = o.factor(L); },
+      proyectar(sb) {
+        if (!enMes) return sb.A.length;
+        const p = sb.P.length, f = o.factor(sb) ?? fTot;
+        return f === null ? p : Math.max(p, Math.round(p * f));
+      } };
+    return o;
+  }
   let etapaProy = "inst";
   function proyeccionCerrados(mes, U, cuotaDe, segOk, fracHoy, ult, alCambiar) {
     const caja = c("div");
@@ -619,33 +666,22 @@
       const cerrados = disponibles.filter(m => m < mes).slice(-3);
       const ct = esI ? X.ci : esP ? X.cp : X.cv;
       const enMes = ct && mk(ct.y, ct.m) === mes;
-      const dia = enMes ? ct.d : 0, parcial = enMes && ct.h < 20;
-      const ultComp = parcial ? dia - 1 : dia;
-      const diasComp = ultComp >= 1 ? nVenta(mes, 1, ultComp) : 0, diasResto = nVenta(mes, ultComp + 1, diasMes(mes));
-      const listas = { A: [] };
-      cerrados.forEach(m => { listas["C" + m] = []; listas["H" + m] = []; });
-      // misma altura: los mismos días de venta del mes y hasta la misma hora del corte
-      // si el día del corte no es de venta (domingo o feriado), los meses anteriores van con su último día de venta completo
-      const nA = enMes ? nVenta(mes, 1, dia) : 0, limH = enMes && esVenta(mes, dia) ? ct.h * 60 + ct.mi : 1440;
-      const altDe = m => enMes ? { dia: diaN(m, nA), lim: limH } : { dia: 31, lim: 1440 };
-      const alts = Object.fromEntries(cerrados.map(m => [m, altDe(m)]));
+      const A = alturaMes(mes, ct, enMes);
+      const { dia, d1 } = A;
+      const listas = { A: [], P: [] };  // A: la ventana elegida (días del … al …); P: del día 1 a la misma altura (para proyectar)
+      cerrados.forEach(m => { listas["C" + m] = []; listas["H" + m] = []; listas["Q" + m] = []; });
       for (const f of fuente) {
         if (!f.dim || !pasa(f.dim)) continue;
         const e = ev(f); if (!e) continue;
-        if (e.m === mes) listas.A.push(f);
-        else if (listas["C" + e.m]) { listas["C" + e.m].push(f); if (antesDe({ d: e.d, min: e.min ?? 0 }, alts[e.m])) listas["H" + e.m].push(f); }
+        A.repartir(e, f, listas);
       }
-      const diaDe = f => esI ? f.idd : f.vd;
-      const bloque = (sb, cuota) => {
-        const act = sb.A.length, comp = sb.A.filter(f => diaDe(f) <= ultComp).length;
-        const fuera = sb.A.filter(f => diaDe(f) > ultComp && !esVenta(mes, diaDe(f))).length;  // lo hecho en domingo o feriado tras el último día completo
-        const proy = Math.max(act, Math.round(comp + fuera + (diasComp ? comp / diasComp : 0) * diasResto));
-        return { act, proy, cuota, obj: 0, cer: cerrados.map(m => sb["C" + m].length), alt: cerrados.map(m => sb["H" + m].length), ritmo: diasComp ? comp / diasComp : 0 };
-      };
+      const bloque = (sb, cuota) => ({ act: sb.A.length, proy: A.proyectar(sb), cuota, obj: 0,
+        cer: cerrados.map(m => sb["C" + m].length), alt: cerrados.map(m => sb["H" + m].length) });
+      A.fijarTotal(listas);
       const conCuotaE = true;  // misma forma en las tres etapas: la cuota es la de instaladas y en ventas y preventas sirve de referencia
       // primero todo el avance a la fecha (misma altura), luego todo el mes completo (meses cerrados, proyección y sus variaciones)
       const nC = cerrados.length, rec = cerrados.slice().reverse(), mc = m => MESC[parte(m)[1]], mcl = m => mc(m).toLowerCase();
-      const cab = [[{ t: nomCol(), cls: "izq", rows: 2 }, { t: "Avance a la fecha" + (enMes ? " · " + ddmm(mes, dia) + " " + hhmm(ct) : ""), span: 2 * nC + 5, cls: "st" },
+      const cab = [[{ t: nomCol(), cls: "izq", rows: 2 }, { t: "Avance a la fecha" + (enMes ? " · " + (d1 > 1 ? "del " + ddmm(mes, d1) + " al " : "") + ddmm(mes, dia) + (A.recorte ? "" : " " + hhmm(ct)) : ""), span: 2 * nC + 5, cls: "st" },
         { t: "Mes completo (meses cerrados y proyección)", span: 2 * nC + 3, cls: "corte" }],
         [...cerrados.map(m => ({ t: mc(m) })), { t: mc(mes), cls: "st" },
         { t: "Objetivo" }, { t: "Dif." }, { t: "% cumpl." }, { t: "Var. vs obj." }, ...rec.map(m => ({ t: "vs " + mcl(m) })),
@@ -666,16 +702,17 @@
           { t: b.cuota ? n0(Math.round(b.cuota)) : "—" }, { t: b.cuota ? pc(b.proy / b.cuota) : "—", cls: "pill " + tono(b.cuota ? b.proy / b.cuota : null) },
           ...b.cer.slice().reverse().map(v => varC(b.proy, v, cls))], cls);
       };
-      const total = { ...bloque(listas, cuotaEtapa(U, et, null)), obj: objEtapa(U, et, null, mes, 1, dia) };
-      const filas = jerarquia(listas, (k, sb, p) => linea(k, { ...bloque(sb, segOk ? cuotaEtapa(U, et, p) : 0), obj: segOk ? objEtapa(U, et, p, mes, 1, dia) : 0 }),
+      const total = { ...bloque(listas, cuotaEtapa(U, et, null)), obj: objEtapa(U, et, null, mes, d1, dia) };
+      const filas = jerarquia(listas, (k, sb, p) => linea(k, { ...bloque(sb, segOk ? cuotaEtapa(U, et, p) : 0), obj: segOk ? objEtapa(U, et, p, mes, d1, dia) : 0 }),
         (sb) => sb.A.length, segOk && conCuotaE ? U : []).concat([linea("Total", total, "total")]);
       cuerpoT.replaceChildren(tabla("n ajusta", cab, filas));
-      nota.textContent = (enMes ? "Corte de " + { inst: "instaladas", vent: "ventas", pre: "preventas del SIG" }[et] + ": " + ddmm(mes, dia) + " " + hhmm(ct) + (parcial ? " (día en curso: no entra al ritmo)" : "") + ". " : "") +
+      nota.textContent = (enMes ? (A.recorte ? "Avance hasta el fin del " + ddmm(mes, dia) + " (filtro de días). " : "Corte de " + { inst: "instaladas", vent: "ventas", pre: "preventas del SIG" }[et] + ": " + ddmm(mes, dia) + " " + hhmm(ct) + ". ") : "") +
         "Cuota de la etapa: instaladas, la cargada; ventas, instaladas ÷ 0.9; preventas, ventas ÷ la tasa de preventa a venta de cada canal en los 3 meses cerrados (" +
-          Object.entries(tasaPreVenta()).map(([k, v]) => k + " " + pc(v)).join(", ") + "; sin SIG, sin cuota de preventas). Objetivo a la fecha: lo que toca de esa cuota hasta el " + ddmm(mes, dia) + " según el reparto diario (ver día a día). " +
-        "Proyección: lo que va del mes más el ritmo de los " + diasComp + " días de venta completos por los " + diasResto + " que faltan (lunes a sábado sin feriados). " +
-        (enMes ? "Avance: los meses anteriores a la misma altura (los primeros " + nA + " días de venta" + (esVenta(mes, dia) ? ", hasta la misma hora" : " completos: el " + ddmm(mes, dia) + " es domingo o feriado") + "). " : "") +
-        "Mes completo: la proyección contra cada mes cerrado completo" + (esI ? "; septiembre usa las ventas desde agosto para tener sus instaladas completas" : "") + ". Respeta los filtros de canal, jefe, supervisor y vendedor; no los de días ni hora.";
+          Object.entries(tasaPreVenta()).map(([k, v]) => k + " " + pc(v)).join(", ") + "; sin SIG, sin cuota de preventas). Objetivo a la fecha: lo que toca de esa cuota " + (d1 > 1 ? "del " + ddmm(mes, d1) + " " : "") + "hasta el " + ddmm(mes, dia) + " según el reparto diario (ver día a día). " +
+        "Proyección: lo que va del mes (desde el día 1) por cuánto creció el mes desde esta misma altura hasta su cierre en " + cerrados.map(mcl).join(", ") +
+        " (mes completo ÷ lo que se llevaba a esta altura), fila por fila; con poca historia, la proporción del total. Antes se proyectaba con el ritmo parejo, que se quedaba corto porque el mes acelera al final. " +
+        (enMes ? "Avance: los meses anteriores a la misma altura (" + (d1 > 1 ? "del día de venta " + (nVenta(mes, 1, d1 - 1) + 1) + " al " : "los primeros ") + A.nA + " días de venta" + (!A.recorte && esVenta(mes, dia) ? ", hasta la misma hora" : " completos") + "). " : "") +
+        "Mes completo: la proyección contra cada mes cerrado completo" + (esI ? "; septiembre usa las ventas desde agosto para tener sus instaladas completas" : "") + ". Respeta los filtros de canal, jefe, supervisor y vendedor y el de días (del … al …); no el de hora.";
     };
     const nota = c("div", "pn-nota-in");
     sel.addEventListener("change", () => { etapaProy = sel.value; pintar(); if (alCambiar) alCambiar(etapaProy); });
@@ -922,29 +959,23 @@
     const fuente = esP ? X.pre : X.filas, ev = esP ? (f => ({ m: f.vm, d: f.vd, min: f.vmin })) : evento(!esI);
     const disponibles = esI ? X.B.meses_inst : esP ? X.mesesPre : X.B.meses_venta;
     const cerrados = disponibles.filter(m => m < mes).slice(-3), ct = corteEt(et);
-    const enMes = !!ct && mk(ct.y, ct.m) === mes, dia = enMes ? ct.d : 0, parcial = enMes && ct.h < 20, ultComp = parcial ? dia - 1 : dia;
-    const diasComp = ultComp >= 1 ? nVenta(mes, 1, ultComp) : 0, diasResto = nVenta(mes, ultComp + 1, diasMes(mes));
-    const nA = enMes ? nVenta(mes, 1, dia) : 0, limH = enMes && esVenta(mes, dia) ? ct.h * 60 + ct.mi : 1440;
-    const alts = Object.fromEntries(cerrados.map(m => [m, enMes ? { dia: diaN(m, nA), lim: limH } : { dia: 31, lim: 1440 }]));
-    const nodo = () => ({ hijos: new Map(), A: 0, comp: 0, fuera: 0, C: {}, H: {} });
+    const enMes = !!ct && mk(ct.y, ct.m) === mes, AM = alturaMes(mes, ct, enMes), { dia, d1 } = AM;
+    // cada nodo guarda sus listas como Meta (A: ventana elegida, P: desde el día 1, C/H/Q por mes cerrado)
+    const nodo = () => { const L = { hijos: new Map(), A: [], P: [] }; cerrados.forEach(m => { L["C" + m] = []; L["H" + m] = []; L["Q" + m] = []; }); return L; };
     const raizA = nodo();
     for (const f of fuente) {
       if (!f.dim || !f.z || !pasa(f.dim)) continue;
-      const e = ev(f); if (!e) continue;
-      const act = e.m === mes; if (!act && !alts[e.m]) continue;
-      const enH = !act && antesDe({ d: e.d, min: e.min ?? 0 }, alts[e.m]);
-      const sumar = nd => {
-        if (act) { nd.A++; if (e.d <= ultComp) nd.comp++; else if (!esVenta(mes, e.d)) nd.fuera++; }
-        else { nd.C[e.m] = (nd.C[e.m] || 0) + 1; if (enH) nd.H[e.m] = (nd.H[e.m] || 0) + 1; }
-      };
-      let nd = raizA; sumar(nd);
-      for (const nom of f.z) { if (!nd.hijos.has(nom)) nd.hijos.set(nom, nodo()); nd = nd.hijos.get(nom); sumar(nd); }
+      const e = ev(f); if (!e || (e.m !== mes && !cerrados.includes(e.m))) continue;
+      let nd = raizA; AM.repartir(e, f, nd);
+      for (const nom of f.z) { if (!nd.hijos.has(nom)) nd.hijos.set(nom, nodo()); nd = nd.hijos.get(nom); AM.repartir(e, f, nd); }
     }
-    const proyDe = nd => Math.max(nd.A, Math.round(nd.comp + nd.fuera + (diasComp ? nd.comp / diasComp : 0) * diasResto));
+    const listasDe = nd => { const o = {}; for (const k in nd) if (k !== "hijos") o[k] = nd[k]; return o; };
+    AM.fijarTotal(listasDe(raizA));
+    const proyDe = nd => AM.proyectar(listasDe(nd));
     const nC = cerrados.length, rec = cerrados.slice().reverse(), mc = m => MESC[parte(m)[1]], mcl = m => mc(m).toLowerCase();
     const totP = proyDe(raizA) || 1, nomEt = ET_Z.find(x => x[0] === et)[1].toLowerCase();
     const cab = [[{ t: "Departamento › provincia › distrito", cls: "izq", rows: 2 },
-      { t: "Avance a la fecha" + (enMes ? " · " + ddmm(mes, dia) + " " + hhmm(ct) : ""), span: 2 * nC + 1, cls: "st" },
+      { t: "Avance a la fecha" + (enMes ? " · " + (d1 > 1 ? "del " + ddmm(mes, d1) + " al " : "") + ddmm(mes, dia) + (AM.recorte ? "" : " " + hhmm(ct)) : ""), span: 2 * nC + 1, cls: "st" },
       { t: "Mes completo (meses cerrados y " + (enMes ? "proyección" : "el mes") + ")", span: 2 * nC + 2, cls: "corte" }],
       [...cerrados.map(m => ({ t: mc(m) })), { t: mc(mes), cls: "st" }, ...rec.map(m => ({ t: "vs " + mcl(m) })),
         ...cerrados.map((m, i) => ({ t: mc(m), cls: i ? "" : "corte" })), { t: (enMes ? "Proy. " : "") + mcl(mes), cls: nC ? "st" : "st corte" },
@@ -953,19 +984,19 @@
     const filasA = [];
     const linea = (nom, nd, nivel, id, hijos, cls) => {
       const tot = cls === "total", ab = hijos && abierto(id), pr = proyDe(nd);
-      const alt = cerrados.map(m => nd.H[m] || 0), cer = cerrados.map(m => nd.C[m] || 0);
+      const alt = cerrados.map(m => nd["H" + m].length), cer = cerrados.map(m => nd["C" + m].length);
       filasA.push(filaArbol([{ t: nom, cls: "izq", nodo: tot ? undefined : { id, nivel, hijos, ab } },
-        ...alt.map(v => ({ t: n0(v), cls: "tenue" })), { t: n0(nd.A), cls: "st" }, ...alt.slice().reverse().map(v => varC(nd.A, v, tot)),
+        ...alt.map(v => ({ t: n0(v), cls: "tenue" })), { t: n0(nd.A.length), cls: "st" }, ...alt.slice().reverse().map(v => varC(nd.A.length, v, tot)),
         ...cer.map((v, i) => ({ t: n0(v), cls: i ? "tenue" : "tenue corte" })), { t: n0(pr), cls: nC ? "st" : "st corte" },
         ...cer.slice().reverse().map(v => varC(pr, v, tot)), { t: pc(pr / totP) }], nivel, ab, cls));
       return ab;
     };
     recorrerZona(raizA, proyDe, linea);
     linea("Total", raizA, 0, "z › total", false, "total");
-    const nota = (enMes ? "Corte de " + nomEt + ": " + ddmm(mes, dia) + " " + hhmm(ct) + (parcial ? " (día en curso: no entra al ritmo)" : "") + ". " : "") +
-      (enMes ? "Avance: los meses anteriores a la misma altura (los primeros " + nA + " días de venta" + (esVenta(mes, dia) ? ", hasta la misma hora" : " completos") + "). " +
-        "Proyección: lo que va del mes más el ritmo de los " + diasComp + " días de venta completos por los " + diasResto + " que faltan (lunes a sábado sin feriados). " : "") +
-      "Variación con 3 o más en el mes de comparación. Haz clic en el encabezado de una columna para ordenar. Mira el mes entero: respeta canal, jefe, supervisor y vendedor, no los filtros de días ni hora.";
+    const nota = (enMes ? (AM.recorte ? "Avance hasta el fin del " + ddmm(mes, dia) + " (filtro de días). " : "Corte de " + nomEt + ": " + ddmm(mes, dia) + " " + hhmm(ct) + ". ") : "") +
+      (enMes ? "Avance: los meses anteriores a la misma altura (" + AM.nA + " días de venta" + (!AM.recorte && esVenta(mes, dia) ? ", hasta la misma hora" : " completos") + "). " +
+        "Proyección: lo que va del mes por cuánto creció cada zona desde esta altura hasta el cierre en los meses cerrados (con poca historia, la proporción del total). " : "") +
+      "Variación con 3 o más en el mes de comparación. Haz clic en el encabezado de una columna para ordenar. Respeta canal, jefe, supervisor, vendedor y el filtro de días (del … al …); no el de hora.";
     return { tabla: tabla("n ajusta", cab, filasA), nota };
   }
   // por periodo: los meses en columnas con su variación contra el mes anterior; + abre el mes en semanas o días
