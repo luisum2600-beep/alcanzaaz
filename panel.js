@@ -600,11 +600,16 @@
       const e = evD(f); if (!e || !porDiaPrev[e.m] || !okHora(e.min)) continue;
       porDiaPrev[e.m].set(e.d, (porDiaPrev[e.m].get(e.d) || 0) + 1);
     }
-    const finM = diasMes(mes), diasG = []; for (let d = S.d1; d <= finM; d++) diasG.push(d);
-    const realHasta = diasG.filter(d => d <= ult && (d < ult || !parcial)).reduce((s, d) => s + (dI.get(d) || 0), 0);
+    // el gráfico muestra los días del filtro (del … al …); lo que hace falta se calcula contra la cuota del mes entero
+    const finM = diasMes(mes), diasG = [], todoMes = [];
+    for (let d = S.d1; d <= Math.min(S.d2, finM); d++) diasG.push(d);
+    for (let d = 1; d <= finM; d++) todoMes.push(d);
+    const realHasta = (() => { let s = 0; for (const f of et === "pre" ? X.pre : X.filas) {
+      if (!f.dim || !pasa(f.dim)) continue; const e = evD(f);
+      if (e && e.m === mes && (e.d < ult || (e.d === ult && !parcial)) && okHora(e.min)) s++; } return s; })();
     // el día en curso cuenta como día que falta: lo real son los días ya cerrados
     const cerrado = d => d < ult || (d === ult && !parcial);
-    const objResto = diasG.filter(d => !cerrado(d)).reduce((s, d) => s + objDia(d), 0);
+    const objResto = todoMes.filter(d => !cerrado(d)).reduce((s, d) => s + objDia(d), 0);
     const factorNec = objResto > 0 ? Math.max(0, cuotaT - realHasta) / objResto : 0;
     const prevVal = (m, d) => d <= diasMes(m) ? porDiaPrev[m].get(d) || 0 : null;
     const COL_P = ["#8F8BC9", "#B9B7D6"];
