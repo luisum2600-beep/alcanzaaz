@@ -586,7 +586,7 @@
       filaM("% de la cuota", x => ({ t: x.hay && cuotaT ? pc(x.ia / cuotaT) : "", cls: cls(x) }), "total")];
     filasD.forEach((f, i) => f.celdas.push(i === 0 ? { t: n0(Math.round(oa)), cls: "st" } : i === 1 ? { t: n0(tot), cls: "st" } :
       i === 2 ? { t: sg(tot - Math.round(col.filter(x => x.hay).reduce((a, x) => a + x.o, 0))), cls: "st" } : i === 6 ? { t: pc(cuotaT ? tot / cuotaT : null) } : { t: "" }));
-    const cabD = [[{ t: nombreMes(mes), cls: "izq" }, ...col.map(x => ({ t: DS[dow(mes, x.d)] + " " + x.d + (parcial && x.d === ct.d ? "*" : ""), cls: x.dom ? "dom" : "" })), { t: "Mes", cls: "st" }]];
+    const cabD = [[{ t: nombreMes(mes), cls: "izq" }, ...col.map(x => ({ t: String(x.d) + (parcial && x.d === ct.d ? "*" : ""), cls: x.dom ? "dom" : "", tip: cap(DL[dow(mes, x.d)]) + " " + ddmm(mes, x.d) })), { t: "Mes", cls: "st" }]];
     const et_ = [], vo = [], vi = []; let a1 = 0, a2 = 0;
     for (let d = S.d1; d <= S.d2; d++) { a1 += objDia(d); et_.push(String(d)); vo.push(Math.round(a1)); if (d <= ult) { a2 += dI.get(d) || 0; vi.push(a2); } else vi.push(null); }
     // ---- gráfico por día (pedido de Luis, 09.12): objetivo del día, lo real, lo que hace falta por día desde hoy para llegar a la
