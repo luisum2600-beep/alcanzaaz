@@ -567,7 +567,7 @@
   function parteDias(et, canal, mes, d1, d2) {
     const pl = X.B.plan_diario, pc_ = pl && mes === X.B.mes && pl.canales[canal];
     if (!pc_) { const n = nVenta(mes, 1, diasMes(mes)); return n ? nVenta(mes, d1, d2) / n : 0; }
-    const v = et === "inst" ? pc_.i : pc_.v; let t = 0;
+    const v = et === "inst" ? pc_.i : et === "pre" ? (pc_.p || pc_.v) : pc_.v; let t = 0;   // preventas con su propia curva
     for (let d = d1; d <= d2; d++) t += v[d - 1] || 0;
     return t;
   }
