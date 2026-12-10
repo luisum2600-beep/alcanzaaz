@@ -364,7 +364,27 @@
   const calor = (v, max, rgb) => v ? `rgba(${rgb}, ${(0.08 + 0.42 * v / (max || 1)).toFixed(2)})` : null;
   const RGB = { vent: "248, 195, 44", inst: "68, 63, 143" };
 
-  function lineas(series, etiquetas, alto = 210, op = {}) {
+  // series ocultas con clic en la leyenda (Luis, 10.12): se recuerdan por nombre mientras dure la sesión; la escala se ajusta
+  const OCULTAS = new Set();
+  function lineas(todas, etiquetas, alto = 210, op = {}) {
+    const caja = c("div", "pn-grafico");
+    const dibujar = () => {
+      const vis = todas.filter(s => !OCULTAS.has(s.nombre));
+      const g = lineasSvg(vis, etiquetas, alto, op);
+      const ley = c("div", "pn-ley pn-ley-tg");
+      for (const s of todas) {
+        const off = OCULTAS.has(s.nombre), i = c("i"); i.style.background = s.color;
+        const sp = c("button", off ? "off" : ""); sp.type = "button"; sp.title = off ? "Mostrar" : "Ocultar";
+        sp.append(i, document.createTextNode(s.nombre));
+        sp.addEventListener("click", () => { if (off) OCULTAS.delete(s.nombre); else OCULTAS.add(s.nombre); dibujar(); });
+        ley.append(sp);
+      }
+      caja.replaceChildren(ley, g);
+    };
+    dibujar();
+    return caja;
+  }
+  function lineasSvg(series, etiquetas, alto, op) {
     const dos = etiquetas.some(e => String(e).includes("\n"));  // rótulo en dos líneas (semana: inicio y fin)
     const W = Math.max(1100, etiquetas.length * (op.px || 34)), H = alto + 14 + (dos ? 13 : 0), P = { l: dos ? 36 : 22, r: op.ref ? 44 : dos ? 36 : 22, t: 30, b: dos ? 39 : 26 };
     const max = op.max || Math.max(1, ...series.flatMap(s => s.vals.filter(v => v !== null)), op.ref ? op.ref.v : 0);
@@ -438,11 +458,9 @@
     etiquetas.forEach((e, i) => { if (op.paso && i % op.paso && i !== etiquetas.length - 1) return;
       const partes = String(e).split("\n");
       partes.forEach((txt, j) => { const t = sv("text", { x: x(i), y: H - 8 - (partes.length - 1 - j) * 13, class: "pn-lx" }); t.textContent = txt; svg.append(t); }); });
-    const ley = c("div", "pn-ley");
-    for (const s of series) { const i = c("i"); i.style.background = s.color; const sp = c("span"); sp.append(i, document.createTextNode(s.nombre)); ley.append(sp); }
-    const caja = c("div", "pn-grafico"); const sc = c("div", "pn-scroll"); sc.append(svg); caja.append(ley, sc);
+    const sc = c("div", "pn-scroll"); sc.append(svg);
     if (W > 1400) requestAnimationFrame(() => { sc.scrollLeft = sc.scrollWidth; });  // lo más reciente a la vista
-    return caja;
+    return sc;
   }
 
   // ---------------------------------------------------------------- página: meta y avance
