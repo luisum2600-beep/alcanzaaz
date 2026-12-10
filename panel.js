@@ -613,23 +613,29 @@
     const cerrado = d => d < ult || (d === ult && !parcial);
     const objResto = todoMes.filter(d => !cerrado(d)).reduce((s, d) => s + objDia(d), 0);
     const factorNec = objResto > 0 ? Math.max(0, cuotaT - realHasta) / objResto : 0;
+    // proyección por día: lo que falta para llegar a la proyección del mes (la misma de la tabla), con la forma del objetivo
+    const proyMes = enMes ? proyEtapa(mes, et) : null;
+    const factorProy = proyMes !== null && objResto > 0 ? Math.max(0, proyMes - realHasta) / objResto : null;
     const prevVal = (m, d) => d <= diasMes(m) ? porDiaPrev[m].get(d) || 0 : null;
     const COL_P = ["#8F8BC9", "#B9B7D6"];
     const serD = [
       { vals: diasG.map(d => Math.round(objDia(d))), color: "#B88A0B", nombre: "Objetivo del día (cuota repartida)", guiones: "5 4", ancho: 2 },
       ...previos.map((m, i) => ({ vals: diasG.map(d => prevVal(m, d)), color: COL_P[i], nombre: (i ? "M-2 · " : "M-1 · ") + nombreMes(m), ancho: 1.6 })),
       { vals: diasG.map(d => d > ult || (parcial && d === ult) ? Math.round(objDia(d) * factorNec) : null), color: "#C0392B", nombre: "Lo que hace falta por día para llegar a la cuota", guiones: "3 3", ancho: 2.2, punto: true },
+      ...(factorProy !== null ? [{ vals: diasG.map(d => d > ult || (parcial && d === ult) ? Math.round(objDia(d) * factorProy) : null), color: "#1F9BB0",
+        nombre: "Proyección por día (cierre de " + n0(proyMes) + ")", guiones: "6 3", ancho: 2.2, punto: true }] : []),
       // el día en curso (aún no cierra) y los domingos o feriados sin movimiento no van al gráfico: se ven en la tabla
       { vals: diasG.map(d => d > ult || (parcial && d === ult) ? null : dI.get(d) || 0),
         color: "#443F8F", nombre: nom + " reales", punto: true, rotular: true, ancho: 2.8 }];
     const notaD = "Cada día: el objetivo es la cuota de " + nom.toLowerCase() + " (" + n0(Math.round(cuotaT)) + ") repartida como en la tabla. " +
       (objResto > 0 ? "Lo que hace falta: lo que queda de la cuota (" + n0(Math.max(0, Math.round(cuotaT - realHasta))) + ") repartido en los días que faltan con la misma forma del objetivo (" +
         (factorNec >= 1 ? "hay que hacer " + Math.round((factorNec - 1) * 100) + "% más que el objetivo de cada día" : "basta con " + Math.round(factorNec * 100) + "% del objetivo de cada día") + "). " : "") +
+      (factorProy !== null ? "Proyección por día: lo que falta para el cierre proyectado (" + n0(proyMes) + ", el mismo de la tabla de arriba), con la misma forma del objetivo. " : "") +
       (previos.length ? "Los meses anteriores van por el mismo número de día (el día de la semana no coincide entre meses: un domingo o feriado baja la línea ese día)." : "") + (parcial ? " El día en curso no se grafica hasta cerrar (está en la tabla)." : "");
     caja.replaceChildren(
       tarjeta("Día a día contra el objetivo · " + nom, tabla((et === "inst" ? "i" : et === "vent" ? "v" : "p") + " pn-horiz sin-orden", cabD, filasD),
         "Objetivo: la cuota de " + nom.toLowerCase() + " (" + n0(Math.round(cuotaT)) + ")" + (X.B.plan_diario && mes === X.B.mes ? (et === "inst" ?
-        " repartida según cuándo se instala lo que se vende (demora real de instalación, sin domingos ni feriados, más lo del mes anterior)." :
+        " repartida como se instala de verdad: día de la semana (el domingo rinde poco), semana del mes (el mes acelera) y feriados (cerca de la mitad de un día normal), con la historia de los meses anteriores." :
         " repartida con el factor histórico de cada día de cada canal (día de la semana, feriados, domingos y fin de año).") :
         " repartida en días de venta (lunes a sábado sin feriados).") + (parcial ? " * Día en curso: aún no cierra." : "")),
       tarjeta(nom + " por día: objetivo, real, lo que falta y meses anteriores", lineas(serD, diasG.map(String), 300,
