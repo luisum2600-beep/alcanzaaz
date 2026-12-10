@@ -105,7 +105,7 @@
     caja.innerHTML = `<h3>Configurar Traccar Client en el celular del vendedor</h3>
       <ol>
         <li>Instalar <b>Traccar Client</b> (gratis, Play Store o App Store).</li>
-        <li><b>Identificador del dispositivo:</b> el código del vendedor (lo ve en su AlcanZAAZ, en "Mi celular para la ruta").</li>
+        <li><b>Identificador del dispositivo:</b> el DNI del vendedor (8 dígitos, con el cero inicial si lo tiene).</li>
         <li><b>URL del servidor:</b> <code>${esc(url)}</code></li>
         <li><b>Frecuencia:</b> ${PARAMS_APP.frecuencia} segundos · <b>Distancia:</b> ${PARAMS_APP.distancia} metros · <b>Precisión:</b> ${PARAMS_APP.precision} (cuida la batería).</li>
         <li>Dar permiso de ubicación <b>"Todo el tiempo"</b> y quitar la optimización de batería para Traccar.</li>

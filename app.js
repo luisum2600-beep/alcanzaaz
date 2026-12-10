@@ -1399,11 +1399,11 @@ function bloqueUbicacion(d) {
     btn.classList.toggle("on", on);
     pasos.replaceChildren();
     if (!on) { estado.textContent = ""; return; }
-    const cod = el("div", "ub-codigo"); cod.append(el("span", null, "Tu código: "), el("b", null, d.gps.codigo), copiar(d.gps.codigo, "Copiar código"));
+    const cod = el("div", "ub-codigo"); cod.append(el("span", null, "Tu identificador (tu DNI): "), el("b", null, d.gps.codigo), copiar(d.gps.codigo, "Copiar DNI"));
     const url = el("div", "ub-url"); url.append(el("span", null, "URL del servidor: "), el("code", null, d.gps.url), copiar(d.gps.url, "Copiar URL"));
     const ol = el("ol");
     for (const p of ["Instala Traccar Client (gratis) desde Play Store o App Store.",
-                     "En \"Identificador del dispositivo\" pon tu código.",
+                     "En \"Identificador del dispositivo\" pon tu DNI.",
                      "En \"URL del servidor\" pega la URL.",
                      "Frecuencia 180 segundos, distancia 100 metros y precisión media (así casi no gasta batería).",
                      "Da permiso de ubicación \"Todo el tiempo\" y quita el ahorro de batería para Traccar.",
