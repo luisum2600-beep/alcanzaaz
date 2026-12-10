@@ -486,7 +486,7 @@
     const segOk = ["canal", "jefe", "sup", "vend"].includes(S.seg);
     const cuotaDe = path => segOk ? U.filter(u => cumple(u, path)).reduce((a, u) => a + u.cuota, 0) : 0;
     const tot = bloque(I, V, BK, U.reduce((a, u) => a + u.cuota, 0), extra);
-    if (conCuota) tot.obj = objEtapa(U, "inst", null, mes, S.d1, ult);
+    if (conCuota) tot.obj = objHasta(U, "inst", null, mes, S.d1, ult, X.ci, S.d2 < X.ci.d);
     const cuotaMes = U.reduce((a, u) => a + u.cuota, 0);  // la proyección es del mes entero: se compara con la cuota del mes, no la del periodo  // el mismo reparto diario de la tabla y del día a día
 
     // indicadores
@@ -553,6 +553,13 @@
     for (let d = d1; d <= d2; d++) t += v[d - 1] || 0;
     return t;
   }
+  // objetivo hasta el corte: los días cerrados completos y, del día en curso, solo la parte transcurrida (de 08:00 a 20:00).
+  // Antes se sumaba el día en curso entero: a las 07:00 ya se pedía todo el día y el cumplimiento salía bajo (Luis, 10.12).
+  const fracDia = ct => ct ? Math.min(1, Math.max(0, (ct.h * 60 + ct.mi - 480) / 720)) : 1;
+  const objHasta = (U, et, path, mes, d1, dia, ct, recorte) => {
+    const hoy = !recorte && ct && mk(ct.y, ct.m) === mes && ct.d === dia;
+    return hoy ? objEtapa(U, et, path, mes, d1, dia - 1) + objEtapa(U, et, path, mes, dia, dia) * fracDia(ct) : objEtapa(U, et, path, mes, d1, dia);
+  };
   const objEtapa = (U, et, path, mes, d1, d2) => (path ? U.filter(u => cumple(u, path)) : U)
     .reduce((a, u) => a + u.cuota * factorEtapa(et, u.canal) * parteDias(et, u.canal, mes, d1, d2), 0);
   const NOM_ET = { inst: "Instaladas", vent: "Ventas", pre: "Preventas" };
@@ -613,6 +620,7 @@
     const cerrado = d => d < ult || (d === ult && !parcial);
     const objResto = todoMes.filter(d => !cerrado(d)).reduce((s, d) => s + objDia(d), 0);
     const factorNec = objResto > 0 ? Math.max(0, cuotaT - realHasta) / objResto : 0;
+    const ultCerrado = parcial ? ult - 1 : ult;   // la proyección arranca en el último día real cerrado: se ve como su continuación
     // proyección por día: lo que falta para llegar a la proyección del mes (la misma de la tabla), con la forma del objetivo
     const proyMes = enMes ? proyEtapa(mes, et) : null;
     const factorProy = proyMes !== null && objResto > 0 ? Math.max(0, proyMes - realHasta) / objResto : null;
@@ -622,7 +630,8 @@
       { vals: diasG.map(d => Math.round(objDia(d))), color: "#B88A0B", nombre: "Objetivo del día (cuota repartida)", guiones: "5 4", ancho: 2 },
       ...previos.map((m, i) => ({ vals: diasG.map(d => prevVal(m, d)), color: COL_P[i], nombre: (i ? "M-2 · " : "M-1 · ") + nombreMes(m), ancho: 1.6 })),
       { vals: diasG.map(d => d > ult || (parcial && d === ult) ? Math.round(objDia(d) * factorNec) : null), color: "#C0392B", nombre: "Lo que hace falta por día para llegar a la cuota", guiones: "3 3", ancho: 2.2, punto: true },
-      ...(factorProy !== null ? [{ vals: diasG.map(d => d > ult || (parcial && d === ult) ? Math.round(objDia(d) * factorProy) : null), color: "#1F9BB0",
+      ...(factorProy !== null ? [{ vals: diasG.map(d => d > ult || (parcial && d === ult) ? Math.round(objDia(d) * factorProy) :
+          d === ultCerrado ? dI.get(d) || 0 : null), color: "#1F9BB0",
         nombre: "Proyección por día (cierre de " + n0(proyMes) + ")", guiones: "6 3", ancho: 2.2, punto: true }] : []),
       // el día en curso (aún no cierra) y los domingos o feriados sin movimiento no van al gráfico: se ven en la tabla
       { vals: diasG.map(d => d > ult || (parcial && d === ult) ? null : dI.get(d) || 0),
@@ -636,7 +645,7 @@
       tarjeta("Día a día contra el objetivo · " + nom, tabla((et === "inst" ? "i" : et === "vent" ? "v" : "p") + " pn-horiz sin-orden", cabD, filasD),
         "Objetivo: la cuota de " + nom.toLowerCase() + " (" + n0(Math.round(cuotaT)) + ")" + (X.B.plan_diario && mes === X.B.mes ? (et === "inst" ?
         " repartida como se instala de verdad: día de la semana (el domingo rinde poco), semana del mes (el mes acelera) y feriados (cerca de la mitad de un día normal), con la historia de los meses anteriores." :
-        " repartida con el factor histórico de cada día de cada canal (día de la semana, feriados, domingos y fin de año).") :
+        " repartida como vende de verdad cada canal: día de la semana (domingo incluido), semana del mes y feriados, con su venta de los meses anteriores" + (et === "pre" ? "; las preventas llevan la forma de las ventas (ventas ÷ la tasa de preventa a venta del canal)." : ".")) :
         " repartida en días de venta (lunes a sábado sin feriados).") + (parcial ? " * Día en curso: aún no cierra." : "")),
       tarjeta(nom + " por día: objetivo, real, lo que falta y meses anteriores", lineas(serD, diasG.map(String), 300,
         { nombres: diasG.map(d => DL[dow(mes, d)] + " " + ddmm(mes, d)) }), notaD),
@@ -748,8 +757,8 @@
           { t: b.cuota ? n0(Math.round(b.cuota)) : "—" }, { t: b.cuota ? pc(b.proy / b.cuota) : "—", cls: "pill " + tono(b.cuota ? b.proy / b.cuota : null) },
           ...b.cer.slice().reverse().map(v => varC(b.proy, v, cls))], cls);
       };
-      const total = { ...bloque(listas, cuotaEtapa(U, et, null)), obj: objEtapa(U, et, null, mes, d1, dia) };
-      const filas = jerarquia(listas, (k, sb, p) => linea(k, { ...bloque(sb, segOk ? cuotaEtapa(U, et, p) : 0), obj: segOk ? objEtapa(U, et, p, mes, d1, dia) : 0 }),
+      const total = { ...bloque(listas, cuotaEtapa(U, et, null)), obj: objHasta(U, et, null, mes, d1, dia, ct, A.recorte) };
+      const filas = jerarquia(listas, (k, sb, p) => linea(k, { ...bloque(sb, segOk ? cuotaEtapa(U, et, p) : 0), obj: segOk ? objHasta(U, et, p, mes, d1, dia, ct, A.recorte) : 0 }),
         (sb) => sb.A.length, segOk && conCuotaE ? U : []).concat([linea("Total", total, "total")]);
       cuerpoT.replaceChildren(tabla("n ajusta", cab, filas));
       nota.textContent = (enMes ? (A.recorte ? "Avance hasta el fin del " + ddmm(mes, dia) + " (filtro de días). " : "Corte de " + { inst: "instaladas", vent: "ventas", pre: "preventas del SIG" }[et] + ": " + ddmm(mes, dia) + " " + hhmm(ct) + ". ") : "") +
