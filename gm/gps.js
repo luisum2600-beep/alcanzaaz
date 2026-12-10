@@ -3,7 +3,7 @@
 // la hora del último reporte, la batería, el estado de zona y "Ver ruta de hoy" (public.gps_history).
 (function () {
   "use strict";
-  const CADA_MS = 30000;
+  const CADA_MS = 20000;   // apenas un celular envía, el vendedor aparece en menos de 20 segundos
   const VACIO = { type: "FeatureCollection", features: [] };
   const ESTADOS = {
     ONLINE: ["#22C55E", "En su zona"],
@@ -11,7 +11,8 @@
     LOW_BATTERY: ["#F59E0B", "Batería o GPS bajo"],
     OFFLINE: ["#6B7280", "Desconectado (más de 15 min)"],
   };
-  const PARAMS_APP = { frecuencia: 180, distancia: 50 };
+  // ahorro de batería: precisión media (wifi y antenas; GPS solo si hace falta), envía cada 100 m recorridos o cada 3 min quieto
+  const PARAMS_APP = { frecuencia: 180, distancia: 100, precision: "media" };
   const st = { ver: true, estados: new Set(Object.keys(ESTADOS)), q: "", datos: null, ruta: null };
   let reloj = null;
   const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
@@ -42,7 +43,10 @@
     mapa.getSource("gps-vivo").setData({ type: "FeatureCollection", features: lista.map((x) => ({
       type: "Feature", geometry: { type: "Point", coordinates: [x.lng, x.lat] }, properties: { id: x.id, e: x.estado, n: x.nombre, s: x.sospechoso ? 1 : 0 } })) });
     mapa.getSource("gps-ruta").setData(st.ver && st.ruta ? st.ruta : VACIO);
-    ["gps-vivo-pts", "gps-vivo-nom", "gps-ruta-linea"].forEach((id) => mapa.setLayoutProperty(id, "visibility", st.ver ? "visible" : "none"));
+    // estela: el recorrido de la última hora de cada vendedor (los puntos que guardó el servidor), para ver hacia dónde se mueve
+    mapa.getSource("gps-estela").setData({ type: "FeatureCollection", features: lista.filter((x) => (x.estela || []).length > 1).map((x) => ({
+      type: "Feature", properties: { e: x.estado }, geometry: { type: "LineString", coordinates: [...x.estela, [x.lng, x.lat]] } })) });
+    ["gps-vivo-pts", "gps-vivo-nom", "gps-ruta-linea", "gps-estela-linea"].forEach((id) => mapa.setLayoutProperty(id, "visibility", st.ver ? "visible" : "none"));
     // contadores: activos (reportan), en zona, fuera de zona, desconectados (más de 15 min o sin reporte hoy)
     const v = (st.datos && st.datos.vendedores) || [], sin = (st.datos && st.datos.sin_reporte) || [];
     const n = (e) => v.filter((x) => x.estado === e).length;
@@ -103,7 +107,7 @@
         <li>Instalar <b>Traccar Client</b> (gratis, Play Store o App Store).</li>
         <li><b>Identificador del dispositivo:</b> el código del vendedor (lo ve en su AlcanZAAZ, en "Mi celular para la ruta").</li>
         <li><b>URL del servidor:</b> <code>${esc(url)}</code></li>
-        <li><b>Frecuencia:</b> ${PARAMS_APP.frecuencia} segundos · <b>Distancia:</b> ${PARAMS_APP.distancia} metros · <b>Precisión:</b> alta.</li>
+        <li><b>Frecuencia:</b> ${PARAMS_APP.frecuencia} segundos · <b>Distancia:</b> ${PARAMS_APP.distancia} metros · <b>Precisión:</b> ${PARAMS_APP.precision} (cuida la batería).</li>
         <li>Dar permiso de ubicación <b>"Todo el tiempo"</b> y quitar la optimización de batería para Traccar.</li>
         <li>Activar el <b>Estado del servicio</b>. Solo se guarda de lunes a sábado de 08:00 a 19:30.</li>
       </ol>
@@ -123,7 +127,7 @@
     const sw = el("label", "cm-sw");
     const i = el("input"); i.type = "checkbox"; i.checked = st.ver;
     i.addEventListener("change", () => { st.ver = i.checked; pintar(); });
-    sw.append(i, el("span", null, "Mostrar en el mapa (Traccar, se actualiza cada 30 s)"));
+    sw.append(i, el("span", null, "Mostrar en el mapa (Traccar, se actualiza cada 20 s, con la estela de la última hora)"));
     s.append(sw);
     const kp = el("div", "gps-kpis");
     for (const [k, t] of [["activos", "Activos"], ["zona", "En su zona"], ["fuera", "Fuera de zona"], ["descon", "Desconectados (>15 min)"]]) {
@@ -156,6 +160,9 @@
   function capas() {
     mapa.addSource("gps-vivo", { type: "geojson", data: VACIO });
     mapa.addSource("gps-ruta", { type: "geojson", data: VACIO });
+    mapa.addSource("gps-estela", { type: "geojson", data: VACIO });
+    mapa.addLayer({ id: "gps-estela-linea", type: "line", source: "gps-estela", layout: { "line-cap": "round", "line-join": "round" }, paint: {
+      "line-color": ["match", ["get", "e"], ...Object.entries(ESTADOS).flatMap(([k, [c]]) => [k, c]), "#999"], "line-width": 2.5, "line-opacity": 0.6 } });
     mapa.addLayer({ id: "gps-ruta-linea", type: "line", source: "gps-ruta", paint: { "line-color": "#FFFFFF", "line-width": 3, "line-opacity": 0.85, "line-dasharray": [2, 1] } });
     mapa.addLayer({ id: "gps-vivo-pts", type: "circle", source: "gps-vivo", paint: {
       "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 6, 14, 9, 17, 12],
@@ -174,13 +181,19 @@
 
   Paquete.listo.then((p) => {
     if (!p.ubicaciones) return;   // sin token de lectura (no es gerencia): sin capa en vivo
+    // el panel espera al centro de mando; las capas, a que el mapa acepte capas nuevas (se reintenta cada segundo: el aviso
+    // de "mapa cargado" pudo pasar antes de que llegue este código)
+    let capasListas = false;
+    const intentarCapas = () => {
+      if (capasListas || typeof mapa === "undefined" || !mapa) return;
+      try { capas(); capasListas = true; pintar(); leer(); reloj = setInterval(leer, CADA_MS); } catch (e) { /* aún cargando */ }
+    };
     const espera = setInterval(() => {
-      if (typeof mapa === "undefined" || !mapa || !document.querySelector(".cm-panel")) return;
-      clearInterval(espera);
-      panel();
-      const arrancar = () => { capas(); pintar(); leer(); reloj = setInterval(leer, CADA_MS); };
-      if (mapa.loaded()) arrancar(); else mapa.once("load", arrancar);
-    }, 300);
+      if (!document.querySelector(".cm-panel") || typeof mapa === "undefined" || !mapa) return;
+      if (!document.querySelector(".gps-panel")) panel();
+      intentarCapas();
+      if (capasListas) clearInterval(espera);
+    }, 1000);
   }).catch(() => { /* el aviso ya lo muestra paquete.js */ });
   document.addEventListener("visibilitychange", () => { if (!document.hidden && reloj) leer(); });
 })();

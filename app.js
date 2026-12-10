@@ -1405,7 +1405,7 @@ function bloqueUbicacion(d) {
     for (const p of ["Instala Traccar Client (gratis) desde Play Store o App Store.",
                      "En \"Identificador del dispositivo\" pon tu código.",
                      "En \"URL del servidor\" pega la URL.",
-                     "Frecuencia 180 segundos, distancia 50 metros y precisión alta.",
+                     "Frecuencia 180 segundos, distancia 100 metros y precisión media (así casi no gasta batería).",
                      "Da permiso de ubicación \"Todo el tiempo\" y quita el ahorro de batería para Traccar.",
                      "Activa \"Estado del servicio\". Listo: tu supervisor ya te ve en el mapa."]) ol.append(el("li", null, p));
     pasos.append(cod, url, ol);
