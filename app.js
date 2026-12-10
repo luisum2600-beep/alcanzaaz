@@ -1407,7 +1407,7 @@ function bloqueUbicacion(d) {
                      "En \"URL del servidor\" pega la URL.",
                      "Frecuencia 180 segundos, distancia 100 metros y precisión media (así casi no gasta batería).",
                      "Da permiso de ubicación \"Todo el tiempo\" y quita el ahorro de batería para Traccar.",
-                     "Activa \"Estado del servicio\". Listo: tu supervisor ya te ve en el mapa."]) ol.append(el("li", null, p));
+                     "Activa \"Estado del servicio\". Listo: ya te vemos en el mapa de ruta."]) ol.append(el("li", null, p));
     pasos.append(cod, url, ol);
     estado.textContent = "Consentimiento registrado.";
   };
