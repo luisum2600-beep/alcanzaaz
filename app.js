@@ -1383,9 +1383,14 @@ function bloqueUbicacion(d) {
   detenerEnvio();
   if (!d.yo || !d.buzon || !d.gps) return null;
   const b = bloque("ancha ubicacion", "Mi celular para la ruta (Traccar)", "rayo");
-  const txt = el("p", "ub-txt", "Con la app gratuita Traccar Client conectamos tu recorrido con el mapa de oportunidades, para orientarte hacia las " +
-    "zonas con más hogares por vender y apoyarte en campo. Solo registra tu ubicación en tu jornada (lunes a sábado de 08:00 a 19:30), " +
-    "se usa solo para la gestión comercial, no se comparte fuera de la empresa y puedes retirar tu consentimiento cuando quieras.");
+  // consentimiento (versión traccar-v2, guardada en gps.textos_consentimiento): corto y orientado a la venta; el detalle va desplegable
+  const txt = el("div", "ub-txt");
+  txt.append(el("p", null, "Conecta tu recorrido con el mapa de oportunidades y te orientamos hacia las zonas con más hogares por vender."));
+  const det = el("details", "ub-detalle");
+  det.append(el("summary", null, "Ver detalle"),
+    el("p", null, "Usa la app gratuita Traccar Client. Solo registra tu ubicación en tu jornada (lunes a sábado de 08:00 a 19:30), " +
+      "se usa solo para la gestión comercial, no se comparte fuera de la empresa y puedes dejar de compartirla cuando quieras con el mismo botón."));
+  txt.append(det);
   const estado = el("div", "ub-estado");
   const btn = el("button", "ub-btn"); btn.type = "button";
   const pasos = el("div", "ub-pasos");
@@ -1395,7 +1400,7 @@ function bloqueUbicacion(d) {
     return c; };
   const pintar = () => {
     const on = aceptado();
-    btn.textContent = on ? "Retirar mi consentimiento" : "Acepto configurar mi celular";
+    btn.textContent = on ? "Dejar de compartir mi ruta" : "Acepto configurar mi celular";
     btn.classList.toggle("on", on);
     pasos.replaceChildren();
     if (!on) { estado.textContent = ""; return; }
@@ -1428,7 +1433,7 @@ function bloqueUbicacion(d) {
         : "Ubicación: Permitir todo el tiempo, con ubicación precisa. Notificaciones: Permitir. Batería de Traccar: Sin restricciones.", null, null),
       paso(4, "Actívala", "Después se prende y se apaga sola en tu jornada.", "Activar Traccar", enlace("action/start")),
       manual);
-    estado.textContent = "Consentimiento registrado.";
+    estado.textContent = "";
   };
   btn.addEventListener("click", async () => {
     const acepta = !aceptado();
@@ -1436,7 +1441,7 @@ function bloqueUbicacion(d) {
     if (!ok) { estado.textContent = "No se pudo registrar. Revisa tu conexión e inténtalo otra vez."; return; }
     try { if (acepta) localStorage.setItem(TRACCAR_OK, "1"); else localStorage.removeItem(TRACCAR_OK); } catch (e) { /* nada */ }
     pintar();
-    if (!acepta) estado.textContent = "Consentimiento retirado. Desactiva el servicio en la app Traccar.";
+    if (!acepta) estado.textContent = "Listo, ya no se comparte tu ruta. Puedes apagar Traccar en la app.";
   });
   b.append(txt, btn, estado, pasos);
   pintar();
