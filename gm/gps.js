@@ -12,7 +12,7 @@
     OFFLINE: ["#6B7280", "Desconectado (más de 15 min)"],
   };
   // ahorro de batería: precisión media (wifi y antenas; GPS solo si hace falta), envía cada 100 m recorridos o cada 3 min quieto
-  const PARAMS_APP = { frecuencia: 180, distancia: 100, precision: "media" };
+  const PARAMS_APP = { frecuencia: 180, distancia: 100, precision: "media", latido: 300 };
   const st = { ver: true, estados: new Set(Object.keys(ESTADOS)), q: "", datos: null, ruta: null };
   let reloj = null;
   const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
@@ -107,7 +107,7 @@
         <li>Instalar <b>Traccar Client</b> (gratis, Play Store o App Store).</li>
         <li><b>Identificador del dispositivo:</b> el DNI del vendedor (8 dígitos, con el cero inicial si lo tiene).</li>
         <li><b>URL del servidor:</b> <code>${esc(url)}</code></li>
-        <li><b>Frecuencia:</b> ${PARAMS_APP.frecuencia} segundos · <b>Distancia:</b> ${PARAMS_APP.distancia} metros · <b>Precisión:</b> ${PARAMS_APP.precision} (cuida la batería).</li>
+        <li><b>Frecuencia:</b> ${PARAMS_APP.frecuencia} segundos · <b>Distancia:</b> ${PARAMS_APP.distancia} metros · <b>Precisión:</b> ${PARAMS_APP.precision} · <b>Heartbeat:</b> ${PARAMS_APP.latido} segundos (cuida la batería y no confunde quieto con desconectado). Lo más fácil: el botón "Configurar mi Traccar" en su AlcanZAAZ.</li>
         <li>Dar permiso de ubicación <b>"Todo el tiempo"</b> y quitar la optimización de batería para Traccar.</li>
         <li>Activar el <b>Estado del servicio</b>. Solo se guarda de lunes a sábado de 08:00 a 19:30.</li>
       </ol>

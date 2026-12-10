@@ -1399,16 +1399,35 @@ function bloqueUbicacion(d) {
     btn.classList.toggle("on", on);
     pasos.replaceChildren();
     if (!on) { estado.textContent = ""; return; }
-    const cod = el("div", "ub-codigo"); cod.append(el("span", null, "Tu identificador (tu DNI): "), el("b", null, d.gps.codigo), copiar(d.gps.codigo, "Copiar DNI"));
+    // configuración con un toque (enlace oficial de Traccar Client: org.traccar.client://config); en Android va como intent,
+    // que abre la app aunque el navegador no conozca el esquema y, si no está instalada, lleva a Play Store
+    const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+    const ajustes = new URLSearchParams({ id: d.gps.codigo, url: d.gps.url, accuracy: "medium", interval: "180", distance: "100",
+                                          heartbeat: "300", stop_detection: "true", buffer: "true" }).toString();
+    const tienda = ios ? "https://apps.apple.com/app/traccar-client/id843156974"
+                       : "https://play.google.com/store/apps/details?id=org.traccar.client";
+    const enlace = (ruta) => ios ? `org.traccar.client://${ruta}`
+      : `intent://${ruta}#Intent;scheme=org.traccar.client;package=org.traccar.client;S.browser_fallback_url=${encodeURIComponent(tienda)};end`;
+    const paso = (n, titulo, detalle, boton, href) => {
+      const p = el("div", "ub-paso");
+      const t = el("div", "ub-paso-t"); t.append(el("b", "ub-paso-n", String(n)), el("span", null, titulo));
+      p.append(t);
+      if (detalle) p.append(el("p", null, detalle));
+      if (boton) { const a = el("a", "ub-accion", boton); a.href = href; if (href.startsWith("http")) a.target = "_blank"; p.append(a); }
+      return p;
+    };
+    const manual = el("details", "ub-manual");
+    manual.append(el("summary", null, "¿El botón no funcionó? Llénalo a mano"));
+    const cod = el("div", "ub-codigo"); cod.append(el("span", null, "Identificador (tu DNI): "), el("b", null, d.gps.codigo), copiar(d.gps.codigo, "Copiar DNI"));
     const url = el("div", "ub-url"); url.append(el("span", null, "URL del servidor: "), el("code", null, d.gps.url), copiar(d.gps.url, "Copiar URL"));
-    const ol = el("ol");
-    for (const p of ["Instala Traccar Client (gratis) desde Play Store o App Store.",
-                     "En \"Identificador del dispositivo\" pon tu DNI.",
-                     "En \"URL del servidor\" pega la URL.",
-                     "Frecuencia 180 segundos, distancia 100 metros y precisión media (así casi no gasta batería).",
-                     "Da permiso de ubicación \"Todo el tiempo\" y quita el ahorro de batería para Traccar.",
-                     "Activa \"Estado del servicio\". Listo: ya te vemos en el mapa de ruta."]) ol.append(el("li", null, p));
-    pasos.append(cod, url, ol);
+    manual.append(cod, url, el("p", null, "Precisión media · Intervalo 180 · Distancia 100 · Heartbeat (latido) 300."));
+    pasos.append(
+      paso(1, "Instala Traccar Client", "Es gratis. Si ya la tienes, pasa al paso 2.", ios ? "Abrir App Store" : "Abrir Play Store", tienda),
+      paso(2, "Configúrala con un toque", "Se abre Traccar y te pregunta si aplicas la configuración: toca Aceptar (OK).", "Configurar mi Traccar", enlace(`config?${ajustes}`)),
+      paso(3, "Da los permisos", ios ? "Ubicación: Siempre, con Ubicación exacta. Notificaciones: Permitir."
+        : "Ubicación: Permitir todo el tiempo, con ubicación precisa. Notificaciones: Permitir. Batería de Traccar: Sin restricciones.", null, null),
+      paso(4, "Activa el rastreo", "Desde mañana se prende sola a las 08:00 y se apaga a las 19:30.", "Activar rastreo", enlace("action/start")),
+      manual);
     estado.textContent = "Consentimiento registrado.";
   };
   btn.addEventListener("click", async () => {
