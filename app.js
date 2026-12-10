@@ -1245,13 +1245,14 @@ function vistaAdherencia(d, p, alActualizar) {
   }
   if (soloEquipo) {
     filasAdh = filasAdh.filter(f => f.classList.contains("vend-fila"));
-    for (const f of filasAdh) { f.hidden = false; f.firstChild.style.paddingLeft = "10px"; }
+    for (const f of filasAdh) { f.hidden = false; f.firstChild.style.paddingLeft = "10px"; f.cells[2].remove(); f.cells[1].remove(); }
   }
   const cabDias = dias.map(f => [DSEM[new Date(f + "T12:00:00Z").getUTCDay()] + " " + f.slice(8, 10) + "." + f.slice(5, 7), "c"]);
   const envolver = t => { const w = el("div", "tab-scroll"); w.append(t); return w; };
   caja.append(el("h3", "adh-sub", soloEquipo ? "Tu equipo · por día: ✓ entró · ✗ no entró · de menos a más días"
     : "Jefe › supervisor › vendedor · clic para abrir · por día: vendedores que entraron (✓ entró · ✗ no entró)"),
-    envolver(tablaSimple([["Equipo"], ["Vendedores que entraron", "c"], ["Nunca entraron", "c"], ...cabDias, ["Días", "c"], ["Último ingreso", "c"]], filasAdh)));
+    envolver(tablaSimple([[soloEquipo ? "Vendedor" : "Equipo"], ...(soloEquipo ? [] : [["Vendedores que entraron", "c"], ["Nunca entraron", "c"]]),
+      ...cabDias, ["Días", "c"], ["Último ingreso", "c"]], filasAdh)));
 
   // los propios supervisores y jefes, día por día
   const filaLider = x => {
