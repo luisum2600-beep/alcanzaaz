@@ -47,13 +47,14 @@
     mapa.getSource("gps-estela").setData({ type: "FeatureCollection", features: lista.filter((x) => (x.estela || []).length > 1).map((x) => ({
       type: "Feature", properties: { e: x.estado }, geometry: { type: "LineString", coordinates: [...x.estela, [x.lng, x.lat]] } })) });
     ["gps-vivo-pts", "gps-vivo-nom", "gps-ruta-linea", "gps-estela-linea"].forEach((id) => mapa.setLayoutProperty(id, "visibility", st.ver ? "visible" : "none"));
-    // contadores: activos (reportan), en zona, fuera de zona, desconectados (más de 15 min o sin reporte hoy)
+    // contadores: activos (reportan), en zona, fuera de zona, desconectados (ya reportaban y llevan más de 15 min sin hacerlo);
+    // los que aún no conectan Traccar van aparte en la línea de estado, para no inflar los desconectados
     const v = (st.datos && st.datos.vendedores) || [], sin = (st.datos && st.datos.sin_reporte) || [];
     const n = (e) => v.filter((x) => x.estado === e).length;
-    const kp = { activos: v.length - n("OFFLINE"), zona: n("ONLINE") + n("LOW_BATTERY"), fuera: n("OUT_OF_ZONE"), descon: n("OFFLINE") + sin.length };
+    const kp = { activos: v.length - n("OFFLINE"), zona: n("ONLINE") + n("LOW_BATTERY"), fuera: n("OUT_OF_ZONE"), descon: n("OFFLINE") };
     for (const k in kp) { const b = document.querySelector(`[data-gps-kpi="${k}"] b`); if (b) b.textContent = kp[k].toLocaleString("en-US"); }
     const msg = document.getElementById("gps-estado");
-    if (msg) msg.textContent = st.datos ? `Actualizado ${new Date().toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit" })} · ${v.length} con reporte hoy, ${sin.length} con app sin reportar` : "Cargando…";
+    if (msg) msg.textContent = st.datos ? `Actualizado ${new Date().toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit" })} · ${v.length} conectados hoy · ${sin.length} aún sin conectar Traccar` : "Cargando…";
   }
 
   async function leer() {
