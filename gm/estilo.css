@@ -257,3 +257,22 @@ details.mas summary:hover { color: #e8e7f5; }
 .cm-fila { display: grid; grid-template-columns: 1fr 1.4fr; gap: 6px; margin-top: 8px; }
 .cm-fila select { width: 100%; padding: 6px; border-radius: 8px; border: 1px solid #443F8F; background: #0d0c22; color: #e9e8f4; font: 500 12px "Barlow", sans-serif; }
 .cm-nota { font-size: 11px; color: #9a98c3; margin-top: 6px; }
+
+/* vendedores en campo (Traccar) */
+.gps-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 8px 0; }
+.gps-kpis div { background: rgba(255,255,255,0.06); border-radius: 8px; padding: 6px 4px; text-align: center; }
+.gps-kpis b { display: block; font-size: 18px; color: #F8C32C; }
+.gps-kpis span { font-size: 10px; color: #C9C7E3; }
+.gps-buscar { width: 100%; margin: 8px 0 6px; padding: 7px 9px; border-radius: 8px; border: 1px solid #4A4680; background: #1F1C4D; color: #fff; font: inherit; font-size: 12px; }
+.gps-btn { margin-top: 6px; padding: 6px 10px; border-radius: 8px; border: 1px solid #8F8BC9; background: #2E2A62; color: #fff; font: inherit; font-size: 12px; cursor: pointer; }
+.gps-btn:hover { background: #443F8F; }
+.gps-cfg { width: 100%; }
+.gps-ficha { font-size: 12px; line-height: 1.5; color: #1F1C4D; min-width: 220px; }
+.gps-ficha .gps-btn { color: #fff; }
+.gps-sub { color: #6E6B92; font-size: 11px; }
+.gps-pto { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; }
+.gps-alerta { color: #C9008F; }
+.gps-modal { position: fixed; inset: 0; background: rgba(13,12,34,0.7); display: flex; align-items: center; justify-content: center; z-index: 9999; }
+.gps-modal-caja { background: #fff; color: #1F1C4D; border-radius: 12px; padding: 18px 22px; max-width: 560px; font-size: 13px; line-height: 1.55; }
+.gps-modal-caja h3 { margin: 0 0 8px; color: #2E2A62; }
+.gps-modal-caja code { background: #F1F0F8; padding: 2px 5px; border-radius: 4px; font-size: 12px; word-break: break-all; }

@@ -92,10 +92,7 @@
     vend.addEventListener("change", () => { st.vendedor = vend.value; pintar(); });
     fila.append(dias, vend);
     s.append(fila);
-    // vendedores en ruta
-    s.append(interruptor("verRuta", "Vendedores en ruta (en vivo, con su consentimiento)"));
-    s.append(el("div", "cm-nota", "Cargando ubicaciones…"));
-    s.lastChild.id = "cm-ruta-estado";
+    // vendedores en ruta: desde el 10.12.2026 con Traccar Client, en su propio panel (gps.js); la prueba desde la web ya no se usa
     const hoy = document.querySelector(".hoy-gerencia") || document.querySelector("#lateral header");
     hoy.after(s);
   }
@@ -166,9 +163,9 @@
     const espera = setInterval(() => {
       if (typeof mapa === "undefined" || !mapa) return;
       clearInterval(espera);
-      const arrancar = () => { capas(); pintar(); leerRutas(); reloj = setInterval(leerRutas, CADA_MS); };
+      const arrancar = () => { capas(); pintar(); };
       if (mapa.loaded()) arrancar(); else mapa.once("load", arrancar);
     }, 200);
   }).catch(() => { /* el aviso ya lo muestra paquete.js */ });
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && reloj) leerRutas(); });
+
 })();

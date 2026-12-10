@@ -941,6 +941,12 @@
   .ub-btn { font: inherit; font-weight: 900; padding: 10px 16px; border: 0; border-radius: 12px; background: var(--amarillo); color: var(--noche); cursor: pointer; }
   .ub-btn.on { background: rgba(255, 255, 255, .1); color: var(--blanco); }
   .ub-btn:focus-visible { outline: 2px solid var(--blanco); outline-offset: 2px; }
+  .ub-pasos { margin-top: 10px; display: grid; gap: 8px; }
+  .ub-codigo, .ub-url { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .ub-codigo b { font-size: 22px; letter-spacing: 2px; color: var(--amarillo); }
+  .ub-url code { font-size: 12px; word-break: break-all; background: rgba(255, 255, 255, .08); padding: 3px 6px; border-radius: 6px; }
+  .ub-copiar { font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, .3); background: none; color: var(--blanco); cursor: pointer; }
+  .ub-pasos ol { margin: 4px 0 0 18px; padding: 0; line-height: 1.6; }
   .ub-estado { margin-top: 8px; font-size: 12px; font-weight: 700; color: var(--tenue); }
   .ub-ger { margin-top: 12px; border-top: 1px solid var(--borde); padding-top: 10px; }
   .ub-ger a { color: var(--amarillo); font-weight: 800; }
@@ -1053,7 +1059,7 @@
   <div class="der"><button id="salir" class="salir-top" hidden>Salir</button></div>
 </header>
 <div class="marco"><main id="app"><div class="vacio">Cargando tu partida…</div></main><aside id="lado"></aside></div>
-<script src="app.js?v=1e92b17bdd" defer></script>
+<script src="app.js?v=4b14fff894" defer></script>
 <script src="panel.js?v=5360902400" defer></script>
 </body>
 </html>

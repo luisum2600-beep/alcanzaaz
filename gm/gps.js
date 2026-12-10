@@ -1,0 +1,186 @@
+// Vendedores en campo (en vivo) con Traccar Client (10.12.2026). Reemplaza la prueba de ubicación desde la web.
+// Lee public.gps_live cada 30 segundos (token de gerencia) y dibuja a cada vendedor con el color de su estado; la ficha trae
+// la hora del último reporte, la batería, el estado de zona y "Ver ruta de hoy" (public.gps_history).
+(function () {
+  "use strict";
+  const CADA_MS = 30000;
+  const VACIO = { type: "FeatureCollection", features: [] };
+  const ESTADOS = {
+    ONLINE: ["#22C55E", "En su zona"],
+    OUT_OF_ZONE: ["#EF4444", "Fuera de zona"],
+    LOW_BATTERY: ["#F59E0B", "Batería o GPS bajo"],
+    OFFLINE: ["#6B7280", "Desconectado (más de 15 min)"],
+  };
+  const PARAMS_APP = { frecuencia: 180, distancia: 50 };
+  const st = { ver: true, estados: new Set(Object.keys(ESTADOS)), q: "", datos: null, ruta: null };
+  let reloj = null;
+  const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const hace = (t) => {
+    const min = Math.max(0, Math.round((Date.now() - new Date(t).getTime()) / 60000));
+    return min < 1 ? "hace menos de 1 min" : min < 60 ? `hace ${min} min` : `hace ${Math.floor(min / 60)} h ${min % 60} min`;
+  };
+
+  async function rpc(fn, cuerpo) {
+    const U = Paquete.ubicaciones();
+    if (!U) throw new Error("sin conexión");
+    const r = await fetch(`${U.buzon.url}/rest/v1/rpc/${fn}`, { method: "POST",
+      headers: { apikey: U.buzon.llave, "Content-Type": "application/json" }, body: JSON.stringify({ p_token: U.lector, ...cuerpo }) });
+    if (!r.ok) throw new Error("respuesta " + r.status);
+    return r.json();
+  }
+
+  function filtrados() {
+    const v = (st.datos && st.datos.vendedores) || [];
+    const q = st.q.trim().toLowerCase();
+    return v.filter((x) => st.estados.has(x.estado) && (!q || String(x.nombre).toLowerCase().includes(q) || String(x.dni).includes(q)));
+  }
+
+  function pintar() {
+    if (!mapa.getSource("gps-vivo")) return;
+    const lista = st.ver ? filtrados() : [];
+    mapa.getSource("gps-vivo").setData({ type: "FeatureCollection", features: lista.map((x) => ({
+      type: "Feature", geometry: { type: "Point", coordinates: [x.lng, x.lat] }, properties: { id: x.id, e: x.estado, n: x.nombre, s: x.sospechoso ? 1 : 0 } })) });
+    mapa.getSource("gps-ruta").setData(st.ver && st.ruta ? st.ruta : VACIO);
+    ["gps-vivo-pts", "gps-vivo-nom", "gps-ruta-linea"].forEach((id) => mapa.setLayoutProperty(id, "visibility", st.ver ? "visible" : "none"));
+    // contadores: activos (reportan), en zona, fuera de zona, desconectados (más de 15 min o sin reporte hoy)
+    const v = (st.datos && st.datos.vendedores) || [], sin = (st.datos && st.datos.sin_reporte) || [];
+    const n = (e) => v.filter((x) => x.estado === e).length;
+    const kp = { activos: v.length - n("OFFLINE"), zona: n("ONLINE") + n("LOW_BATTERY"), fuera: n("OUT_OF_ZONE"), descon: n("OFFLINE") + sin.length };
+    for (const k in kp) { const b = document.querySelector(`[data-gps-kpi="${k}"] b`); if (b) b.textContent = kp[k].toLocaleString("en-US"); }
+    const msg = document.getElementById("gps-estado");
+    if (msg) msg.textContent = st.datos ? `Actualizado ${new Date().toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit" })} · ${v.length} con reporte hoy, ${sin.length} con app sin reportar` : "Cargando…";
+  }
+
+  async function leer() {
+    try {
+      st.datos = await rpc("gps_live", {});
+      pintar();
+    } catch (e) {
+      const msg = document.getElementById("gps-estado");
+      if (msg) msg.textContent = "No se pudo leer el rastreo (" + e.message + "); se reintenta en 30 segundos.";
+    }
+  }
+
+  async function verRuta(id) {
+    try {
+      const r = await rpc("gps_history", { p_device: id });
+      const pts = r.puntos || [];
+      st.ruta = { type: "FeatureCollection", features: pts.length > 1 ? [{ type: "Feature", properties: { n: r.nombre },
+        geometry: { type: "LineString", coordinates: pts.map((p) => [p.lng, p.lat]) } }] : [] };
+      pintar();
+      if (pts.length > 1) {
+        const b = pts.reduce((a, p) => [[Math.min(a[0][0], p.lng), Math.min(a[0][1], p.lat)], [Math.max(a[1][0], p.lng), Math.max(a[1][1], p.lat)]],
+          [[pts[0].lng, pts[0].lat], [pts[0].lng, pts[0].lat]]);
+        mapa.fitBounds(b, { padding: 80, maxZoom: 16 });
+      }
+      return pts.length;
+    } catch (e) { return -1; }
+  }
+
+  function ficha(x) {
+    const [col, txt] = ESTADOS[x.estado] || ["#999", x.estado];
+    const div = el("div", "gps-ficha");
+    div.innerHTML = `<b>${esc(x.nombre)}</b><div class="gps-sub">${esc(x.supervisor || "")} · DNI ${esc(x.dni)}</div>
+      <div><span class="gps-pto" style="background:${col}"></span>${txt}${x.sospechoso ? ' · <b class="gps-alerta">salto de GPS sospechoso</b>' : ""}</div>
+      <div>Último reporte: ${hace(x.ultimo)}</div>
+      <div>Batería: ${x.bateria == null ? "sin dato" : Math.round(x.bateria) + "%"} · precisión ${x.precision == null ? "sin dato" : Math.round(x.precision) + " m"}</div>
+      <div>${x.en_zona ? "Dentro de su zona" : "Fuera de su zona"}${x.zona === "red" ? " (sin zona asignada: cuenta la red)" : ""}${x.plano ? " · plano " + esc(x.plano) : ""}</div>`;
+    const b = el("button", "gps-btn", "Ver ruta de hoy");
+    b.type = "button";
+    b.addEventListener("click", async () => { b.textContent = "Cargando…"; const n = await verRuta(x.id); b.textContent = n < 0 ? "No se pudo cargar" : n < 2 ? "Sin recorrido hoy" : `Ruta de hoy · ${n} puntos`; });
+    div.append(b);
+    return div;
+  }
+
+  function modalConfig() {
+    const U = Paquete.ubicaciones();
+    const url = U ? `${U.buzon.url}/functions/v1/traccar` : "(sin conexión)";
+    const fondo = el("div", "gps-modal");
+    const caja = el("div", "gps-modal-caja");
+    caja.innerHTML = `<h3>Configurar Traccar Client en el celular del vendedor</h3>
+      <ol>
+        <li>Instalar <b>Traccar Client</b> (gratis, Play Store o App Store).</li>
+        <li><b>Identificador del dispositivo:</b> el código del vendedor (lo ve en su AlcanZAAZ, en "Mi celular para la ruta").</li>
+        <li><b>URL del servidor:</b> <code>${esc(url)}</code></li>
+        <li><b>Frecuencia:</b> ${PARAMS_APP.frecuencia} segundos · <b>Distancia:</b> ${PARAMS_APP.distancia} metros · <b>Precisión:</b> alta.</li>
+        <li>Dar permiso de ubicación <b>"Todo el tiempo"</b> y quitar la optimización de batería para Traccar.</li>
+        <li>Activar el <b>Estado del servicio</b>. Solo se guarda de lunes a sábado de 08:00 a 19:30.</li>
+      </ol>
+      <p class="gps-sub">Antes de instalarlo, el vendedor acepta el texto de consentimiento (Ley 29733).</p>`;
+    const cerrar = el("button", "gps-btn", "Cerrar");
+    cerrar.type = "button";
+    cerrar.addEventListener("click", () => fondo.remove());
+    fondo.addEventListener("click", (e) => { if (e.target === fondo) fondo.remove(); });
+    caja.append(cerrar);
+    fondo.append(caja);
+    document.body.append(fondo);
+  }
+
+  function panel() {
+    const s = el("section", "cm-panel gps-panel");
+    s.append(el("h2", null, "Vendedores en campo (en vivo)"));
+    const sw = el("label", "cm-sw");
+    const i = el("input"); i.type = "checkbox"; i.checked = st.ver;
+    i.addEventListener("change", () => { st.ver = i.checked; pintar(); });
+    sw.append(i, el("span", null, "Mostrar en el mapa (Traccar, se actualiza cada 30 s)"));
+    s.append(sw);
+    const kp = el("div", "gps-kpis");
+    for (const [k, t] of [["activos", "Activos"], ["zona", "En su zona"], ["fuera", "Fuera de zona"], ["descon", "Desconectados (>15 min)"]]) {
+      const d = el("div"); d.dataset.gpsKpi = k; d.append(el("b", null, "…"), el("span", null, t)); kp.append(d);
+    }
+    s.append(kp);
+    const ch = el("div", "cm-chips");
+    for (const [k, [col, txt]] of Object.entries(ESTADOS)) {
+      const b = el("button", "cm-chip"); b.type = "button"; b.setAttribute("aria-pressed", "true"); b.style.setProperty("--c", col);
+      b.append(el("span", "pto"), el("span", null, txt));
+      b.addEventListener("click", () => { st.estados.has(k) ? st.estados.delete(k) : st.estados.add(k); b.setAttribute("aria-pressed", String(st.estados.has(k))); pintar(); });
+      ch.append(b);
+    }
+    s.append(ch);
+    const q = el("input", "gps-buscar"); q.type = "search"; q.placeholder = "Buscar vendedor por nombre o DNI";
+    q.addEventListener("input", () => { st.q = q.value; pintar(); });
+    q.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter") return;
+      const x = filtrados()[0];
+      if (x) { mapa.flyTo({ center: [x.lng, x.lat], zoom: 16 }); new maplibregl.Popup({ offset: 10 }).setLngLat([x.lng, x.lat]).setDOMContent(ficha(x)).addTo(mapa); }
+    });
+    s.append(q);
+    const cfg = el("button", "gps-btn gps-cfg", "Configurar app vendedor"); cfg.type = "button"; cfg.addEventListener("click", modalConfig);
+    s.append(cfg, el("div", "cm-nota", "Cargando…"));
+    s.lastChild.id = "gps-estado";
+    const ancla = document.querySelector(".cm-panel") || document.querySelector(".hoy-gerencia") || document.querySelector("#lateral header");
+    ancla.after(s);
+  }
+
+  function capas() {
+    mapa.addSource("gps-vivo", { type: "geojson", data: VACIO });
+    mapa.addSource("gps-ruta", { type: "geojson", data: VACIO });
+    mapa.addLayer({ id: "gps-ruta-linea", type: "line", source: "gps-ruta", paint: { "line-color": "#FFFFFF", "line-width": 3, "line-opacity": 0.85, "line-dasharray": [2, 1] } });
+    mapa.addLayer({ id: "gps-vivo-pts", type: "circle", source: "gps-vivo", paint: {
+      "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 6, 14, 9, 17, 12],
+      "circle-color": ["match", ["get", "e"], ...Object.entries(ESTADOS).flatMap(([k, [c]]) => [k, c]), "#999"],
+      "circle-stroke-color": ["case", ["==", ["get", "s"], 1], "#FF00FF", "#FFFFFF"], "circle-stroke-width": ["case", ["==", ["get", "s"], 1], 3, 2] } });
+    mapa.addLayer({ id: "gps-vivo-nom", type: "symbol", source: "gps-vivo", minzoom: 12, layout: {
+      "text-field": ["get", "n"], "text-font": ["Montserrat SemiBold", "Open Sans Bold", "Noto Sans Regular"], "text-size": 11, "text-offset": [0, 1.3], "text-anchor": "top" },
+      paint: { "text-color": "#FFFFFF", "text-halo-color": "#0d0c22", "text-halo-width": 1.6 } });
+    mapa.on("click", "gps-vivo-pts", (e) => {
+      const id = e.features[0].properties.id, x = ((st.datos && st.datos.vendedores) || []).find((v) => v.id === id);
+      if (x) new maplibregl.Popup({ offset: 10 }).setLngLat(e.lngLat).setDOMContent(ficha(x)).addTo(mapa);
+    });
+    mapa.on("mouseenter", "gps-vivo-pts", () => { mapa.getCanvas().style.cursor = "pointer"; });
+    mapa.on("mouseleave", "gps-vivo-pts", () => { mapa.getCanvas().style.cursor = ""; });
+  }
+
+  Paquete.listo.then((p) => {
+    if (!p.ubicaciones) return;   // sin token de lectura (no es gerencia): sin capa en vivo
+    const espera = setInterval(() => {
+      if (typeof mapa === "undefined" || !mapa || !document.querySelector(".cm-panel")) return;
+      clearInterval(espera);
+      panel();
+      const arrancar = () => { capas(); pintar(); leer(); reloj = setInterval(leer, CADA_MS); };
+      if (mapa.loaded()) arrancar(); else mapa.once("load", arrancar);
+    }, 300);
+  }).catch(() => { /* el aviso ya lo muestra paquete.js */ });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && reloj) leer(); });
+})();

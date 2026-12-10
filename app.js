@@ -1375,46 +1375,52 @@ function detenerEnvio() {
   mantenerPantalla(false);
 }
 
+// Desde el 10.12.2026 la ubicación en ruta va con la app Traccar Client (envía con el celular bloqueado). La prueba desde esta
+// página ya no envía nada: se apaga si estaba activa. El vendedor acepta el consentimiento aquí y ve su código para la app.
+const TRACCAR_OK = "alcanzaaz-traccar-consentimiento";
 function bloqueUbicacion(d) {
-  if (!d.yo || !d.buzon) return null;
-  const b = bloque("ancha ubicacion", "Mi ubicación en ruta (prueba)", "rayo");
+  try { localStorage.removeItem(UB_CLAVE); } catch (e) { /* nada */ }
+  detenerEnvio();
+  if (!d.yo || !d.buzon || !d.gps) return null;
+  const b = bloque("ancha ubicacion", "Mi celular para la ruta (Traccar)", "rayo");
+  const txt = el("p", "ub-txt", "Para medir tu ruta de trabajo usamos la app gratuita Traccar Client. Solo registra tu ubicación de lunes a sábado de " +
+    "08:00 a 19:30; fuera de ese horario no se guarda nada. Zaaz la usa solo para la gestión comercial (ver tu ruta y apoyarte en campo), " +
+    "no se comparte fuera de la empresa y puedes retirar tu consentimiento cuando quieras.");
   const estado = el("div", "ub-estado");
-  const txt = el("p", "ub-txt", "Si la activas, AlcanZAAZ envía tu ubicación cada 2 minutos mientras tengas esta página abierta. Zaaz la usa solo para la gestión comercial: " +
-    "ver tu ruta de trabajo y apoyarte en campo. No se comparte con nadie fuera de la empresa y puedes desactivarla cuando quieras.");
-  const btn = el("button", "ub-btn");
-  btn.type = "button";
+  const btn = el("button", "ub-btn"); btn.type = "button";
+  const pasos = el("div", "ub-pasos");
+  const aceptado = () => { try { return localStorage.getItem(TRACCAR_OK) === "1"; } catch (e) { return false; } };
+  const copiar = (texto, rot) => { const c = el("button", "ub-copiar", rot); c.type = "button";
+    c.addEventListener("click", async () => { try { await navigator.clipboard.writeText(texto); c.textContent = "Copiado"; } catch (e) { c.textContent = "Cópialo a mano"; } setTimeout(() => { c.textContent = rot; }, 2500); });
+    return c; };
   const pintar = () => {
-    const on = ubicacionActiva();
-    btn.textContent = on ? "Desactivar mi ubicación" : "Acepto y activo mi ubicación";
+    const on = aceptado();
+    btn.textContent = on ? "Retirar mi consentimiento" : "Acepto y quiero configurar mi celular";
     btn.classList.toggle("on", on);
-    if (!on) estado.textContent = "Desactivada.";
+    pasos.replaceChildren();
+    if (!on) { estado.textContent = ""; return; }
+    const cod = el("div", "ub-codigo"); cod.append(el("span", null, "Tu código: "), el("b", null, d.gps.codigo), copiar(d.gps.codigo, "Copiar código"));
+    const url = el("div", "ub-url"); url.append(el("span", null, "URL del servidor: "), el("code", null, d.gps.url), copiar(d.gps.url, "Copiar URL"));
+    const ol = el("ol");
+    for (const p of ["Instala Traccar Client (gratis) desde Play Store o App Store.",
+                     "En \"Identificador del dispositivo\" pon tu código.",
+                     "En \"URL del servidor\" pega la URL.",
+                     "Frecuencia 180 segundos, distancia 50 metros y precisión alta.",
+                     "Da permiso de ubicación \"Todo el tiempo\" y quita el ahorro de batería para Traccar.",
+                     "Activa \"Estado del servicio\". Listo: tu supervisor ya te ve en el mapa."]) ol.append(el("li", null, p));
+    pasos.append(cod, url, ol);
+    estado.textContent = "Consentimiento registrado.";
   };
-  btn.addEventListener("click", () => {
-    if (ubicacionActiva()) {
-      try { localStorage.removeItem(UB_CLAVE); } catch (e) { /* nada */ }
-      detenerEnvio();
-      llamarBuzon(d, "registrar_consentimiento_ubicacion", { p_usuario: d.yo.usuario, p_firma: d.yo.firma, p_acepta: false, p_dispositivo: esCelular() ? "celular" : "computadora" });
-      pintar();
-      return;
-    }
-    if (!navigator.geolocation) { estado.textContent = "Este navegador no permite compartir la ubicación."; return; }
-    estado.textContent = "Pidiendo permiso al celular…";
-    navigator.geolocation.getCurrentPosition(async () => {
-      const ok = await llamarBuzon(d, "registrar_consentimiento_ubicacion", { p_usuario: d.yo.usuario, p_firma: d.yo.firma, p_acepta: true, p_dispositivo: esCelular() ? "celular" : "computadora" });
-      if (!ok) { estado.textContent = "No se pudo registrar tu consentimiento. Revisa tu conexión e inténtalo otra vez."; return; }
-      try { localStorage.setItem(UB_CLAVE, "1"); } catch (e) { /* nada */ }
-      ubUltimo = 0;
-      pintar();
-      estado.textContent = "Activa · enviando la primera ubicación…";
-      iniciarEnvio(d, estado);
-    }, err => {
-      estado.textContent = err.code === 1 ? "No diste permiso de ubicación. Si cambias de idea, actívalo en la configuración del navegador y vuelve a tocar el botón." : "No se pudo leer la ubicación: " + err.message;
-    }, { enableHighAccuracy: true, timeout: 30000 });
+  btn.addEventListener("click", async () => {
+    const acepta = !aceptado();
+    const ok = await llamarBuzon(d, "registrar_consentimiento_ubicacion", { p_usuario: d.yo.usuario, p_firma: d.yo.firma, p_acepta: acepta, p_dispositivo: "traccar" });
+    if (!ok) { estado.textContent = "No se pudo registrar. Revisa tu conexión e inténtalo otra vez."; return; }
+    try { if (acepta) localStorage.setItem(TRACCAR_OK, "1"); else localStorage.removeItem(TRACCAR_OK); } catch (e) { /* nada */ }
+    pintar();
+    if (!acepta) estado.textContent = "Consentimiento retirado. Desactiva el servicio en la app Traccar.";
   });
-  b.append(txt, btn, estado);
+  b.append(txt, btn, estado, pasos);
   pintar();
-  if (ubicacionActiva()) { estado.textContent = "Activa · retomando el envío…"; iniciarEnvio(d, estado); }
-  if (d.lector) b.append(verUbicaciones(d));
   return b;
 }
 
