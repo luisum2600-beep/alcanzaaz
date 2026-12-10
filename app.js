@@ -711,6 +711,12 @@ function mostrar(d, ops) {
   document.body.classList.remove("en-login");
   document.body.classList.remove("en-tablero");
   if (!(ops && ops.sinRegistro)) registrarIngreso(d);
+  if (d.solo_tablero) {   // jefe sin vendedores en el padrón de cuotas (p. ej. Call center y CCI): entra directo a su tablero
+    botonTablero(d);
+    document.body.classList.add("en-tablero");
+    vistaTablero();
+    return;
+  }
   botonBuzon(d);
   botonTablero(d);
   if (d.tipo === "vendedor") vistaVendedor(d); else vistaEquipo(d);
