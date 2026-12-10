@@ -1383,9 +1383,9 @@ function bloqueUbicacion(d) {
   detenerEnvio();
   if (!d.yo || !d.buzon || !d.gps) return null;
   const b = bloque("ancha ubicacion", "Mi celular para la ruta (Traccar)", "rayo");
-  const txt = el("p", "ub-txt", "Para medir tu ruta de trabajo usamos la app gratuita Traccar Client. Solo registra tu ubicación de lunes a sábado de " +
-    "08:00 a 19:30; fuera de ese horario no se guarda nada. Zaaz la usa solo para la gestión comercial (ver tu ruta y apoyarte en campo), " +
-    "no se comparte fuera de la empresa y puedes retirar tu consentimiento cuando quieras.");
+  const txt = el("p", "ub-txt", "Con la app gratuita Traccar Client conectamos tu recorrido con el mapa de oportunidades, para orientarte hacia las " +
+    "zonas con más hogares por vender y apoyarte en campo. Solo registra tu ubicación en tu jornada (lunes a sábado de 08:00 a 19:30), " +
+    "se usa solo para la gestión comercial, no se comparte fuera de la empresa y puedes retirar tu consentimiento cuando quieras.");
   const estado = el("div", "ub-estado");
   const btn = el("button", "ub-btn"); btn.type = "button";
   const pasos = el("div", "ub-pasos");
@@ -1395,7 +1395,7 @@ function bloqueUbicacion(d) {
     return c; };
   const pintar = () => {
     const on = aceptado();
-    btn.textContent = on ? "Retirar mi consentimiento" : "Acepto y quiero configurar mi celular";
+    btn.textContent = on ? "Retirar mi consentimiento" : "Acepto configurar mi celular";
     btn.classList.toggle("on", on);
     pasos.replaceChildren();
     if (!on) { estado.textContent = ""; return; }
@@ -1426,7 +1426,7 @@ function bloqueUbicacion(d) {
       paso(2, "Configúrala con un toque", "Se abre Traccar y te pregunta si aplicas la configuración: toca Aceptar (OK).", "Configurar mi Traccar", enlace(`config?${ajustes}`)),
       paso(3, "Da los permisos", ios ? "Ubicación: Siempre, con Ubicación exacta. Notificaciones: Permitir."
         : "Ubicación: Permitir todo el tiempo, con ubicación precisa. Notificaciones: Permitir. Batería de Traccar: Sin restricciones.", null, null),
-      paso(4, "Activa el rastreo", "Desde mañana se prende sola a las 08:00 y se apaga a las 19:30.", "Activar rastreo", enlace("action/start")),
+      paso(4, "Actívala", "Después se prende y se apaga sola en tu jornada.", "Activar Traccar", enlace("action/start")),
       manual);
     estado.textContent = "Consentimiento registrado.";
   };
