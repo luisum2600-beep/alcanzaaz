@@ -2609,7 +2609,7 @@
       menu.append(b);
     }
     const volver = c("button", "pn-pag pn-volver"); volver.type = "button"; volver.append(icono("personas"), c("span", null, "Ver equipos")); volver.addEventListener("click", volverEquipos);
-    if (typeof datosEquipo !== "undefined" && datosEquipo && datosEquipo.solo_tablero) volver.hidden = true;   // sin vista de equipos
+    if (typeof datosEquipo !== "undefined" && datosEquipo && datosEquipo.solo_tablero) volver.style.display = "none";   // sin vista de equipos
     const sal = c("button", "pn-pag"); sal.type = "button"; sal.append(icono("candado"), c("span", null, "Salir")); sal.addEventListener("click", salir);
     nav.append(logo, menu, c("div", "pn-esp"), volver, sal);
     const main = c("div", "pn-main");
