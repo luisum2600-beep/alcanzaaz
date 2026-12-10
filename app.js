@@ -1408,7 +1408,7 @@ function bloqueUbicacion(d) {
     // que abre la app aunque el navegador no conozca el esquema y, si no está instalada, lleva a Play Store
     const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent);
     const ajustes = new URLSearchParams({ id: d.gps.codigo, url: d.gps.url, accuracy: "medium", interval: "180", distance: "100",
-                                          heartbeat: "300", stop_detection: "true", buffer: "true" }).toString();
+                                          heartbeat: "300", stop_detection: "false", buffer: "true" }).toString();
     const tienda = ios ? "https://apps.apple.com/app/traccar-client/id843156974"
                        : "https://play.google.com/store/apps/details?id=org.traccar.client";
     const enlace = (ruta) => ios ? `org.traccar.client://${ruta}`
@@ -1425,7 +1425,7 @@ function bloqueUbicacion(d) {
     manual.append(el("summary", null, "¿El botón no funcionó? Llénalo a mano"));
     const cod = el("div", "ub-codigo"); cod.append(el("span", null, "Identificador (tu DNI): "), el("b", null, d.gps.codigo), copiar(d.gps.codigo, "Copiar DNI"));
     const url = el("div", "ub-url"); url.append(el("span", null, "URL del servidor: "), el("code", null, d.gps.url), copiar(d.gps.url, "Copiar URL"));
-    manual.append(cod, url, el("p", null, "Precisión media · Intervalo 180 · Distancia 100 · Heartbeat (latido) 300."));
+    manual.append(cod, url, el("p", null, "Precisión media · Intervalo 180 · Distancia 100 · Heartbeat (latido) 300 · Detección de parada (Stop detection) apagada."));
     pasos.append(
       paso(1, "Instala Traccar Client", "Es gratis. Si ya la tienes, pasa al paso 2.", ios ? "Abrir App Store" : "Abrir Play Store", tienda),
       paso(2, "Configúrala con un toque", "Se abre Traccar y te pregunta si aplicas la configuración: toca Aceptar (OK).", "Configurar mi Traccar", enlace(`config?${ajustes}`)),
