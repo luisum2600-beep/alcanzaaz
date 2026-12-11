@@ -1176,6 +1176,12 @@ function vistaAdherencia(d, p, alActualizar, traccar) {
   const entro = x => traccar ? diasDe(x).size > 0 : ing.has(x.usuario);
   const semana = x => (ing.get(x.usuario) || {}).semana > 0;
   const acepto = x => !!(ing.get(x.usuario) || {}).acepto;
+  // etapa en Traccar: 0 no aceptó · 1 aceptó, falta configurar · 2 app lista, sin enviar · 3 ya mandó su ubicación
+  const configuro = x => !!(ing.get(x.usuario) || {}).configurado || diasDe(x).size > 0;
+  const etapa = x => diasDe(x).size ? 3 : configuro(x) ? 2 : acepto(x) ? 1 : 0;
+  const ETAPAS = [["No aceptó", "Entrar a AlcanZAAZ y aceptar en la sección Traccar"],
+    ["Aceptó, falta configurar la app", "Instalar Traccar Client y tocar Configurar mi Traccar en AlcanZAAZ"],
+    ["App lista, nunca envió", "Dar el permiso de ubicación Todo el tiempo, batería Sin restricciones y activar el interruptor de Traccar"]];
   const soloEquipo = !jefes.length && sups.length <= 1;   // vista del supervisor: directo a sus vendedores
   const caja = el("div", "adherencia");
   const top = el("div", "adh-top");
@@ -1183,6 +1189,7 @@ function vistaAdherencia(d, p, alActualizar, traccar) {
   const hoyAdh = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima" }).format(p.ahora ? new Date(p.ahora) : new Date());
   const tarjetas = traccar
     ? [["personas", vend.filter(acepto).length + " de " + vend.length, "vendedores aceptaron"],
+       ["rayo", vend.filter(configuro).length + " de " + vend.length, "configuraron la app"],
        ["sube", vend.filter(entro).length + " de " + vend.length, "ya mandaron su ubicación"],
        ["escudo", vend.filter(x => diasDe(x).has(hoyAdh)).length + " de " + vend.length, "la mandaron hoy"]]
     : [["personas", vend.filter(entro).length + " de " + vend.length, "vendedores ya entraron"],
@@ -1211,7 +1218,7 @@ function vistaAdherencia(d, p, alActualizar, traccar) {
     b.append(el("span", null, k + " de " + n + " · " + pct(n ? k / n : 0)), barraXP(k, n, k === n ? "lleno fino" : "fino"));
     return b;
   };
-  const ultimoTxt = x => traccar ? (x && x.tipo === "Vendedor" ? (entro(x) ? fmtFecha(ing.get(x.usuario).ultimo) : acepto(x) ? "Aceptó, sin conectar" : "No aceptó") : "")
+  const ultimoTxt = x => traccar ? (x && x.tipo === "Vendedor" ? (entro(x) ? fmtFecha(ing.get(x.usuario).ultimo) : ETAPAS[etapa(x)][0]) : "")
     : x && entro(x) ? fmtFecha(ing.get(x.usuario).ultimo) : "Nunca entró";
   const tasa = vs => vs.length ? vs.filter(entro).length / vs.length : 0;
   const diasGrupo = vs => dias.map(dia => {
@@ -1251,7 +1258,7 @@ function vistaAdherencia(d, p, alActualizar, traccar) {
       fs.append(sangria(td(bs), 1), td(barraAdh(ks, sg.vs.length)), td(String(sg.vs.length - ks), "c " + (sg.vs.length - ks ? "mal" : "ok")), ...diasGrupo(sg.vs),
         td(""), td(ultimoTxt(ps), "c " + (traccar ? "" : ps && entro(ps) ? "ok" : "mal")));
       filasAdh.push(fs);
-      [...sg.vs].sort((a, b) => diasDe(a).size - diasDe(b).size || (traccar ? acepto(a) - acepto(b) : 0) || a.nombre.localeCompare(b.nombre)).forEach(v => {
+      [...sg.vs].sort((a, b) => diasDe(a).size - diasDe(b).size || (traccar ? etapa(a) - etapa(b) : 0) || a.nombre.localeCompare(b.nombre)).forEach(v => {
         const set = diasDe(v), fv = el("tr", set.size ? "vend-fila" : "vend-fila nunca"); fv.hidden = true;
         const horas = (ing.get(v.usuario) || {}).horas || {};
         fv.append(sangria(td(v.nombre), 2), td(""), td(set.size ? "" : "Nunca", "c mal"),
@@ -1261,6 +1268,7 @@ function vistaAdherencia(d, p, alActualizar, traccar) {
             return c;
           }),
           td(set.size + " de " + dias.length, "c " + (set.size ? "" : "mal")), td(ultimoTxt(v), "c " + (set.size ? "" : "mal")));
+        if (traccar && !set.size) fv.lastChild.title = "Qué falta: " + ETAPAS[etapa(v)][1];
         vends.push(fv);
         filasAdh.push(fv);
       });
@@ -1293,7 +1301,7 @@ function vistaAdherencia(d, p, alActualizar, traccar) {
     caja.append(el("h3", "adh-sub", "Supervisores y jefes · día por día"), envolver(tablaSimple([["Nombre"], ["Rol"], ...cabDias, ["Días", "c"], ["Último ingreso", "c"]], filasS)));
   }
   caja.append(el("div", "nota", traccar
-    ? "Desde el " + desde.slice(8, 10) + "." + desde.slice(5, 7) + ", primer día de Traccar. ✓ = mandó su ubicación ese día (pasa el mouse sobre el ✓ para ver de qué hora a qué hora). Se registra de lunes a sábado de 08:00 a 19:30. Hora de Lima."
+    ? "Desde el " + desde.slice(8, 10) + "." + desde.slice(5, 7) + ", primer día de Traccar. ✓ = mandó su ubicación ese día (pasa el mouse sobre el ✓ para ver de qué hora a qué hora). A quien nunca la mandó, la última columna le dice en qué paso se quedó (pasa el mouse para ver qué le falta). Se registra de lunes a sábado de 08:00 a 19:30. Hora de Lima."
     : "Desde el " + desde.slice(8, 10) + "." + desde.slice(5, 7) + ", primer día con ingresos registrados. Domingo sin ingreso: ·. Hora de Lima."));
   return caja;
 }
