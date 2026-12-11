@@ -1251,7 +1251,7 @@ function vistaAdherencia(d, p, alActualizar, traccar) {
       fs.append(sangria(td(bs), 1), td(barraAdh(ks, sg.vs.length)), td(String(sg.vs.length - ks), "c " + (sg.vs.length - ks ? "mal" : "ok")), ...diasGrupo(sg.vs),
         td(""), td(ultimoTxt(ps), "c " + (traccar ? "" : ps && entro(ps) ? "ok" : "mal")));
       filasAdh.push(fs);
-      [...sg.vs].sort((a, b) => diasDe(a).size - diasDe(b).size || a.nombre.localeCompare(b.nombre)).forEach(v => {
+      [...sg.vs].sort((a, b) => diasDe(a).size - diasDe(b).size || (traccar ? acepto(a) - acepto(b) : 0) || a.nombre.localeCompare(b.nombre)).forEach(v => {
         const set = diasDe(v), fv = el("tr", set.size ? "vend-fila" : "vend-fila nunca"); fv.hidden = true;
         const horas = (ing.get(v.usuario) || {}).horas || {};
         fv.append(sangria(td(v.nombre), 2), td(""), td(set.size ? "" : "Nunca", "c mal"),
