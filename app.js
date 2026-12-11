@@ -484,12 +484,13 @@ function vistaEquipo(d) {
         const lista = ordenarGrupos(d.supervisores.filter(s => !filtro || s.jefe === filtro), orden.value);
         vista = tarjetasGrupo(d, lista, s => s.supervisor, s => (conJefes && !filtro ? "Jefatura de " + s.jefe + " · " : "") + s.vendedores + " vendedores",
           "Ver su equipo", nombre => pintar("vendedor", nombre));
-      } else if (clave === "adherencia" || clave === "consultas") {
+      } else if (clave === "adherencia" || clave === "consultas" || clave === "traccar") {
         vista = el("div", "vacio", "Cargando…");
-        const pedir = forzar => leerPanel(d, forzar).then(p => {
+        const pedir = forzar => (clave === "traccar" ? leerTraccar(d, forzar) : leerPanel(d, forzar)).then(p => {
           if (actual !== clave) return;
           caja.replaceChildren(!p ? el("div", "vacio", "No pudimos cargar la información. Intenta en un momento.")
-            : clave === "adherencia" ? vistaAdherencia(d, p, () => pedir(true)) : vistaConsultas(d, p, () => pedir(true)));
+            : clave === "adherencia" ? vistaAdherencia(d, p, () => pedir(true))
+            : clave === "traccar" ? vistaAdherencia(d, p, () => pedir(true), true) : vistaConsultas(d, p, () => pedir(true)));
         });
         pedir(false);
       } else {
@@ -504,7 +505,7 @@ function vistaEquipo(d) {
     filtroChip.addEventListener("click", () => pintar(actual));
     orden.addEventListener("change", () => pintar(actual, filtroActual));
     const opciones = (conJefes ? [["jefe", "Por jefe"]] : []).concat([["supervisor", "Por supervisor"], ["vendedor", "Por vendedor"]])
-      .concat(d.lector || d.equipo ? [["adherencia", "Adherencia"], ["consultas", "Consultas"]] : []);
+      .concat(d.lector || d.equipo ? [["adherencia", "Adherencia"], ["traccar", "Traccar"], ["consultas", "Consultas"]] : []);
     for (const [k, txt] of opciones) {
       const b = el("button", null, txt);
       b.type = "button";
@@ -522,13 +523,14 @@ function vistaEquipo(d) {
       for (const b of pest.children) b.classList.toggle("activa", b.dataset.k === clave);
       if (clave === "vendedor") { caja.replaceChildren(listaJugadores(d)); return; }
       caja.replaceChildren(el("div", "vacio", "Cargando…"));
-      const pedir = forzar => leerPanel(d, forzar).then(p => {
-        if (!pest.querySelector(".activa") || pest.querySelector(".activa").dataset.k !== "adherencia") return;
-        caja.replaceChildren(p ? vistaAdherencia(d, p, () => pedir(true)) : el("div", "vacio", "No pudimos cargar la información. Intenta en un momento."));
+      const traccar = clave === "traccar";
+      const pedir = forzar => (traccar ? leerTraccar(d, forzar) : leerPanel(d, forzar)).then(p => {
+        if (!pest.querySelector(".activa") || pest.querySelector(".activa").dataset.k !== clave) return;
+        caja.replaceChildren(p ? vistaAdherencia(d, p, () => pedir(true), traccar) : el("div", "vacio", "No pudimos cargar la información. Intenta en un momento."));
       });
       pedir(false);
     };
-    for (const [k, txt] of [["vendedor", "Por vendedor"], ["adherencia", "Adherencia"]]) {
+    for (const [k, txt] of [["vendedor", "Por vendedor"], ["adherencia", "Adherencia"], ["traccar", "Traccar"]]) {
       const b = el("button", null, txt); b.type = "button"; b.dataset.k = k;
       b.addEventListener("click", () => pintarSup(k));
       pest.append(b);
@@ -1138,6 +1140,14 @@ async function leerPanel(d, forzar) {
   return panelCache;
 }
 
+// adherencia a Traccar (11.12.2026): quién aceptó y qué días mandó su ubicación; mismo token o lista firmada que leerPanel
+let traccarCache = null;
+async function leerTraccar(d, forzar) {
+  if (!traccarCache || forzar) traccarCache = d.lector ? await llamarBuzon(d, "gps_adherencia", { p_token: d.lector })
+    : d.equipo ? await llamarBuzon(d, "gps_adherencia", { p_usuarios: d.equipo.usuarios, p_firma: d.equipo.firma }) : null;
+  return traccarCache;
+}
+
 const fmtFecha = iso => iso ? new Date(iso).toLocaleString("es-PE", { timeZone: "America/Lima", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—";
 
 function tablaSimple(cabeceras, filas) {
@@ -1157,20 +1167,29 @@ function td(contenido, cls) {
   return c;
 }
 
-function vistaAdherencia(d, p, alActualizar) {
+function vistaAdherencia(d, p, alActualizar, traccar) {
+  // traccar = true: la misma vista, pero ✓ es "mandó su ubicación ese día" (gps_adherencia) y solo cuenta a los vendedores
   const ing = new Map((p.ingresos || []).map(x => [x.usuario, x]));
   const dir = d.directorio || [];
   const vend = dir.filter(x => x.tipo === "Vendedor"), sups = dir.filter(x => x.tipo === "Supervisor"), jefes = dir.filter(x => x.tipo === "Jefe");
-  const entro = x => ing.has(x.usuario);
+  const diasDe = x => new Set(((ing.get(x.usuario) || {}).dias) || []);
+  const entro = x => traccar ? diasDe(x).size > 0 : ing.has(x.usuario);
   const semana = x => (ing.get(x.usuario) || {}).semana > 0;
+  const acepto = x => !!(ing.get(x.usuario) || {}).acepto;
   const soloEquipo = !jefes.length && sups.length <= 1;   // vista del supervisor: directo a sus vendedores
   const caja = el("div", "adherencia");
   const top = el("div", "adh-top");
   const kpis = el("div", "kpis");
-  for (const [ico, num, lbl] of [["personas", vend.filter(entro).length + " de " + vend.length, "vendedores ya entraron"],
-                                 ["sube", vend.filter(semana).length + " de " + vend.length, "entraron en los últimos 7 días"],
-                                 ...(soloEquipo ? [] : [["escudo", sups.filter(entro).length + " de " + sups.length, "supervisores entraron"],
-                                 ["trofeo", jefes.filter(entro).length + " de " + jefes.length, "jefes entraron"]])]) {
+  const hoyAdh = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima" }).format(p.ahora ? new Date(p.ahora) : new Date());
+  const tarjetas = traccar
+    ? [["personas", vend.filter(acepto).length + " de " + vend.length, "vendedores aceptaron"],
+       ["sube", vend.filter(entro).length + " de " + vend.length, "ya mandaron su ubicación"],
+       ["escudo", vend.filter(x => diasDe(x).has(hoyAdh)).length + " de " + vend.length, "la mandaron hoy"]]
+    : [["personas", vend.filter(entro).length + " de " + vend.length, "vendedores ya entraron"],
+       ["sube", vend.filter(semana).length + " de " + vend.length, "entraron en los últimos 7 días"],
+       ...(soloEquipo ? [] : [["escudo", sups.filter(entro).length + " de " + sups.length, "supervisores entraron"],
+       ["trofeo", jefes.filter(entro).length + " de " + jefes.length, "jefes entraron"]])];
+  for (const [ico, num, lbl] of tarjetas) {
     const k = el("div", "kpi"), ic = el("div", "kpi-ico"), tx = el("div");
     ic.append(icono(ico)); tx.append(el("b", null, num), el("span", null, lbl)); k.append(ic, tx); kpis.append(k);
   }
@@ -1187,13 +1206,13 @@ function vistaAdherencia(d, p, alActualizar) {
   for (let t = new Date(desde + "T12:00:00Z"); fechaLima(t) <= hoy && dias.length < 62; t = new Date(t.getTime() + 86400000)) dias.push(fechaLima(t));
   const DSEM = ["Do", "Lu", "Ma", "Mi", "Ju", "Vi", "Sá"];
   const domingo = f => new Date(f + "T12:00:00Z").getUTCDay() === 0;
-  const diasDe = x => new Set(((ing.get(x.usuario) || {}).dias) || []);
   const barraAdh = (k, n) => {
     const b = el("div", "avance");
     b.append(el("span", null, k + " de " + n + " · " + pct(n ? k / n : 0)), barraXP(k, n, k === n ? "lleno fino" : "fino"));
     return b;
   };
-  const ultimoTxt = x => x && entro(x) ? fmtFecha(ing.get(x.usuario).ultimo) : "Nunca entró";
+  const ultimoTxt = x => traccar ? (x && x.tipo === "Vendedor" ? (entro(x) ? fmtFecha(ing.get(x.usuario).ultimo) : acepto(x) ? "Aceptó, sin conectar" : "No aceptó") : "")
+    : x && entro(x) ? fmtFecha(ing.get(x.usuario).ultimo) : "Nunca entró";
   const tasa = vs => vs.length ? vs.filter(entro).length / vs.length : 0;
   const diasGrupo = vs => dias.map(dia => {
     const k = vs.filter(v => diasDe(v).has(dia)).length;
@@ -1220,7 +1239,7 @@ function vistaAdherencia(d, p, alActualizar) {
       for (const s of supsDeJefe) { s.fila.hidden = !ab; if (!ab) { s.boton.poner(false); for (const fv of s.vends) fv.hidden = true; } }
     });
     fj.append(sangria(td(bj), 0), td(barraAdh(k, g.vs.length)), td(String(g.vs.length - k), "c " + (g.vs.length - k ? "mal" : "ok")), ...diasGrupo(g.vs),
-      td(""), td(ultimoTxt(persona), "c " + (persona && entro(persona) ? "ok" : "mal")));
+      td(""), td(ultimoTxt(persona), "c " + (traccar ? "" : persona && entro(persona) ? "ok" : "mal")));
     filasAdh.push(fj);
     const porSup = new Map();
     for (const v of g.vs) { if (!porSup.has(v.supervisor)) porSup.set(v.supervisor, []); porSup.get(v.supervisor).push(v); }
@@ -1230,12 +1249,17 @@ function vistaAdherencia(d, p, alActualizar) {
       const vends = [];
       const bs = boton(sg.sup, ab => { bs.poner(ab); for (const fv of vends) fv.hidden = !ab; });
       fs.append(sangria(td(bs), 1), td(barraAdh(ks, sg.vs.length)), td(String(sg.vs.length - ks), "c " + (sg.vs.length - ks ? "mal" : "ok")), ...diasGrupo(sg.vs),
-        td(""), td(ultimoTxt(ps), "c " + (ps && entro(ps) ? "ok" : "mal")));
+        td(""), td(ultimoTxt(ps), "c " + (traccar ? "" : ps && entro(ps) ? "ok" : "mal")));
       filasAdh.push(fs);
       [...sg.vs].sort((a, b) => diasDe(a).size - diasDe(b).size || a.nombre.localeCompare(b.nombre)).forEach(v => {
         const set = diasDe(v), fv = el("tr", set.size ? "vend-fila" : "vend-fila nunca"); fv.hidden = true;
+        const horas = (ing.get(v.usuario) || {}).horas || {};
         fv.append(sangria(td(v.nombre), 2), td(""), td(set.size ? "" : "Nunca", "c mal"),
-          ...dias.map(dia => { const si = set.has(dia); return td(si ? "✓" : domingo(dia) ? "·" : "✗", "c dia " + (si ? "ok" : domingo(dia) ? "tenue" : "mal")); }),
+          ...dias.map(dia => {
+            const si = set.has(dia), c = td(si ? "✓" : domingo(dia) ? "·" : "✗", "c dia " + (si ? "ok" : domingo(dia) ? "tenue" : "mal"));
+            if (traccar && horas[dia]) c.title = "De " + horas[dia];
+            return c;
+          }),
           td(set.size + " de " + dias.length, "c " + (set.size ? "" : "mal")), td(ultimoTxt(v), "c " + (set.size ? "" : "mal")));
         vends.push(fv);
         filasAdh.push(fv);
@@ -1249,10 +1273,12 @@ function vistaAdherencia(d, p, alActualizar) {
   }
   const cabDias = dias.map(f => [DSEM[new Date(f + "T12:00:00Z").getUTCDay()] + " " + f.slice(8, 10) + "." + f.slice(5, 7), "c"]);
   const envolver = t => { const w = el("div", "tab-scroll"); w.append(t); return w; };
-  caja.append(el("h3", "adh-sub", soloEquipo ? "Tu equipo · por día: ✓ entró · ✗ no entró · de menos a más días"
-    : "Jefe › supervisor › vendedor · clic para abrir · por día: vendedores que entraron (✓ entró · ✗ no entró)"),
-    envolver(tablaSimple([[soloEquipo ? "Vendedor" : "Equipo"], ...(soloEquipo ? [] : [["Vendedores que entraron", "c"], ["Nunca entraron", "c"]]),
-      ...cabDias, ["Días", "c"], ["Último ingreso", "c"]], filasAdh)));
+  const verbo = traccar ? "mandó su ubicación" : "entró", verbos = traccar ? "mandaron su ubicación" : "entraron";
+  caja.append(el("h3", "adh-sub", soloEquipo ? "Tu equipo · por día: ✓ " + verbo + " · ✗ no " + verbo + " · de menos a más días"
+    : "Jefe › supervisor › vendedor · clic para abrir · por día: vendedores que " + verbos + " (✓ " + verbo + " · ✗ no " + verbo + ")"),
+    envolver(tablaSimple([[soloEquipo ? "Vendedor" : "Equipo"],
+      ...(soloEquipo ? [] : [[traccar ? "Vendedores que la mandaron" : "Vendedores que entraron", "c"], [traccar ? "Nunca la mandaron" : "Nunca entraron", "c"]]),
+      ...cabDias, ["Días", "c"], [traccar ? "Última ubicación" : "Último ingreso", "c"]], filasAdh)));
 
   // los propios supervisores y jefes, día por día
   const filaLider = x => {
@@ -1262,11 +1288,13 @@ function vistaAdherencia(d, p, alActualizar) {
     f.append(td(set.size + " de " + dias.length, "c " + (set.size ? "" : "mal")), td(info ? fmtFecha(info.ultimo) : "Nunca entró", "c " + (info ? "" : "mal")));
     return f;
   };
-  if (!soloEquipo) {
+  if (!soloEquipo && !traccar) {
     const filasS = [...sups, ...jefes].sort((a, b) => diasDe(a).size - diasDe(b).size || a.nombre.localeCompare(b.nombre)).map(filaLider);
     caja.append(el("h3", "adh-sub", "Supervisores y jefes · día por día"), envolver(tablaSimple([["Nombre"], ["Rol"], ...cabDias, ["Días", "c"], ["Último ingreso", "c"]], filasS)));
   }
-  caja.append(el("div", "nota", "Desde el " + desde.slice(8, 10) + "." + desde.slice(5, 7) + ", primer día con ingresos registrados. Domingo sin ingreso: ·. Hora de Lima."));
+  caja.append(el("div", "nota", traccar
+    ? "Desde el " + desde.slice(8, 10) + "." + desde.slice(5, 7) + ", primer día de Traccar. ✓ = mandó su ubicación ese día (pasa el mouse sobre el ✓ para ver de qué hora a qué hora). Se registra de lunes a sábado de 08:00 a 19:30. Hora de Lima."
+    : "Desde el " + desde.slice(8, 10) + "." + desde.slice(5, 7) + ", primer día con ingresos registrados. Domingo sin ingreso: ·. Hora de Lima."));
   return caja;
 }
 
