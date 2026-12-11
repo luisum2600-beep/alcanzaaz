@@ -276,3 +276,12 @@ details.mas summary:hover { color: #e8e7f5; }
 .gps-modal-caja { background: #fff; color: #1F1C4D; border-radius: 12px; padding: 18px 22px; max-width: 560px; font-size: 13px; line-height: 1.55; }
 .gps-modal-caja h3 { margin: 0 0 8px; color: #2E2A62; }
 .gps-modal-caja code { background: #F1F0F8; padding: 2px 5px; border-radius: 4px; font-size: 12px; word-break: break-all; }
+/* Recorridos por día (11.12.2026) */
+.gps-dia { margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(143,139,201,.35); }
+.gps-dia h3 { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: #F8C32C; }
+.gps-fecha { width: 100%; box-sizing: border-box; padding: 5px 8px; border-radius: 8px; border: 1px solid #8F8BC9; background: #1F1C4D; color: #fff; font: inherit; font-size: 12px; color-scheme: dark; }
+.gps-rec-lista { margin-top: 6px; max-height: 240px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+.gps-rec { text-align: left; padding: 6px 8px; border-radius: 8px; border: 1px solid rgba(143,139,201,.4); background: rgba(46,42,98,.55); color: #fff; font: inherit; font-size: 12px; cursor: pointer; display: flex; flex-direction: column; gap: 1px; }
+.gps-rec:hover { background: #443F8F; }
+.gps-rec[aria-pressed="true"] { border-color: #F8C32C; background: #443F8F; }
+.gps-rec .gps-sub { color: #C9C6EC; }

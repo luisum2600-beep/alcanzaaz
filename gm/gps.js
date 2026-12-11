@@ -1,6 +1,7 @@
 // Vendedores en campo (en vivo) con Traccar Client (10.12.2026). Reemplaza la prueba de ubicación desde la web.
 // Lee public.gps_live cada 30 segundos (token de gerencia) y dibuja a cada vendedor con el color de su estado; la ficha trae
 // la hora del último reporte, la batería, el estado de zona y "Ver ruta de hoy" (public.gps_history).
+// "Recorridos por día" (11.12.2026): elegir una fecha, ver quién tiene recorrido ese día (public.gps_recorridos) y dibujarlo.
 (function () {
   "use strict";
   const CADA_MS = 20000;   // apenas un celular envía, el vendedor aparece en menos de 20 segundos
@@ -13,7 +14,9 @@
   };
   // ahorro de batería: precisión media (wifi y antenas; GPS solo si hace falta), envía cada 100 m recorridos o cada 3 min quieto
   const PARAMS_APP = { frecuencia: 180, distancia: 100, precision: "media", latido: 300, parada: "apagada" };
-  const st = { ver: true, estados: new Set(Object.keys(ESTADOS)), q: "", datos: null, ruta: null };
+  const hoyLima = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" });
+  const hora = (t) => new Date(t).toLocaleTimeString("es-PE", { timeZone: "America/Lima", hour: "2-digit", minute: "2-digit", hour12: false });
+  const st = { ver: true, estados: new Set(Object.keys(ESTADOS)), q: "", datos: null, ruta: null, fecha: hoyLima(), recorridos: null, rutaId: null };
   let reloj = null;
   const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -46,7 +49,7 @@
     // estela: el recorrido de la última hora de cada vendedor (los puntos que guardó el servidor), para ver hacia dónde se mueve
     mapa.getSource("gps-estela").setData({ type: "FeatureCollection", features: lista.filter((x) => (x.estela || []).length > 1).map((x) => ({
       type: "Feature", properties: { e: x.estado }, geometry: { type: "LineString", coordinates: [...x.estela, [x.lng, x.lat]] } })) });
-    ["gps-vivo-pts", "gps-vivo-nom", "gps-ruta-linea", "gps-estela-linea"].forEach((id) => mapa.setLayoutProperty(id, "visibility", st.ver ? "visible" : "none"));
+    ["gps-vivo-pts", "gps-vivo-nom", "gps-ruta-linea", "gps-ruta-pts", "gps-ruta-hora", "gps-estela-linea"].forEach((id) => mapa.setLayoutProperty(id, "visibility", st.ver ? "visible" : "none"));
     // contadores: activos (reportan), en zona, fuera de zona, desconectados (ya reportaban y llevan más de 15 min sin hacerlo);
     // los que aún no conectan Traccar van aparte en la línea de estado, para no inflar los desconectados
     const v = (st.datos && st.datos.vendedores) || [], sin = (st.datos && st.datos.sin_reporte) || [];
@@ -61,18 +64,22 @@
     try {
       st.datos = await rpc("gps_live", {});
       pintar();
+      if (st.fecha === hoyLima()) leerRecorridos();
     } catch (e) {
       const msg = document.getElementById("gps-estado");
       if (msg) msg.textContent = "No se pudo leer el rastreo (" + e.message + "); se reintenta en 30 segundos.";
     }
   }
 
-  async function verRuta(id) {
+  async function verRuta(id, fecha) {
     try {
-      const r = await rpc("gps_history", { p_device: id });
+      const r = await rpc("gps_history", { p_device: id, p_fecha: fecha || hoyLima() });
       const pts = r.puntos || [];
+      const punto = (p, k) => ({ type: "Feature", properties: { k, h: hora(p.t) }, geometry: { type: "Point", coordinates: [p.lng, p.lat] } });
       st.ruta = { type: "FeatureCollection", features: pts.length > 1 ? [{ type: "Feature", properties: { n: r.nombre },
-        geometry: { type: "LineString", coordinates: pts.map((p) => [p.lng, p.lat]) } }] : [] };
+        geometry: { type: "LineString", coordinates: pts.map((p) => [p.lng, p.lat]) } }, punto(pts[0], "ini"), punto(pts[pts.length - 1], "fin")] : [] };
+      st.rutaId = pts.length > 1 ? id : null;
+      pintarRecorridos();
       pintar();
       if (pts.length > 1) {
         const b = pts.reduce((a, p) => [[Math.min(a[0][0], p.lng), Math.min(a[0][1], p.lat)], [Math.max(a[1][0], p.lng), Math.max(a[1][1], p.lat)]],
@@ -81,6 +88,36 @@
       }
       return pts.length;
     } catch (e) { return -1; }
+  }
+
+  async function leerRecorridos() {
+    try {
+      const r = await rpc("gps_recorridos", { p_fecha: st.fecha });
+      st.recorridos = (r.recorridos || []).sort((a, b) => parseFloat(b.km) - parseFloat(a.km) || String(a.nombre).localeCompare(b.nombre));
+    } catch (e) { st.recorridos = "error"; }
+    pintarRecorridos();
+  }
+
+  function pintarRecorridos() {
+    const caja = document.getElementById("gps-recorridos");
+    if (!caja) return;
+    caja.textContent = "";
+    if (st.recorridos === null) { caja.append(el("div", "cm-nota", "Cargando…")); return; }
+    if (st.recorridos === "error") { caja.append(el("div", "cm-nota", "No se pudieron leer los recorridos; se reintenta solo.")); return; }
+    if (!st.recorridos.length) { caja.append(el("div", "cm-nota", "Nadie tiene recorrido guardado ese día.")); return; }
+    caja.append(el("div", "cm-nota", `${st.recorridos.length} con recorrido · de más a menos km · clic para dibujarlo`));
+    for (const x of st.recorridos) {
+      const b = el("button", "gps-rec"); b.type = "button";
+      b.setAttribute("aria-pressed", String(st.rutaId === x.id));
+      b.append(el("b", null, x.nombre),
+        el("span", "gps-sub", `${x.supervisor || x.canal || ""} · ${parseFloat(x.km).toLocaleString("en-US", { minimumFractionDigits: 1 })} km · ${hora(x.desde)} a ${hora(x.hasta)}`));
+      b.addEventListener("click", async () => {
+        if (st.rutaId === x.id) { st.ruta = null; st.rutaId = null; pintar(); pintarRecorridos(); return; }
+        const n = await verRuta(x.id, st.fecha);
+        if (n < 2) { b.lastChild.textContent = n < 0 ? "No se pudo cargar" : "Sin recorrido ese día"; }
+      });
+      caja.append(b);
+    }
   }
 
   function ficha(x) {
@@ -93,7 +130,7 @@
       <div>${x.en_zona ? "Dentro de su zona" : "Fuera de su zona"}${x.zona === "red" ? " (sin zona asignada: cuenta la red)" : ""}${x.plano ? " · plano " + esc(x.plano) : ""}</div>`;
     const b = el("button", "gps-btn", "Ver ruta de hoy");
     b.type = "button";
-    b.addEventListener("click", async () => { b.textContent = "Cargando…"; const n = await verRuta(x.id); b.textContent = n < 0 ? "No se pudo cargar" : n < 2 ? "Sin recorrido hoy" : `Ruta de hoy · ${n} puntos`; });
+    b.addEventListener("click", async () => { b.textContent = "Cargando…"; const n = await verRuta(x.id, hoyLima()); b.textContent = n < 0 ? "No se pudo cargar" : n < 2 ? "Sin recorrido hoy" : `Ruta de hoy · ${n} puntos`; });
     div.append(b);
     return div;
   }
@@ -151,6 +188,16 @@
       if (x) { mapa.flyTo({ center: [x.lng, x.lat], zoom: 16 }); new maplibregl.Popup({ offset: 10 }).setLngLat([x.lng, x.lat]).setDOMContent(ficha(x)).addTo(mapa); }
     });
     s.append(q);
+    const rec = el("div", "gps-dia");
+    rec.append(el("h3", null, "Recorridos por día"));
+    const f = el("input", "gps-fecha"); f.type = "date"; f.value = st.fecha; f.max = hoyLima(); f.min = "2026-12-10";
+    f.addEventListener("change", () => {
+      if (!f.value) return;
+      st.fecha = f.value; st.recorridos = null; st.ruta = null; st.rutaId = null; pintar(); leerRecorridos();
+    });
+    const lista = el("div", "gps-rec-lista"); lista.id = "gps-recorridos";
+    rec.append(f, lista);
+    s.append(rec);
     const cfg = el("button", "gps-btn gps-cfg", "Configurar app vendedor"); cfg.type = "button"; cfg.addEventListener("click", modalConfig);
     s.append(cfg, el("div", "cm-nota", "Cargando…"));
     s.lastChild.id = "gps-estado";
@@ -165,6 +212,11 @@
     mapa.addLayer({ id: "gps-estela-linea", type: "line", source: "gps-estela", layout: { "line-cap": "round", "line-join": "round" }, paint: {
       "line-color": ["match", ["get", "e"], ...Object.entries(ESTADOS).flatMap(([k, [c]]) => [k, c]), "#999"], "line-width": 2.5, "line-opacity": 0.6 } });
     mapa.addLayer({ id: "gps-ruta-linea", type: "line", source: "gps-ruta", paint: { "line-color": "#FFFFFF", "line-width": 3, "line-opacity": 0.85, "line-dasharray": [2, 1] } });
+    mapa.addLayer({ id: "gps-ruta-pts", type: "circle", source: "gps-ruta", filter: ["==", ["geometry-type"], "Point"], paint: {
+      "circle-radius": 7, "circle-color": ["match", ["get", "k"], "ini", "#22C55E", "#F8C32C"], "circle-stroke-color": "#0d0c22", "circle-stroke-width": 2 } });
+    mapa.addLayer({ id: "gps-ruta-hora", type: "symbol", source: "gps-ruta", filter: ["==", ["geometry-type"], "Point"], layout: {
+      "text-field": ["concat", ["match", ["get", "k"], "ini", "Inicio ", "Fin "], ["get", "h"]], "text-font": ["Montserrat SemiBold", "Open Sans Bold", "Noto Sans Regular"],
+      "text-size": 11, "text-offset": [0, -1.4], "text-anchor": "bottom" }, paint: { "text-color": "#FFFFFF", "text-halo-color": "#0d0c22", "text-halo-width": 1.6 } });
     mapa.addLayer({ id: "gps-vivo-pts", type: "circle", source: "gps-vivo", paint: {
       "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 6, 14, 9, 17, 12],
       "circle-color": ["match", ["get", "e"], ...Object.entries(ESTADOS).flatMap(([k, [c]]) => [k, c]), "#999"],
@@ -191,7 +243,7 @@
     };
     const espera = setInterval(() => {
       if (!document.querySelector(".cm-panel") || typeof mapa === "undefined" || !mapa) return;
-      if (!document.querySelector(".gps-panel")) panel();
+      if (!document.querySelector(".gps-panel")) { panel(); leerRecorridos(); }
       intentarCapas();
       if (capasListas) clearInterval(espera);
     }, 1000);
