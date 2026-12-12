@@ -58,7 +58,7 @@ function aB64(u8) { return btoa(String.fromCharCode(...u8)); }
 const GUARDADO = "alcanzaaz_sesion";
 function leerSesion() { try { return JSON.parse(localStorage.getItem(GUARDADO)); } catch (e) { return null; } }
 function guardarSesion(s) { try { localStorage.setItem(GUARDADO, JSON.stringify(s)); } catch (e) { /* sin almacenamiento: se pide cada vez */ } }
-function salir() { try { localStorage.removeItem(GUARDADO); } catch (e) { /* nada que borrar */ } lado.replaceChildren(); document.getElementById("salir").hidden = true; llaveActual = null; document.body.classList.remove("en-tablero"); const bt = document.getElementById("btn-tablero"); if (bt) bt.remove(); const bm = document.getElementById("btn-mapa"); if (bm) bm.remove(); document.body.classList.remove("en-mapa"); const ac = document.getElementById("actualizado"); if (ac) ac.remove(); const bz = document.getElementById("buzon-btn"); if (bz) bz.remove(); panelCache = null; login(); }
+function salir() { try { localStorage.removeItem(GUARDADO); } catch (e) { /* nada que borrar */ } lado.replaceChildren(); document.getElementById("salir").hidden = true; llaveActual = null; document.body.classList.remove("en-tablero"); const bt = document.getElementById("btn-tablero"); if (bt) bt.remove(); const bm = document.getElementById("btn-mapa"); if (bm) bm.remove(); document.body.classList.remove("en-mapa"); const ac = document.getElementById("actualizado"); if (ac) ac.remove(); const bz = document.getElementById("buzon-btn"); if (bz) bz.remove(); panelCache = null; convocatoriaCache = null; const im = document.getElementById("inv-modal"); if (im) im.remove(); login(); }
 
 // la llave sale del usuario y la clave; el archivo se llama con su SHA-256 (igual que el script que publica)
 async function llaveDe(usuario, clave) {
@@ -484,11 +484,13 @@ function vistaEquipo(d) {
         const lista = ordenarGrupos(d.supervisores.filter(s => !filtro || s.jefe === filtro), orden.value);
         vista = tarjetasGrupo(d, lista, s => s.supervisor, s => (conJefes && !filtro ? "Jefatura de " + s.jefe + " · " : "") + s.vendedores + " vendedores",
           "Ver su equipo", nombre => pintar("vendedor", nombre));
-      } else if (clave === "adherencia" || clave === "consultas" || clave === "traccar") {
+      } else if (clave === "adherencia" || clave === "consultas" || clave === "traccar" || clave === "convocatoria") {
         vista = el("div", "vacio", "Cargando…");
-        const pedir = forzar => (clave === "traccar" ? leerTraccar(d, forzar) : leerPanel(d, forzar)).then(p => {
+        const leer = clave === "traccar" ? leerTraccar : clave === "convocatoria" ? leerConvocatoria : leerPanel;
+        const pedir = forzar => leer(d, forzar).then(p => {
           if (actual !== clave) return;
           caja.replaceChildren(!p ? el("div", "vacio", "No pudimos cargar la información. Intenta en un momento.")
+            : clave === "convocatoria" ? vistaConvocatoria(d, p, () => pedir(true))
             : clave === "adherencia" ? vistaAdherencia(d, p, () => pedir(true))
             : clave === "traccar" ? vistaAdherencia(d, p, () => pedir(true), true) : vistaConsultas(d, p, () => pedir(true)));
         });
@@ -505,7 +507,8 @@ function vistaEquipo(d) {
     filtroChip.addEventListener("click", () => pintar(actual));
     orden.addEventListener("change", () => pintar(actual, filtroActual));
     const opciones = (conJefes ? [["jefe", "Por jefe"]] : []).concat([["supervisor", "Por supervisor"], ["vendedor", "Por vendedor"]])
-      .concat(d.lector || d.equipo ? [["adherencia", "Adherencia"], ["traccar", "Traccar"], ["consultas", "Consultas"]] : []);
+      .concat(d.lector || d.equipo ? [["adherencia", "Adherencia"], ["traccar", "Traccar"], ["consultas", "Consultas"]] : [])
+      .concat(d.convocatoria ? [["convocatoria", "Convocatoria"]] : []);
     for (const [k, txt] of opciones) {
       const b = el("button", null, txt);
       b.type = "button";
@@ -734,6 +737,7 @@ function mostrar(d, ops) {
   document.body.classList.remove("en-login");
   document.body.classList.remove("en-tablero");
   if (!(ops && ops.sinRegistro)) registrarIngreso(d);
+  invitacion(d);
   if (d.solo_tablero) {   // jefe sin vendedores en el padrón de cuotas (p. ej. Call center y CCI): entra directo a su tablero
     botonTablero(d);
     document.body.classList.add("en-tablero");
@@ -1165,6 +1169,92 @@ function td(contenido, cls) {
   const c = el("td", cls || null);
   if (contenido instanceof Node) c.append(contenido); else c.textContent = String(contenido);
   return c;
+}
+
+// ------------------------------------------------------------------------------------- convocatorias (11.12.2026)
+// El invitado ve la invitación al entrar hasta que responde "Asistiré" o "No podré asistir" (Supabase guarda la respuesta;
+// vale la última). Gerencia ve las respuestas de todos los invitados; cada jefe, las de su equipo.
+async function invitacion(d) {
+  const inv = d.invitacion;
+  if (!inv || !d.yo || !d.buzon || Date.now() > Date.parse(inv.hasta) || document.getElementById("inv-modal")) return;
+  const ya = await llamarBuzon(d, "mi_convocatoria", { p_usuario: d.yo.usuario, p_firma: d.yo.firma, p_evento: inv.id });
+  if (ya === "asiste" || ya === "no_asiste" || document.getElementById("inv-modal")) return;
+  const fondo = el("div", "modal inv-modal");
+  fondo.id = "inv-modal";
+  const caja = el("div", "modal-caja inv-caja");
+  const fin = () => fondo.remove();
+  const cab = el("div", "inv-cab");
+  cab.append(icono("trofeo"), el("h3", null, inv.titulo));
+  const datos = el("div", "inv-datos");
+  for (const [k, v] of [["Cuándo", inv.cuando], ["Dónde", inv.donde], ["Modalidad", inv.modo]]) {
+    const f = el("div", "inv-dato");
+    f.append(el("span", null, k), el("b", null, v));
+    datos.append(f);
+  }
+  const estado = el("div", "inv-estado");
+  const botones = el("div", "inv-botones");
+  const responder = async resp => {
+    for (const b of botones.querySelectorAll("button")) b.disabled = true;
+    const ok = await llamarBuzon(d, "responder_convocatoria", { p_usuario: d.yo.usuario, p_firma: d.yo.firma, p_evento: inv.id,
+      p_respuesta: resp, p_dispositivo: esCelular() ? "celular" : "computadora" });
+    if (ok !== true) {
+      estado.textContent = "No pudimos guardar tu respuesta. Revisa tu conexión e inténtalo otra vez.";
+      for (const b of botones.querySelectorAll("button")) b.disabled = false;
+      return;
+    }
+    estado.className = "inv-estado ok";
+    estado.textContent = resp === "asiste" ? "¡Listo! Confirmaste tu asistencia. Te esperamos." : "Gracias por avisarnos.";
+    const c = el("button", "inv-si", "Cerrar");
+    c.type = "button";
+    c.addEventListener("click", fin);
+    botones.replaceChildren(c);
+  };
+  const boton = (cls, txt, fn) => { const b = el("button", cls, txt); b.type = "button"; b.addEventListener("click", fn); return b; };
+  botones.append(boton("inv-si", "Asistiré", () => responder("asiste")), boton("inv-no", "No podré asistir", () => responder("no_asiste")),
+    boton("inv-luego", "Responder después", fin));
+  caja.append(cab, el("p", "inv-msj", inv.mensaje), datos, botones, estado);
+  fondo.append(caja);
+  document.body.append(fondo);
+}
+
+let convocatoriaCache = null;
+async function leerConvocatoria(d, forzar) {
+  if (!d.convocatoria) return null;
+  if (!convocatoriaCache || forzar) convocatoriaCache = d.lector
+    ? await llamarBuzon(d, "leer_convocatoria", { p_evento: d.convocatoria.id, p_token: d.lector })
+    : d.equipo ? await llamarBuzon(d, "leer_convocatoria", { p_evento: d.convocatoria.id, p_usuarios: d.equipo.usuarios, p_firma: d.equipo.firma }) : null;
+  return convocatoriaCache;
+}
+
+function vistaConvocatoria(d, p, alActualizar) {
+  const caja = el("div", "conv");
+  const resp = new Map((p.respuestas || []).map(r => [r.usuario, r]));
+  const texto = r => !r ? "Sin respuesta" : r.respuesta === "asiste" ? "Asistirá" : "No podrá";
+  const lista = d.convocatoria.invitados.map(i => ({ ...i, r: resp.get(i.usuario) }));
+  const resumen = el("div", "conv-resumen");
+  for (const modo of [...new Set(lista.map(i => i.modo))]) {
+    const g = lista.filter(i => i.modo === modo);
+    const n = t => g.filter(i => texto(i.r) === t).length;
+    const tarjeta = el("div", "conv-tarjeta");
+    tarjeta.append(el("b", null, modo + " · " + g.length + " invitados"),
+      el("span", "conv-si", n("Asistirá") + " asistirán"), el("span", "conv-no", n("No podrá") + " no podrán"), el("span", "conv-pend", n("Sin respuesta") + " sin respuesta"));
+    resumen.append(tarjeta);
+  }
+  const orden = { "Sin respuesta": 0, "No podrá": 1, "Asistirá": 2 };
+  lista.sort((a, b) => a.modo.localeCompare(b.modo) || orden[texto(a.r)] - orden[texto(b.r)] || a.nombre.localeCompare(b.nombre));
+  const filas = lista.map(i => {
+    const f = el("tr");
+    const t = texto(i.r);
+    f.append(td(i.nombre), td(i.tipo), td(i.supervisor), td(i.jefe), td(i.modo),
+      td(t, t === "Asistirá" ? "conv-si" : t === "No podrá" ? "conv-no" : "conv-pend"), td(i.r ? fmtFecha(i.r.creado) : "—"));
+    return f;
+  });
+  const act = el("button", "avs-ver", "Actualizar");
+  act.type = "button";
+  act.addEventListener("click", alActualizar);
+  caja.append(el("div", "nota", d.convocatoria.titulo + ". Respuestas desde la web AlcanZAAZ; hora de Lima."), resumen,
+    tablaSimple([["Invitado"], ["Tipo"], ["Supervisor"], ["Jefe"], ["Modalidad"], ["Respuesta"], ["Fecha"]], filas), act);
+  return caja;
 }
 
 function vistaAdherencia(d, p, alActualizar, traccar) {

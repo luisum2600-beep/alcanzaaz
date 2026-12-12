@@ -190,6 +190,31 @@
   .modal-caja .cerrar { display: block; width: 100%; margin-top: 12px; font: inherit; font-weight: 900; padding: 12px; border: 0; border-radius: 14px;
                         background: var(--amarillo); color: var(--noche); cursor: pointer; }
 
+  /* convocatoria (11.12.2026) */
+  .inv-modal { align-items: center; z-index: 30; }
+  .inv-caja { border-radius: 22px; border: 2px solid var(--amarillo); padding: 20px 18px; width: calc(100% - 24px); max-width: 460px; margin: 12px; box-sizing: border-box; }
+  .inv-cab { display: flex; align-items: center; gap: 10px; color: var(--amarillo); }
+  .inv-cab svg { width: 34px; height: 34px; fill: var(--amarillo); flex: none; }
+  .inv-cab h3 { margin: 0; font-size: 21px; font-weight: 900; font-style: italic; line-height: 1.15; }
+  .inv-msj { margin: 12px 0; font-size: 15px; line-height: 1.4; }
+  .inv-datos { display: grid; gap: 8px; margin: 12px 0 16px; }
+  .inv-dato { display: flex; flex-direction: column; background: rgba(255, 255, 255, .06); border-radius: 12px; padding: 9px 12px; }
+  .inv-dato span { font-size: 12px; opacity: .75; }
+  .inv-dato b { font-size: 15px; }
+  .inv-botones { display: grid; gap: 8px; }
+  .inv-botones button { font: inherit; font-weight: 900; font-size: 16px; padding: 13px; border-radius: 14px; cursor: pointer; border: 0; }
+  .inv-botones button:disabled { opacity: .5; cursor: default; }
+  .inv-si { background: var(--amarillo); color: var(--noche); }
+  .inv-no { background: transparent; color: #fff; border: 2px solid rgba(255, 255, 255, .45) !important; }
+  .inv-luego { background: transparent; color: rgba(255, 255, 255, .7); font-weight: 700 !important; font-size: 14px !important; }
+  .inv-estado { margin-top: 10px; font-size: 14px; color: #FFB4A8; }
+  .inv-estado.ok { color: var(--amarillo); font-weight: 900; }
+  .conv-resumen { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin: 10px 0; }
+  .conv-tarjeta { display: flex; flex-direction: column; gap: 3px; padding: 12px; border-radius: 14px; background: rgba(255, 255, 255, .06); }
+  .conv-si { color: #7BE0A0; font-weight: 700; }
+  .conv-no { color: #FF8A80; font-weight: 700; }
+  .conv-pend { color: #C9C6E8; }
+
   /* ingreso */
   .login { margin: 8vh auto 0; width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 12px; }
   .login-titulo { display: flex; align-items: center; gap: 10px; font-size: 30px; font-weight: 900; font-style: italic; }
@@ -1073,7 +1098,7 @@
   <div class="der"><button id="salir" class="salir-top" hidden>Salir</button></div>
 </header>
 <div class="marco"><main id="app"><div class="vacio">Cargando tu partida…</div></main><aside id="lado"></aside></div>
-<script src="app.js?v=4608bb3e7a" defer></script>
+<script src="app.js?v=6863c3ba26" defer></script>
 <script src="panel.js?v=5dcd0bc105" defer></script>
 </body>
 </html>
