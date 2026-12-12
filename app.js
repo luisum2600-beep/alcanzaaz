@@ -1581,7 +1581,10 @@ function bloqueUbicacion(d) {
     manual.append(el("summary", null, "¿El botón no funcionó? Llénalo a mano"));
     const cod = el("div", "ub-codigo"); cod.append(el("span", null, "Identificador (tu DNI): "), el("b", null, d.gps.codigo), copiar(d.gps.codigo, "Copiar DNI"));
     const url = el("div", "ub-url"); url.append(el("span", null, "URL del servidor: "), el("code", null, d.gps.url), copiar(d.gps.url, "Copiar URL"));
-    manual.append(cod, url, el("p", null, "Precisión media · Intervalo 180 · Distancia 100 · Heartbeat (latido) 300 · Detección de parada (Stop detection) apagada."));
+    const lnk = el("div", "ub-url");
+    const enlaceWsp = location.origin + location.pathname.replace(/[^/]*$/, "") + "configurar.html?id=" + d.gps.codigo;
+    lnk.append(el("span", null, "Enlace para abrirlo desde otro celular o WhatsApp: "), copiar(enlaceWsp, "Copiar enlace de configuración"));
+    manual.append(cod, url, lnk, el("p", null, "Precisión media · Intervalo 180 · Distancia 100 · Heartbeat (latido) 300 · Detección de parada (Stop detection) apagada."));
     pasos.append(
       paso(1, "Instala Traccar Client", "Es gratis. Si ya la tienes, pasa al paso 2.", ios ? "Abrir App Store" : "Abrir Play Store", tienda),
       paso(2, "Configúrala con un toque", "Se abre Traccar y te pregunta si aplicas la configuración: toca Aceptar (OK).", "Configurar mi Traccar", enlace(`config?${ajustes}`)),
