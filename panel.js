@@ -57,9 +57,9 @@
       return { dim: dims[v], tv, ti, e, z: zona(g), d: B.distritos[d] || "Sin dato", t: B.tarifas[t] === "SIN DATO" ? "Sin plan aún (por instalar)" : B.tarifas[t], o: B.origenes[o], red: p ? "Pangea" : "Fiberlux", c,
                vm: mk(a.y, a.m), vd: a.d, vh: a.h, vmin: a.h * 60 + a.mi, vw: dow(mk(a.y, a.m), a.d), iw: b ? dow(mk(b.y, b.m), b.d) : null, im: b ? mk(b.y, b.m) : null, idd: b ? b.d : null, ih: b ? b.h : null, imin: b ? b.h * 60 + b.mi : null };
     });
-    const pre = (B.pre || []).map(([v, tr, ev, ec, sc, fi, mo, cl, tval, tobs, xe, tcu = -1, tci = -1, tin = -1, rp = 0, rg = 0, g = -1]) => {
+    const pre = (B.pre || []).map(([v, tr, ev, ec, sc, fi, mo, cl, tval, tobs, xe, tcu = -1, tci = -1, tin = -1, rp = 0, rg = 0, g = -1, va = 0, oi = 0]) => {
       const a = fh(tr);
-      return { dim: dims[v], z: zona(g), tr, ev, ec, sc, fi, tcu, tci, tin, rp, rg, mo: (B.motivos_pre || [])[mo] || "", gm: (B.grupos_mo || [])[mo] || "", xe: (B.excepciones_pre || [])[xe] || "", gx: (B.grupos_ex || [])[xe] || "", cl, tval, tobs, vm: mk(a.y, a.m), vd: a.d, vh: a.h, vmin: a.h * 60 + a.mi, vw: dow(mk(a.y, a.m), a.d) };
+      return { dim: dims[v], z: zona(g), tr, ev, ec, sc, fi, tcu, tci, tin, rp, rg, va, oi, mo: (B.motivos_pre || [])[mo] || "", gm: (B.grupos_mo || [])[mo] || "", xe: (B.excepciones_pre || [])[xe] || "", gx: (B.grupos_ex || [])[xe] || "", cl, tval, tobs, vm: mk(a.y, a.m), vd: a.d, vh: a.h, vmin: a.h * 60 + a.mi, vw: dow(mk(a.y, a.m), a.d) };
     });
     const mesesPre = [...new Set(pre.map(f => f.vm))].sort();
     return { B, dims, filas, pre, mesesPre, ci: fh(B.corte_inst), cv: fh(B.corte_venta), cp: B.corte_pre !== undefined ? fh(B.corte_pre) : null };
@@ -1914,6 +1914,74 @@
   const tPaso = (p, ok, medio) => p === null || !isFinite(p) ? "" : p >= ok ? "ok" : p >= medio ? "medio" : "mal";
   const tRech = p => p === null ? "" : p <= 0.25 ? "ok" : p <= 0.35 ? "medio" : "mal";
   const tInst = p => p === null ? "" : p >= 0.65 ? "ok" : p >= 0.55 ? "medio" : "mal";
+  // ---------------------------------------------------------------- rechazos y observaciones: selector de vistas y validación con IA
+  const CANALES_IA = ["Call center", "CCI", "Verticales"];  // la IA solo valida en estos canales; Campo y Dealer siempre pasan por una persona
+  function selectorEmb(vista) {
+    const sel = c("div", "pn-chips pn-vistas");
+    for (const [k, txt] of [["rech", "Por qué se rechaza"], ["obs", "Por qué se observa"], ["exc", "Excepciones"], ["ia", "Validación con IA"]]) {
+      const b = c("button", vista === k ? "on" : "", txt); b.type = "button";
+      b.addEventListener("click", () => { S.vistaEmb = k; pintar(); });
+      sel.append(b);
+    }
+    return sel;
+  }
+  function cuerpoIA(cuerpo, base, INF, GR, selector) {
+    const baseIA = base.filter(f => CANALES_IA.includes(f.dim.canal));
+    if (!baseIA.length) { cuerpo.append(selector, c("div", "vacio", "La IA solo valida Call center, CCI y Verticales: no hay preventas de esos canales con estos filtros.")); return; }
+    const motIA = X.B.motivos_ia || [];
+    const cnt = (l, fn) => l.filter(fn).length;
+    const esIA = f => f.va === 1, validada = f => f.va > 0, obsIA = f => f.oi > 0, obsGen = f => f.mo && !INF.has(f.mo), gmOf = f => f.gm || "Otros";
+    const enRev = l => cnt(l, f => f.ev === 1 || f.ev === 2);
+    const quien = l => [cnt(l, esIA), cnt(l, validada)];
+    const porMot = motIA.map((m, i) => [m, i, cnt(baseIA, f => f.oi & (1 << i))]).filter(x => x[2]).sort((a, b) => b[2] - a[2]);
+    const fnMot = i => l => [cnt(l, f => f.oi & (1 << i)), l.length];
+    const grs = GR.filter(g => base.some(f => obsGen(f) && gmOf(f) === g));
+    const vi = ["quien", "ia", "gen"].includes(S.vistaIA) ? S.vistaIA : "quien";
+    const VISI = {
+      quien: { lista: baseIA, pr: { nombre: "Aprobadas por la IA", color: "#1F9BB0", den: "Validadas", fn: quien }, bajoBueno: false,
+        partes: CANALES_IA.map(ca => ({ nombre: ca, fn: l => quien(l.filter(f => f.dim.canal === ca)) })),
+        detalle: [{ nombre: "Aprobadas por la IA, sobre las validadas", fn: quien, hijos: CANALES_IA.map(ca => ({ nombre: ca, fn: l => quien(l.filter(f => f.dim.canal === ca)) })) }],
+        nomDet: "Canal", casos: "Validadas", titDet: "Cuánto aprueba la IA, por canal", pend: null,
+        tit: "Validadas que aprobó la IA (sin una persona)" },
+      ia: { lista: baseIA, pr: { nombre: "Observadas por la IA", color: "#E09B00", den: "Preventas", fn: l => [cnt(l, obsIA), l.length] }, bajoBueno: true,
+        partes: porMot.slice(0, 5).map(([m, i]) => ({ nombre: m, fn: fnMot(i) })), detalle: porMot.map(([m, i]) => ({ nombre: m, fn: fnMot(i) })),
+        nomDet: "Motivo de la IA", casos: "Observadas por la IA", titDet: "Por qué observa la IA", pend: enRev,
+        tit: "Preventas que la IA observa" },
+      gen: { lista: base, pr: { nombre: "Con observación", color: "#C0392B", den: "Preventas", fn: l => [cnt(l, obsGen), l.length] }, bajoBueno: true,
+        partes: grs.map(g => ({ nombre: g, fn: l => [cnt(l, f => obsGen(f) && gmOf(f) === g), l.length] })),
+        detalle: grs.map(g => ({ nombre: g, fn: l => [cnt(l, f => obsGen(f) && gmOf(f) === g), l.length],
+          hijos: [...new Set(base.filter(f => obsGen(f) && gmOf(f) === g).map(f => f.mo))].map(m => ({ nombre: m, fn: l => [cnt(l, f => obsGen(f) && f.mo === m), l.length] })) })),
+        nomDet: "Motivo", casos: "Observadas", titDet: "Por qué se observa, la IA y las validadoras", pend: enRev,
+        tit: "Preventas con alguna observación (IA o validadora)" } }[vi];
+    const selV = c("div", "pn-chips pn-vistas");
+    for (const [k, txt] of [["quien", "Quién valida"], ["ia", "Motivos de la IA"], ["gen", "Motivos en general"]]) {
+      const bt = c("button", vi === k ? "on" : "", txt); bt.type = "button";
+      bt.addEventListener("click", () => { S.vistaIA = k; pintar(); });
+      selV.append(bt);
+    }
+    const [aI, vI] = quien(baseIA), nObs = cnt(baseIA, obsIA);
+    const kp = c("div", "pn-kpis");
+    kp.append(kpi("Aprobadas por la IA", pc(vI ? aI / vI : null), n0(aI) + " de " + n0(vI) + " validadas"),
+      kpi("Aprobadas por una persona", pc(vI ? (vI - aI) / vI : null), n0(vI - aI) + " validadas"),
+      kpi("Observadas por la IA", n0(nObs), pc(baseIA.length ? nObs / baseIA.length : null) + " de las preventas"));
+    const ct = X.cp;
+    const TD = tendencia({ lista: VISI.lista, dia: f => [f.vm, f.vd], corte: ct ? [mk(ct.y, ct.m), ct.d] : null, principal: VISI.pr, bajoBueno: VISI.bajoBueno, den: VISI.pr.den,
+      partes: VISI.partes, txtPartes: vi === "quien" ? "por canal" : "cada motivo sobre las preventas", pendientes: VISI.pend, txtPend: "preventas en revisión",
+      detalle: VISI.detalle, nomDetalle: VISI.nomDet, casosDetalle: VISI.casos, tituloDetalle: VISI.titDet,
+      notaDetalle: "Cada fila: el % sobre " + VISI.pr.den.toLowerCase() + " en ese periodo. Rojo: peor que el promedio de esa fila; verde: mejor. Mira qué fila viene creciendo de un periodo al siguiente. Haz clic en un canal, jefe, supervisor o vendedor en la tabla de arriba para ver solo lo suyo." });
+    if (vi === "ia" && porMot.length) TD.leer.push(["Motivo principal de la IA: ", { b: porMot[0][0] + " (" + n0(porMot[0][2]) + ", " + pc(porMot[0][2] / Math.max(1, nObs)) + " de lo que observa)" }, "."]);
+    if (vi === "quien") TD.leer.push(["La IA solo valida Call center, CCI y Verticales; Campo y Dealer siempre pasan por una validadora, por eso no entran en esta vista."]);
+    const msP = S.meses.filter(m => X.mesesPre.includes(m));
+    const perP = rangoTxt() ? " · " + rangoTxt() : msP.length > 1 ? " · preventas de " + MESC[parte(msP[0])[1]].toLowerCase() + " a " + MESC[parte(msP[msP.length - 1])[1]].toLowerCase() : msP.length ? " · preventas de " + nombreMes(msP[0]).toLowerCase() : "";
+    const porP = " por " + NOM_T[TD.gr][0];
+    const ctrl = c("div", "pn-ctrl"); ctrl.append(selector, selV, selGrupo());
+    cuerpo.append(kp, conclusiones("Cómo viene: " + VISI.tit.toLowerCase() + porP, TD.leer),
+      tarjeta(cap(VISI.tit.toLowerCase()) + porP + perP, [ctrl, TD.graf], TD.nota + (VISI.pend ? " Un periodo se lee cuando menos del 10% de sus preventas sigue en revisión." : "") + " La IA es el usuario automático del SIG; las observaciones de la IA se clasifican por lo que escribe en su comentario."),
+      ...(TD.grafPartes ? [tarjeta((vi === "quien" ? "Por canal" : "Cada motivo") + porP, TD.grafPartes, vi === "quien" ? "Cada línea: % de las validadas de ese canal que aprobó la IA." : "Cada línea: preventas con ese motivo sobre las preventas del periodo (hasta los cinco motivos más frecuentes en la IA).")] : []),
+      tarjeta(cap(VISI.tit.toLowerCase()) + porP + " · " + nomCol().toLowerCase(), [TD.botP, TD.tabla], TD.notaT + " Haz clic en un nombre para ver abajo sus motivos."),
+      tarjeta(TD.titDet, [TD.selQ(), TD.tbDet], TD.notaDet));
+  }
+
   function pagEmbudo(cuerpo) {
     if (!X.pre.length) { cuerpo.append(c("div", "vacio", "Aún no hay datos de la mesa de validación. Pega el archivo en Info ZaaZ/Preevaluaciones.")); return; }
     if (!esJer()) S.seg = "canal";
@@ -1960,6 +2028,7 @@
     const INF = new Set(["Rechazo automático: el cliente no firmó", "El cliente no firmó el contrato", "Rechazada sin motivo anotado", "Espera la firma del cliente"]);
     const GR = ["Cliente no completó", "Llenado y documentos", "Duplicados y coincidencias", "Política y riesgo", "Sin motivo anotado", "Otros"];
     const vista = S.vistaEmb === "embudo" || !S.vistaEmb ? "rech" : S.vistaEmb;  // el embudo vive en Proceso de punta a punta
+    if (vista === "ia") { cuerpoIA(cuerpo, base, INF, GR, selectorEmb(vista)); return; }
     const GX = ["Recibo de servicio", "Dirección con cliente activo o deuda", "Firma e identidad", "Servicio adicional", "Cobertura y vivienda", "Otros"];
     const conExc = l => l.filter(f => f.xe);
     const delGrupo = (l, g) => vista === "rech" ? l.filter(f => f.ev === 3 && (f.gm || "Sin motivo anotado") === g).length
@@ -2011,12 +2080,7 @@
       : [[{ t: nomCol(), cls: "izq", rows: 2 }, { t: "Preventas", cls: "st", rows: 2 }, { t: vista === "rech" ? "Rechazadas" : "Con observación", rows: 2 }, { t: "%", rows: 2 },
           { t: vista === "rech" ? "Por qué se rechaza (preventas · % del total de la fila)" : "Por qué se observa, aunque después pase (preventas · % del total de la fila)", span: gruposV.length }],
          gruposV.map(g => ({ t: g }))];
-    const selector = c("div", "pn-chips pn-vistas");
-    for (const [k, txt] of [["rech", "Por qué se rechaza"], ["obs", "Por qué se observa"], ["exc", "Excepciones"]]) {
-      const b = c("button", vista === k ? "on" : "", txt); b.type = "button";
-      b.addEventListener("click", () => { S.vistaEmb = k; pintar(); });
-      selector.append(b);
-    }
+    const selector = selectorEmb(vista);
     // quién concentra más: jefe y supervisor con la tasa más alta en el grupo principal (con 30 o más ventas)
     const peorDe = (nivel, g, esRech) => {
       const m = new Map();
