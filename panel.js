@@ -1936,52 +1936,44 @@
     const porMot = motIA.map((m, i) => [m, i, cnt(baseIA, f => f.oi & (1 << i))]).filter(x => x[2]).sort((a, b) => b[2] - a[2]);
     const fnMot = i => l => [cnt(l, f => f.oi & (1 << i)), l.length];
     const grs = GR.filter(g => base.some(f => obsGen(f) && gmOf(f) === g));
-    const vi = ["quien", "ia", "gen"].includes(S.vistaIA) ? S.vistaIA : "quien";
-    const VISI = {
-      quien: { lista: baseIA, pr: { nombre: "Aprobadas por la IA", color: "#1F9BB0", den: "Validadas", fn: quien }, bajoBueno: false,
-        partes: CANALES_IA.map(ca => ({ nombre: ca, fn: l => quien(l.filter(f => f.dim.canal === ca)) })),
-        detalle: [{ nombre: "Aprobadas por la IA, sobre las validadas", fn: quien, hijos: CANALES_IA.map(ca => ({ nombre: ca, fn: l => quien(l.filter(f => f.dim.canal === ca)) })) }],
-        nomDet: "Canal", casos: "Validadas", titDet: "Cuánto aprueba la IA, por canal", pend: null,
-        tit: "Validadas que aprobó la IA (sin una persona)" },
-      ia: { lista: baseIA, pr: { nombre: "Observadas por la IA", color: "#E09B00", den: "Preventas", fn: l => [cnt(l, obsIA), l.length] }, bajoBueno: true,
-        partes: porMot.slice(0, 5).map(([m, i]) => ({ nombre: m, fn: fnMot(i) })), detalle: porMot.map(([m, i]) => ({ nombre: m, fn: fnMot(i) })),
-        nomDet: "Motivo de la IA", casos: "Observadas por la IA", titDet: "Por qué observa la IA", pend: enRev,
-        tit: "Preventas que la IA observa" },
-      gen: { lista: base, pr: { nombre: "Con observación", color: "#C0392B", den: "Preventas", fn: l => [cnt(l, obsGen), l.length] }, bajoBueno: true,
-        partes: grs.map(g => ({ nombre: g, fn: l => [cnt(l, f => obsGen(f) && gmOf(f) === g), l.length] })),
-        detalle: grs.map(g => ({ nombre: g, fn: l => [cnt(l, f => obsGen(f) && gmOf(f) === g), l.length],
-          hijos: [...new Set(base.filter(f => obsGen(f) && gmOf(f) === g).map(f => f.mo))].map(m => ({ nombre: m, fn: l => [cnt(l, f => obsGen(f) && f.mo === m), l.length] })) })),
-        nomDet: "Motivo", casos: "Observadas", titDet: "Por qué se observa, la IA y las validadoras", pend: enRev,
-        tit: "Preventas con alguna observación (IA o validadora)" } }[vi];
-    const selV = c("div", "pn-chips pn-vistas");
-    for (const [k, txt] of [["quien", "Quién valida"], ["ia", "Motivos de la IA"], ["gen", "Motivos en general"]]) {
-      const bt = c("button", vi === k ? "on" : "", txt); bt.type = "button";
-      bt.addEventListener("click", () => { S.vistaIA = k; pintar(); });
-      selV.append(bt);
-    }
+    const ct = X.cp, corte = ct ? [mk(ct.y, ct.m), ct.d] : null;
+    const ponIA = s => typeof s === "string" ? s.replace(/\bia\b/g, "IA") : s && s.b ? { ...s, b: ponIA(s.b) } : s;  // el título baja a minúsculas y "IA" pierde su forma
+    const comun = { dia: f => [f.vm, f.vd], corte, den: "Preventas", pendientes: enRev, txtPend: "preventas en revisión" };
+    // 1 · ratios: cuánto resuelve la IA y cuánto una persona
+    const TQ = tendencia({ ...comun, lista: baseIA, principal: { nombre: "Aprobadas por la IA", color: "#1F9BB0", den: "Validadas", fn: quien }, bajoBueno: false, den: "Validadas", pendientes: null,
+      partes: CANALES_IA.map(ca => ({ nombre: ca, fn: l => quien(l.filter(f => f.dim.canal === ca)) })), txtPartes: "por canal" });
+    TQ.leer.forEach((ln, i) => { TQ.leer[i] = ln.map(ponIA); });
+    TQ.leer.push(["La IA solo valida Call center, CCI y Verticales; Campo y Dealer siempre pasan por una validadora, por eso no entran en estas cifras."]);
+    // 2 · motivos por los que observa la IA
+    const TI = tendencia({ ...comun, lista: baseIA, principal: { nombre: "Observadas por la IA", color: "#E09B00", den: "Preventas", fn: l => [cnt(l, obsIA), l.length] }, bajoBueno: true,
+      partes: porMot.slice(0, 5).map(([m, i]) => ({ nombre: m, fn: fnMot(i) })), txtPartes: "cada motivo sobre las preventas",
+      detalle: porMot.map(([m, i]) => ({ nombre: m, fn: fnMot(i) })), nomDetalle: "Motivo de la IA", casosDetalle: "Observadas por la IA", tituloDetalle: "Por qué observa la IA",
+      notaDetalle: "Cada fila: el % sobre las preventas de Call center, CCI y Verticales en ese periodo. Rojo: peor que el promedio de esa fila; verde: mejor. Mira qué motivo viene creciendo." });
+    TI.leer.forEach((ln, i) => { TI.leer[i] = ln.map(ponIA); });
+    if (porMot.length) TI.leer.push(["Motivo principal de la IA: ", { b: porMot[0][0] + " (" + n0(porMot[0][2]) + ", " + pc(porMot[0][2] / Math.max(1, cnt(baseIA, obsIA))) + " de lo que observa)" }, "."]);
+    // 3 · motivos en general (IA y validadoras)
+    const TG = tendencia({ ...comun, lista: base, principal: { nombre: "Con observación", color: "#C0392B", den: "Preventas", fn: l => [cnt(l, obsGen), l.length] }, bajoBueno: true,
+      detalle: grs.map(g => ({ nombre: g, fn: l => [cnt(l, f => obsGen(f) && gmOf(f) === g), l.length],
+        hijos: [...new Set(base.filter(f => obsGen(f) && gmOf(f) === g).map(f => f.mo))].map(m => ({ nombre: m, fn: l => [cnt(l, f => obsGen(f) && f.mo === m), l.length] })) })),
+      nomDetalle: "Motivo", casosDetalle: "Observadas", tituloDetalle: "Por qué se observa, la IA y las validadoras juntas",
+      notaDetalle: "Cada fila: el % sobre las preventas de todos los canales en ese periodo. Rojo: peor que el promedio de esa fila; verde: mejor. Abre un grupo para ver sus motivos." });
     const [aI, vI] = quien(baseIA), nObs = cnt(baseIA, obsIA);
     const kp = c("div", "pn-kpis");
     kp.append(kpi("Aprobadas por la IA", pc(vI ? aI / vI : null), n0(aI) + " de " + n0(vI) + " validadas"),
       kpi("Aprobadas por una persona", pc(vI ? (vI - aI) / vI : null), n0(vI - aI) + " validadas"),
       kpi("Observadas por la IA", n0(nObs), pc(baseIA.length ? nObs / baseIA.length : null) + " de las preventas"));
-    const ct = X.cp;
-    const TD = tendencia({ lista: VISI.lista, dia: f => [f.vm, f.vd], corte: ct ? [mk(ct.y, ct.m), ct.d] : null, principal: VISI.pr, bajoBueno: VISI.bajoBueno, den: VISI.pr.den,
-      partes: VISI.partes, txtPartes: vi === "quien" ? "por canal" : "cada motivo sobre las preventas", pendientes: VISI.pend, txtPend: "preventas en revisión",
-      detalle: VISI.detalle, nomDetalle: VISI.nomDet, casosDetalle: VISI.casos, tituloDetalle: VISI.titDet,
-      notaDetalle: "Cada fila: el % sobre " + VISI.pr.den.toLowerCase() + " en ese periodo. Rojo: peor que el promedio de esa fila; verde: mejor. Mira qué fila viene creciendo de un periodo al siguiente. Haz clic en un canal, jefe, supervisor o vendedor en la tabla de arriba para ver solo lo suyo." });
-    const ponIA = s => typeof s === "string" ? s.replace(/\bia\b/g, "IA") : s && s.b ? { ...s, b: ponIA(s.b) } : s;  // el título baja a minúsculas y "IA" pierde su forma
-    TD.leer.forEach((ln, i) => { TD.leer[i] = ln.map(ponIA); });
-    if (vi === "ia" && porMot.length) TD.leer.push(["Motivo principal de la IA: ", { b: porMot[0][0] + " (" + n0(porMot[0][2]) + ", " + pc(porMot[0][2] / Math.max(1, nObs)) + " de lo que observa)" }, "."]);
-    if (vi === "quien") TD.leer.push(["La IA solo valida Call center, CCI y Verticales; Campo y Dealer siempre pasan por una validadora, por eso no entran en esta vista."]);
     const msP = S.meses.filter(m => X.mesesPre.includes(m));
     const perP = rangoTxt() ? " · " + rangoTxt() : msP.length > 1 ? " · preventas de " + MESC[parte(msP[0])[1]].toLowerCase() + " a " + MESC[parte(msP[msP.length - 1])[1]].toLowerCase() : msP.length ? " · preventas de " + nombreMes(msP[0]).toLowerCase() : "";
-    const porP = " por " + NOM_T[TD.gr][0];
-    const ctrl = c("div", "pn-ctrl"); ctrl.append(selector, selV, selGrupo());
-    cuerpo.append(kp, conclusiones("Cómo viene: " + ponIA(VISI.tit.toLowerCase()) + porP, TD.leer),
-      tarjeta(ponIA(cap(VISI.tit.toLowerCase())) + porP + perP, [ctrl, TD.graf], TD.nota + (VISI.pend ? " Un periodo se lee cuando menos del 10% de sus preventas sigue en revisión." : "") + " La IA es el usuario automático del SIG; las observaciones de la IA se clasifican por lo que escribe en su comentario."),
-      ...(TD.grafPartes ? [tarjeta((vi === "quien" ? "Por canal" : "Cada motivo") + porP, TD.grafPartes, vi === "quien" ? "Cada línea: % de las validadas de ese canal que aprobó la IA." : "Cada línea: preventas con ese motivo sobre las preventas del periodo (hasta los cinco motivos más frecuentes en la IA).")] : []),
-      tarjeta(ponIA(cap(VISI.tit.toLowerCase())) + porP + " · " + nomCol().toLowerCase(), [TD.botP, TD.tabla], TD.notaT + " Haz clic en un nombre para ver abajo sus motivos."),
-      tarjeta(TD.titDet, [TD.selQ(), TD.tbDet], TD.notaDet));
+    const porP = " por " + NOM_T[TQ.gr][0];
+    const ctrl = c("div", "pn-ctrl"); ctrl.append(selector, selGrupo());
+    cuerpo.append(kp, conclusiones("Cómo viene la IA" + porP, TQ.leer),
+      tarjeta("Validadas que aprobó la IA, sin una persona" + porP + perP, [ctrl, TQ.graf], TQ.nota + " La IA es el usuario automático del SIG."),
+      ...(TQ.grafPartes ? [tarjeta("Aprobadas por la IA, por canal" + porP, TQ.grafPartes, "Cada línea: % de las validadas de ese canal que aprobó la IA.")] : []),
+      tarjeta("Validadas que aprobó la IA" + porP + " · " + nomCol().toLowerCase(), [TQ.botP, TQ.tabla], TQ.notaT),
+      conclusiones("Por qué observa la IA" + porP, TI.leer),
+      ...(TI.grafPartes ? [tarjeta("Motivos de la IA" + porP + perP, TI.grafPartes, "Cada línea: preventas con ese motivo sobre las preventas del periodo (los cinco motivos más frecuentes). El motivo se saca del comentario que escribe la IA al observar.")] : []),
+      tarjeta(TI.titDet, [TI.selQ(), TI.tbDet], TI.notaDet),
+      tarjeta(TG.titDet, [TG.selQ(), TG.tbDet], TG.notaDet));
   }
 
   function pagEmbudo(cuerpo) {
