@@ -1969,16 +1969,18 @@
       partes: VISI.partes, txtPartes: vi === "quien" ? "por canal" : "cada motivo sobre las preventas", pendientes: VISI.pend, txtPend: "preventas en revisión",
       detalle: VISI.detalle, nomDetalle: VISI.nomDet, casosDetalle: VISI.casos, tituloDetalle: VISI.titDet,
       notaDetalle: "Cada fila: el % sobre " + VISI.pr.den.toLowerCase() + " en ese periodo. Rojo: peor que el promedio de esa fila; verde: mejor. Mira qué fila viene creciendo de un periodo al siguiente. Haz clic en un canal, jefe, supervisor o vendedor en la tabla de arriba para ver solo lo suyo." });
+    const ponIA = s => typeof s === "string" ? s.replace(/\bia\b/g, "IA") : s && s.b ? { ...s, b: ponIA(s.b) } : s;  // el título baja a minúsculas y "IA" pierde su forma
+    TD.leer.forEach((ln, i) => { TD.leer[i] = ln.map(ponIA); });
     if (vi === "ia" && porMot.length) TD.leer.push(["Motivo principal de la IA: ", { b: porMot[0][0] + " (" + n0(porMot[0][2]) + ", " + pc(porMot[0][2] / Math.max(1, nObs)) + " de lo que observa)" }, "."]);
     if (vi === "quien") TD.leer.push(["La IA solo valida Call center, CCI y Verticales; Campo y Dealer siempre pasan por una validadora, por eso no entran en esta vista."]);
     const msP = S.meses.filter(m => X.mesesPre.includes(m));
     const perP = rangoTxt() ? " · " + rangoTxt() : msP.length > 1 ? " · preventas de " + MESC[parte(msP[0])[1]].toLowerCase() + " a " + MESC[parte(msP[msP.length - 1])[1]].toLowerCase() : msP.length ? " · preventas de " + nombreMes(msP[0]).toLowerCase() : "";
     const porP = " por " + NOM_T[TD.gr][0];
     const ctrl = c("div", "pn-ctrl"); ctrl.append(selector, selV, selGrupo());
-    cuerpo.append(kp, conclusiones("Cómo viene: " + VISI.tit.toLowerCase() + porP, TD.leer),
-      tarjeta(cap(VISI.tit.toLowerCase()) + porP + perP, [ctrl, TD.graf], TD.nota + (VISI.pend ? " Un periodo se lee cuando menos del 10% de sus preventas sigue en revisión." : "") + " La IA es el usuario automático del SIG; las observaciones de la IA se clasifican por lo que escribe en su comentario."),
+    cuerpo.append(kp, conclusiones("Cómo viene: " + ponIA(VISI.tit.toLowerCase()) + porP, TD.leer),
+      tarjeta(ponIA(cap(VISI.tit.toLowerCase())) + porP + perP, [ctrl, TD.graf], TD.nota + (VISI.pend ? " Un periodo se lee cuando menos del 10% de sus preventas sigue en revisión." : "") + " La IA es el usuario automático del SIG; las observaciones de la IA se clasifican por lo que escribe en su comentario."),
       ...(TD.grafPartes ? [tarjeta((vi === "quien" ? "Por canal" : "Cada motivo") + porP, TD.grafPartes, vi === "quien" ? "Cada línea: % de las validadas de ese canal que aprobó la IA." : "Cada línea: preventas con ese motivo sobre las preventas del periodo (hasta los cinco motivos más frecuentes en la IA).")] : []),
-      tarjeta(cap(VISI.tit.toLowerCase()) + porP + " · " + nomCol().toLowerCase(), [TD.botP, TD.tabla], TD.notaT + " Haz clic en un nombre para ver abajo sus motivos."),
+      tarjeta(ponIA(cap(VISI.tit.toLowerCase())) + porP + " · " + nomCol().toLowerCase(), [TD.botP, TD.tabla], TD.notaT + " Haz clic en un nombre para ver abajo sus motivos."),
       tarjeta(TD.titDet, [TD.selQ(), TD.tbDet], TD.notaDet));
   }
 
