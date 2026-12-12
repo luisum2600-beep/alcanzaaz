@@ -146,7 +146,7 @@
       tb.append(tr);
     }
     t.append(th, tb);
-    if (!/sin-orden/.test(clase)) ordenable(t, S.pag + "|" + clase + "|" + (cabeceras[0] && cabeceras[0][0] ? cabeceras[0][0].t : ""));
+    if (!/\bsin-orden\b/.test(clase)) ordenable(t, S.pag + "|" + clase + "|" + (cabeceras[0] && cabeceras[0][0] ? cabeceras[0][0].t : ""));
     return t;
   }
   // ---- ordenar con clic en el encabezado: mayor a menor, otro clic de menor a mayor. Con árbol (canal ▸ jefe, departamento ▸
@@ -162,7 +162,7 @@
   function aplicarOrden(t, col, dir) {
     const tb = t.tBodies[0]; if (!tb) return;
     const filas = [...tb.rows], fijas = filas.filter(tr => tr.classList.contains("total"));
-    const nivel = tr => { const m = tr.className.match(/n(\d)/); return m ? +m[1] : 0; };
+    const nivel = tr => { const m = tr.className.match(/\bn(\d)\b/); return m ? +m[1] : 0; };
     const raizO = { hijos: [] }, pila = [raizO];
     for (const tr of filas) {
       if (fijas.includes(tr)) continue;
