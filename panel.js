@@ -871,7 +871,10 @@
 
   // ---------------------------------------------------------------- embudo diario: cada día de preventas y cómo va avanzando
   function embudoDiario(base, cnt, esVal, conOrd, inst) {
-    const camino = f => !inst(f) && f.ev !== 3 && f.sc !== 2;  // sigue viva: ni instalada, ni rechazada, ni anulada
+    const rech = f => f.ev === 3, rev = f => f.ev === 1 || f.ev === 2;
+    const sinOrden = f => esVal(f) && !conOrden(f), sb = f => sinOrden(f) && f.ec === 2, sinCupo = f => sinOrden(f) && f.ec !== 2;
+    const porInst = f => conOrd(f) && !inst(f) && f.sc !== 2, anu = f => conOrd(f) && f.sc === 2;
+    const camino = f => rev(f) || sb(f) || sinCupo(f) || porInst(f);  // sigue viva: todavía puede terminar instalada
     const porDia = new Map(), porMes = new Map();
     for (const f of base) { const k = f.vm + "-" + pad(f.vd);
       if (!porDia.has(k)) porDia.set(k, []); porDia.get(k).push(f);
@@ -880,19 +883,27 @@
     const pv = columnasMes(meses, m => [...porDia.keys()].filter(k => k.startsWith(m)).map(k => +k.slice(8, 10)).sort((a, b) => a - b));
     const cols = pv.cols.map(cl => ({ ...cl, l: cl.d ? porDia.get(cl.m + "-" + pad(cl.d)) || [] : porMes.get(cl.m) }));
     const filas = [];
-    const q = (rot, fn, cls) => filas.push(fila([{ t: rot, cls: "izq" }, ...cols.map(cl => { const v = cnt(cl.l, fn); return { t: v ? n0(v) : "·", cls: cl.cls || "" }; }),
-      { t: n0(cnt(base, fn)), cls: "st" }], cls));
-    const p = (rot, fnA, fnB) => filas.push(fila([{ t: rot, cls: "izq paso" }, ...cols.map(cl => { const b = cnt(cl.l, fnB), a = cnt(cl.l, fnA);
-      return { t: b ? pc(a / b) : "·", cls: ((cl.cls || "") + " paso").trim() }; }),
-      { t: pc(cnt(base, fnB) ? cnt(base, fnA) / cnt(base, fnB) : null), cls: "st paso" }]));
-    q("Preventas", () => true);
-    q("Validadas", esVal); p("↳ % validadas", esVal, () => true);
-    q("Con cupo y orden", conOrd); p("↳ % con cupo y orden", conOrd, esVal);
-    q("Instaladas", inst); p("↳ % instaladas", inst, conOrd);
-    q("En camino", camino, "total"); p("↳ % en camino", camino, () => true);
+    // cada fila: la cantidad y, debajo, el % sobre las preventas de esa misma columna (así todo suma y se ve el complemento)
+    const linea = (rot, fn, nivel, cls) => {
+      filas.push(fila([{ t: rot, cls: "izq" }, ...cols.map(cl => { const v = cnt(cl.l, fn); return { t: v ? n0(v) : "·", cls: cl.cls || "" }; }),
+        { t: n0(cnt(base, fn)), cls: "st" }], (cls || (nivel ? "sub n" + nivel : "n0")).trim()));
+      filas.push(fila([{ t: "↳ % de las preventas", cls: "izq paso" }, ...cols.map(cl => ({ t: cl.l.length ? pc(cnt(cl.l, fn) / cl.l.length) : "·", cls: ((cl.cls || "") + " paso").trim() })),
+        { t: pc(base.length ? cnt(base, fn) / base.length : null), cls: "st paso" }]));
+    };
+    linea("Preventas", () => true, 0);
+    linea("Validadas", esVal, 1);
+    linea("Rechazadas", rech, 1);
+    linea("Aún en revisión", rev, 1);
+    linea("Con cupo y orden en Scord", conOrd, 2);
+    linea("En espera (stand by)", sb, 2);
+    linea("Sin cupo", sinCupo, 2);
+    linea("Instaladas", inst, 3);
+    linea("Por instalar", porInst, 3);
+    linea("Anuladas en Scord", anu, 3);
+    linea("En camino: todavía puede instalarse", camino, 0, "total");
     return tarjeta("Embudo diario: cada día de preventas y hasta dónde llegó",
       tabla("n pn-horiz sin-orden", cabMes("Día en que entró la preventa", pv), filas),
-      "En camino: todavía no se instala y no está rechazada ni anulada. Los últimos días siempre tienen más en camino.");
+      "Todo sobre las preventas de esa misma columna. Validadas + rechazadas + en revisión dan el 100%; dentro de las validadas, con cupo + stand by + sin cupo; dentro de las que tienen cupo, instaladas + por instalar + anuladas.");
   }
 
   function pagProceso(cuerpo) {
