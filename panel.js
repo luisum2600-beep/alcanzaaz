@@ -58,9 +58,9 @@
       return { dim: dims[v], tv, ti, e, z: zona(g), d: B.distritos[d] || "Sin dato", t: B.tarifas[t] === "SIN DATO" ? "Sin plan aún (por instalar)" : B.tarifas[t], o: B.origenes[o], red: p ? "Pangea" : "Fiberlux", c,
                vm: mk(a.y, a.m), vd: a.d, vh: a.h, vmin: a.h * 60 + a.mi, vw: dow(mk(a.y, a.m), a.d), iw: b ? dow(mk(b.y, b.m), b.d) : null, im: b ? mk(b.y, b.m) : null, idd: b ? b.d : null, ih: b ? b.h : null, imin: b ? b.h * 60 + b.mi : null };
     });
-    const pre = (B.pre || []).map(([v, tr, ev, ec, sc, fi, mo, cl, tval, tobs, xe, tcu = -1, tci = -1, tin = -1, rp = 0, rg = 0, g = -1, va = 0, oi = 0]) => {
+    const pre = (B.pre || []).map(([v, tr, ev, ec, sc, fi, mo, cl, tval, tobs, xe, tcu = -1, tci = -1, tin = -1, rp = 0, rg = 0, g = -1, va = 0, oi = 0, uo = -1]) => {
       const a = fh(tr);
-      return { dim: dims[v], z: zona(g), tr, ev, ec, sc, fi, tcu, tci, tin, rp, rg, va, oi, mo: (B.motivos_pre || [])[mo] || "", gm: (B.grupos_mo || [])[mo] || "", xe: (B.excepciones_pre || [])[xe] || "", gx: (B.grupos_ex || [])[xe] || "", cl, tval, tobs, vm: mk(a.y, a.m), vd: a.d, vh: a.h, vmin: a.h * 60 + a.mi, vw: dow(mk(a.y, a.m), a.d) };
+      return { dim: dims[v], z: zona(g), tr, ev, ec, sc, fi, tcu, tci, tin, rp, rg, va, oi, uo: (B.tipos_obs || [])[uo] || "", mo: (B.motivos_pre || [])[mo] || "", gm: (B.grupos_mo || [])[mo] || "", xe: (B.excepciones_pre || [])[xe] || "", gx: (B.grupos_ex || [])[xe] || "", cl, tval, tobs, vm: mk(a.y, a.m), vd: a.d, vh: a.h, vmin: a.h * 60 + a.mi, vw: dow(mk(a.y, a.m), a.d) };
     });
     const mesesPre = [...new Set(pre.map(f => f.vm))].sort();
     return { B, dims, filas, pre, mesesPre, ci: fh(B.corte_inst), cv: fh(B.corte_venta), cp: B.corte_pre !== undefined ? fh(B.corte_pre) : null };
@@ -952,9 +952,10 @@
     let detalle = null;
     if (S.detEmb && OPC.has(S.detEmb)) {
       const rot = S.detEmb, sel = OPC.get(S.detEmb), sub = base.filter(sel), tot = sub.length;
-      const porMo = sub.some(f => f.mo);
-      const cat = porMo ? (f => f.gm || "Sin motivo") : (f => llave(f, "canal"));
-      const cat2 = porMo ? (f => f.mo || "Sin motivo") : null;
+      const nMo = sub.filter(f => f.mo).length, nUo = sub.filter(f => f.uo).length;
+      const modo = nMo >= sub.length / 2 ? "mo" : nUo >= sub.length / 2 ? "uo" : "canal";
+      const cat = modo === "mo" ? (f => f.gm || "Sin motivo") : modo === "uo" ? (f => f.uo || "Sin observación") : (f => llave(f, "canal"));
+      const cat2 = modo === "mo" ? (f => f.mo || "Sin motivo") : null;
       const grs = new Map();
       for (const f of sub) { const k = cat(f); if (!grs.has(k)) grs.set(k, []); grs.get(k).push(f); }
       const fd = [], cq = (l, fn2) => cnt(l, f => sel(f) && fn2(f));
@@ -973,7 +974,8 @@
         for (const f of l) m2.set(cat2(f), (m2.get(cat2(f)) || 0) + 1);
         for (const [k2] of [...m2].sort((a, b) => b[1] - a[1])) filaDet(k2, f => cat(f) === k && cat2(f) === k2, 1);
       }
-      detalle = tarjeta("Detalle de " + rot.toLowerCase() + ": " + n0(tot) + (porMo ? ", por motivo" : ", por canal"),
+      const comoT = { mo: ", por motivo", uo: ", por la última observación de la mesa", canal: ", por canal" }[modo];
+      detalle = tarjeta("Detalle de " + rot.toLowerCase() + ": " + n0(tot) + comoT,
         [tabla("n pn-horiz sin-orden", cab, fd)], "Clic otra vez en la fila de arriba para cerrar el detalle.");
     }
     const tj = tarjeta("Embudo diario: cada día de preventas y hasta dónde llegó", [botonesMeses(meses), tabla("n pn-horiz sin-orden", cab, filas)],
