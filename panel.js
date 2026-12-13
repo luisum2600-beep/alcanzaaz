@@ -877,7 +877,7 @@
     const camino = l => [cnt(l, f => ["rev", "sin", "sb", "prog"].includes(estado(f))), l.length];
     const corte = [mk(ct.y, ct.m), ct.d], dia = f => [f.vm, f.vd];
     // 1 · dónde está cada preventa según su día de registro
-    const TB = tendencia({ lista: base, dia, corte, bajoBueno: true, den: "Preventas",
+    const TB = tendencia({ verQDef: true, lista: base, dia, corte, bajoBueno: true, den: "Preventas",
       principal: { nombre: "En camino (backlog)", color: "#E09B00", den: "Preventas", fn: camino },
       partes: [["rev", "Aún en revisión"], ["sin", "Validadas sin cupo"], ["sb", "Stand by"], ["prog", "Programadas, por instalar"]].map(([k, nm]) => ({ nombre: nm, fn: est(k) })), txtPartes: "cada lugar sobre las preventas",
       detalle: [{ nombre: "En camino (backlog)", fn: camino, hijos: [["rev", "Aún en revisión"], ["sin", "Validadas sin cupo"], ["sb", "Stand by"], ["prog", "Programadas, por instalar"]].map(([k, nm]) => ({ nombre: nm, fn: est(k) })) },
@@ -889,7 +889,7 @@
     const rapido = (tE, n) => l => [cnt(l, f => tE(f) > 0 && dDe(tE(f)) - dDe(f.tr) <= n), l.length];
     const maduraN = n => l => cnt(l, f => dDe(f.tr) + n >= diaC);  // aún no cumplen el plazo: su % sale bajo
     const RAP = [["Validadas dentro de 1 día", f => f.tval, 1, "#1F9BB0"], ["Con cupo dentro de 2 días", f => f.tcu, 2, "#8F8BC9"], ["Instaladas dentro de 4 días", f => f.tin, 4, "#443F8F"]];
-    const TV = tendencia({ lista: base, dia, corte, bajoBueno: false, den: "Preventas", pendientes: maduraN(4), txtPend: "preventas que aún no cumplen el plazo",
+    const TV = tendencia({ verQDef: true, lista: base, dia, corte, bajoBueno: false, den: "Preventas", pendientes: maduraN(4), txtPend: "preventas que aún no cumplen el plazo",
       principal: { nombre: RAP[2][0], color: RAP[2][3], den: "Preventas", fn: rapido(RAP[2][1], RAP[2][2]) },
       partes: RAP.map(([nm, tE, n, col]) => ({ nombre: nm, fn: rapido(tE, n) })), txtPartes: "cada etapa sobre las preventas",
       detalle: RAP.map(([nm, tE, n]) => ({ nombre: nm, fn: rapido(tE, n) })), detalleEnOrden: true, nomDetalle: "Etapa", casosDetalle: "Preventas", tituloDetalle: "Qué tan rápido avanza cada día de preventas",
@@ -1756,12 +1756,13 @@
     }
     const den = op.den.toLowerCase();
     const madL = l => { if (!op.pendientes) return true; const y = pr.fn(l)[1]; return !y || op.pendientes(l) / y < 0.1; };
-    const verQ = !!S.verQ;
+    const vq = S.verQ === undefined && op.verQDef ? "ambos" : S.verQ, ambos = vq === "ambos", verQ = vq === true;  // % (por defecto), cantidad o los dos
     const celdaT = (l, fn, refR, minN) => {
       const [x, y] = fn(l), p = y ? x / y : null, md = madL(l), vale = y >= minN && md;
       if (!y) return { t: "·", cls: "tenue" };
       const tip = (prom ? fv(p) + " en promedio, " + n0(y) + " " + den : n0(x) + " de " + n0(y) + " " + den + " (" + fv(p) + ")") + (md ? "" : " (aún en revisión)");
       // en cantidad (Q): el número de casos; el color sigue marcando si la tasa está peor o mejor que su promedio
+      if (ambos && !prom) return { t: x ? n0(x) + " · " + fv(p) : "·", cls: vale ? "" : "tenue", bg: vale && x ? tono2(p, refR) : null, tip };
       return verQ ? { t: (prom ? y : x) ? n0(prom ? y : x) : "·", cls: vale ? "" : "tenue", bg: vale && x ? tono2(p, refR) : null, tip }
                   : { t: fv(p), cls: vale ? "" : "tenue", bg: vale ? tono2(p, refR) : null, tip };
     };
@@ -1800,15 +1801,15 @@
       const tot = ks.flatMap(k => sb["P" + k]), [a, b] = pr.fn(tot), pt = b ? a / b : null;
       const id = path ? path.map(x => x[1]).join(" › ") : null;
       return fila([{ t: nombre, cls: "izq", sel: op.detalle ? { id, path } : null }, { t: n0(b), cls: "st" }, ...filaCeldas(k => sb["P" + k], pr.fn, ref),
-        { t: verQ ? n0(prom ? b : a) : fv(pt), cls: "st", bg: b >= 5 && path ? tono2(pt, ref) : null, tip: n0(a) + " de " + n0(b) + " (" + fv(pt) + ")" }],
+        { t: ambos && !prom ? n0(a) + " · " + fv(pt) : verQ ? n0(prom ? b : a) : fv(pt), cls: "st", bg: b >= 5 && path ? tono2(pt, ref) : null, tip: n0(a) + " de " + n0(b) + " (" + fv(pt) + ")" }],
         ((cls || "") + (selT && id === selT.id ? " elegida" : "")).trim());
     };
     const filasT = jerarquia(listas, (k, sb, p) => linea(k, sb, p), sb => ks.reduce((s2, k) => s2 + sb["P" + k].length, 0)).concat([linea("Total", listas, null, "total")]);
     const tb = tabla("n pn-horiz", cabT(nomCol(), op.den), filasT);
     // abrir o cerrar todos a la vez
     const selQ = () => { const x = c("div", "pn-chips pn-vistas"); x.append(c("span", "pn-chips-t", "Ver en"));
-      for (const [q, txt] of [[false, "%"], [true, "Cantidad"]]) {
-        const b = c("button", verQ === q ? "on" : "", txt); b.type = "button";
+      for (const [q, txt] of [[false, "%"], [true, "Cantidad"], ["ambos", "Los dos"]]) {
+        const b = c("button", (vq || false) === q ? "on" : "", txt); b.type = "button";
         b.addEventListener("click", () => { S.verQ = q; pintar(); });
         x.append(b);
       }
@@ -1835,7 +1836,7 @@
       const filaD = (rot, fn, nivel, id, hijos, cls) => {
         const [a, b] = fn(todoS), rr = b ? a / b : null, ab = hijos && abierto(id);
         filasD.push(fila([{ t: rot, cls: "izq", nodo: cls === "total" ? undefined : { id, nivel, hijos, ab } }, { t: n0(a), cls: "st" }, ...filaCeldas(getS, fn, rr),
-          { t: verQ ? n0(a) : fv(rr), cls: "st", tip: n0(a) + " de " + n0(b) + " " + den + " (" + fv(rr) + ")" }], ((cls || "") + (cls === "total" ? "" : nivel ? " sub n" + nivel : " n0") + (ab ? " abierta" : "")).trim()));
+          { t: ambos ? n0(a) + " · " + fv(rr) : verQ ? n0(a) : fv(rr), cls: "st", tip: n0(a) + " de " + n0(b) + " " + den + " (" + fv(rr) + ")" }], ((cls || "") + (cls === "total" ? "" : nivel ? " sub n" + nivel : " n0") + (ab ? " abierta" : "")).trim()));
         return ab;
       };
       const pesoD = x => x.fn(todoS)[0];
