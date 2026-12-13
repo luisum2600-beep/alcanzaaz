@@ -875,26 +875,39 @@
     const sinScord = f => esVal(f) && !conOrden(f);                    // validada que todavía no pasa a Scord (stand by o sin cupo)
     const porInst = f => conOrd(f) && !inst(f) && f.sc !== 2, anu = f => conOrd(f) && f.sc === 2;
     const camino = f => rev(f) || sinScord(f) || porInst(f);           // sigue viva: todavía puede terminar instalada
-    const gr = grEf(), todo = () => true;
-    // columnas: por día, semana o mes, agrupadas por mes (el mes se abre y se cierra con su +)
-    const porK = new Map(), porMes = new Map();
-    for (const f of base) { const k = periodoDe(f.vm, f.vd, gr);
-      if (!porK.has(k)) porK.set(k, []); porK.get(k).push(f);
-      if (!porMes.has(f.vm)) porMes.set(f.vm, []); porMes.get(f.vm).push(f); }
-    const claves = [...porK.keys()].sort(), meses = [...porMes.keys()].sort();
-    const cols = [], r1 = [], r2 = [];
+    const todo = () => true;
+    // columnas como tabla dinámica: mes ▸ semana ▸ día, todo junto. Cada mes y cada semana se abre y se cierra con su +
+    const porMes = new Map(), porSem = new Map(), porDia = new Map();
+    const mete = (mp, k, f) => { if (!mp.has(k)) mp.set(k, []); mp.get(k).push(f); };
+    for (const f of base) { mete(porMes, f.vm, f); mete(porSem, periodoDe(f.vm, f.vd, "sem"), f); mete(porDia, f.vm + "-" + pad(f.vd), f); }
+    const meses = [...porMes.keys()].sort();
+    const semAb = k => !!(S.perAb || {})["emb|" + k];
+    const cols = [], r1 = [], r2 = [], r3 = [];
+    let haySem = false, hayDia = false;
     for (const m of meses) {
-      if (gr === "mes") { cols.push({ l: porMes.get(m) }); r1.push({ t: nombreMes(m) }); continue; }
-      if (!mesAbierto(m)) { cols.push({ l: porMes.get(m), cls: "mesg" }); r1.push({ t: nombreMes(m), rows: 2, mesTg: { m, ab: false }, cls: "mesg" }); continue; }
-      const ks = claves.filter(k => k.slice(0, 7) === m);
-      for (const k of ks) { const dom = gr === "dia" && dow(m, +k.slice(8, 10)) === 0 ? "dom" : "";
-        cols.push({ l: porK.get(k), cls: dom }); r2.push({ t: rotP(k, gr).replace(" al ", " al "), cls: dom }); }
-      cols.push({ l: porMes.get(m), cls: "mesg" }); r2.push({ t: "Total " + nombreMes(m), cls: "mesg" });
-      r1.push({ t: nombreMes(m), span: ks.length + 1, mesTg: { m, ab: true }, cls: "mesg" });
+      if (!mesAbierto(m)) { cols.push({ l: porMes.get(m), cls: "mesg" }); r1.push({ t: nombreMes(m), hasta: 1, mesTg: { m, ab: false }, cls: "mesg" }); continue; }
+      haySem = true;
+      const sems = [...porSem.keys()].filter(k => k.slice(0, 7) === m).sort();
+      let span = 0;
+      for (const k of sems) {
+        if (!semAb(k)) { cols.push({ l: porSem.get(k), cls: "semg" }); r2.push({ t: rotP(k, "sem"), hasta: 2, perTg: { id: "emb|" + k, ab: false }, cls: "semg" }); span += 1; continue; }
+        hayDia = true;
+        const ds = [...new Set(porSem.get(k).map(f => f.vd))].sort((a, b) => a - b);
+        for (const d of ds) { const dom = dow(m, d) === 0 ? "dom" : "";
+          cols.push({ l: porDia.get(m + "-" + pad(d)), cls: dom }); r3.push({ t: DS[dow(m, d)] + " " + pad(d), cls: dom }); }
+        cols.push({ l: porSem.get(k), cls: "semg" }); r3.push({ t: "Total semana", cls: "semg" });
+        r2.push({ t: rotP(k, "sem"), span: ds.length + 1, perTg: { id: "emb|" + k, ab: true }, cls: "semg" });
+        span += ds.length + 1;
+      }
+      cols.push({ l: porMes.get(m), cls: "mesg" }); r2.push({ t: "Total " + nombreMes(m), hasta: 2, cls: "mesg" });
+      r1.push({ t: nombreMes(m), span: span + 1, mesTg: { m, ab: true }, cls: "mesg" });
     }
-    const prim = { dia: "Día", sem: "Semana", mes: "Mes" }[gr] + " en que entró la preventa";
-    const cab = gr === "mes" ? [[{ t: prim, cls: "izq" }, ...r1, { t: "Total", cls: "st" }]]
-                             : [[{ t: prim, cls: "izq", rows: 2 }, ...r1, { t: "Total", cls: "st", rows: 2 }], r2];
+    const nf = hayDia ? 3 : haySem ? 2 : 1;                            // cuántas filas tiene la cabecera
+    const abajo = h => h.hasta ? { ...h, hasta: undefined, rows: nf - h.hasta + 1 } : h;   // la celda baja hasta la última fila
+    const prim = "Mes, semana y día en que entró la preventa";
+    const cab = [[{ t: prim, cls: "izq", rows: nf }, ...r1.map(abajo), { t: "Total", cls: "st", rows: nf }]];
+    if (nf > 1) cab.push(r2.map(abajo));
+    if (nf > 2) cab.push(r3);
     // cada fila: la cantidad y, debajo, el % sobre su propia base (preventas, validadas o ventas)
     const filas = [];
     const linea = (rot, fn, baseFn, rotBase, nivel, cls) => {
@@ -915,8 +928,8 @@
     linea("Por instalar", porInst, conOrd, "las ventas", 2);
     linea("Anuladas en Scord", anu, conOrd, "las ventas", 2);
     linea("En camino: todavía puede instalarse", camino, todo, "las preventas", 0, "total");
-    return tarjeta("Embudo diario: cada día de preventas y hasta dónde llegó", [selGrupo(), tabla("n pn-horiz sin-orden", cab, filas)],
-      "Cada % va sobre su propia base. De las preventas: validadas + rechazadas + en revisión dan 100%. De las validadas: las que pasaron a Scord (ya son venta) y las que no. De las ventas: instaladas + por instalar + anuladas.");
+    return tarjeta("Embudo diario: cada día de preventas y hasta dónde llegó", [botonesMeses(meses), tabla("n pn-horiz sin-orden", cab, filas)],
+      "Abre un mes con su + para ver sus semanas, y una semana para ver sus días. Cada % va sobre su propia base. De las preventas: validadas + rechazadas + en revisión dan 100%. De las validadas: las que pasaron a Scord (ya son venta) y las que no. De las ventas: instaladas + por instalar + anuladas.");
   }
 
   function pagProceso(cuerpo) {
