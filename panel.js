@@ -378,6 +378,7 @@
       const g = lineasSvg(vis, etiquetas, alto, op);
       const ley = c("div", "pn-ley pn-ley-tg");
       for (const s of todas) {
+        if (s.cola) continue;   // el tramo punteado es la misma serie: no repite su nombre en la leyenda
         const off = OCULTAS.has(s.nombre), i = c("i"); i.style.background = s.color;
         const sp = c("button", off ? "off" : ""); sp.type = "button"; sp.title = off ? "Mostrar" : "Ocultar";
         sp.append(i, document.createTextNode(s.nombre));
@@ -1090,7 +1091,7 @@
     cuerpo.append(embudoDiario(base, cnt, esVal, conOrd, inst), tarjeta("El embudo de punta a punta" + perP, flujo, "Cada preventa en el paso al que llegó. Debajo de cada flecha, a dónde se fue la que no pasó."),
       conclusiones("Cómo viene: " + titV.toLowerCase() + porP, TD.leer),
       tarjeta(titV + porP + perP, [ctrl, TD.graf], ""),
-      ...(TD.grafPartes ? [tarjeta("Cada paso del embudo" + porP, TD.grafPartes, "Cada línea: el % que pasa ese paso sobre el anterior.")] : []),
+      ...(TD.grafPartes ? [tarjeta("Cada paso del embudo" + porP, TD.grafPartes, "Cada línea: el % que pasa ese paso sobre el anterior. El tramo punteado del final todavía tiene preventas en camino: su % va a subir.")] : []),
       tarjeta(titV + porP + " · " + nomCol().toLowerCase(), [TD.botP, TD.tabla], ""));
   }
 
@@ -1816,12 +1817,12 @@
     const opG = { px: gr === "sem" ? Math.max(52, pxDia(ksG.length)) : pxDia(ksG.length), paso: ksG.length > 45 ? 2 : 1, nombres, fmt: v => Math.round(v) + "%" };
     const vPr = ksG.map(k => pct(grupos.get(k), pr.fn));
     const sPr = [{ vals: vPr.map((v, i) => i < fin ? v : null), color: pr.color, nombre: pr.nombre, ancho: 2.8, rotular: true }];
-    if (cola.length) sPr.push({ vals: vPr.map((v, i) => i >= fin - 1 ? v : null), desde: fin, color: pr.color, nombre: pr.nombre + " (todavía no se lee)", ancho: 2.8, guiones: "5 5", rotular: true });
+    if (cola.length) sPr.push({ vals: vPr.map((v, i) => i >= fin - 1 ? v : null), desde: fin, color: pr.color, nombre: pr.nombre, cola: true, ancho: 2.8, guiones: "5 5", rotular: true });
     const graf = lineas(sPr, et, 240, { ...opG, ...escala(sPr) });
     const PAL = ["#C0392B", "#E09B00", "#443F8F", "#1F9BB0", "#8F8BC9", "#B88A0B"];
     const sPa = (op.partes || []).flatMap((s2, i) => { const vv = ksG.map(k => pct(grupos.get(k), s2.fn)), col = PAL[i % PAL.length], an = i ? 1.8 : 2.4;
       const uno = [{ vals: vv.map((v, j) => j < fin ? v : null), color: col, nombre: s2.nombre, ancho: an }];
-      if (cola.length) uno.push({ vals: vv.map((v, j) => j >= fin - 1 ? v : null), desde: fin, color: col, nombre: s2.nombre + " (todavía no se lee)", ancho: an, guiones: "5 5" });
+      if (cola.length) uno.push({ vals: vv.map((v, j) => j >= fin - 1 ? v : null), desde: fin, color: col, nombre: s2.nombre, cola: true, ancho: an, guiones: "5 5" });
       return uno; });
     const grafPartes = sPa.length ? lineas(sPa, et, 260, { ...opG, ...escala(sPa) }) : null;
     // ---- columnas como tabla dinámica: mes ▸ semana ▸ día (+ abre, − cierra)
