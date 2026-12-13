@@ -918,7 +918,7 @@
     // cada fila: la cantidad y, debajo, el % sobre su propia base (preventas, validadas o ventas)
     const filas = [], OPC = new Map();
     const linea = (rot, fn, baseFn, rotBase, nivel, cls) => {
-      OPC.set(rot, fn);
+      OPC.set(rot, { fn, baseFn: baseFn || todo, rotBase: rotBase || "las preventas" });
       const act = S.detEmb === rot;
       filas.push(fila([{ t: rot, cls: "izq" + (act ? " pn-elegida" : ""), clic: () => { S.detEmb = act ? null : rot; pintar(); },
           tip: act ? "Cerrar el detalle" : "Ver el detalle de " + rot.toLowerCase() },
@@ -942,16 +942,10 @@
     linea("En espera (stand by): parada", sby, conOrd, "las ventas", 2);
     linea("Programadas: con fecha para instalar", prog, conOrd, "las ventas", 2);
     if (cnt(base, sinF)) linea("Otro estado", sinF, conOrd, "las ventas", 2);
-    // cierre: dónde terminó cada preventa. Las cuatro se excluyen entre sí y suman el 100%
-    filas.push(fila([{ t: "De 100 preventas, dónde terminó cada una", cls: "izq" }, ...cols.map(cl => ({ t: "", cls: cl.cls || "" })), { t: "", cls: "st" }], "total"));
-    linea("Instalada", inst, todo, "las preventas", 1);
-    linea("Rechazada", rech, todo, "las preventas", 1);
-    linea("Anulada en Scord", anu, todo, "las preventas", 1);
-    linea("Sigue en camino: todavía puede instalarse", camino, todo, "las preventas", 1);
     // detalle de la fila elegida: se abre debajo, con las mismas columnas
     let detalle = null;
     if (S.detEmb && OPC.has(S.detEmb)) {
-      const rot = S.detEmb, sel = OPC.get(S.detEmb), sub = base.filter(sel), tot = sub.length;
+      const rot = S.detEmb, { fn: sel, baseFn: selB, rotBase: selR } = OPC.get(S.detEmb), sub = base.filter(sel), tot = sub.length;
       const nMo = sub.filter(f => f.mo).length, nUo = sub.filter(f => f.uo).length;
       const modo = nMo >= sub.length / 2 ? "mo" : nUo >= sub.length * 0.15 ? "uo" : "canal";
       const cat = modo === "mo" ? (f => f.gm || "Sin motivo") : modo === "uo" ? (f => f.uo || "Sin observación registrada") : (f => llave(f, "canal"));
@@ -964,9 +958,9 @@
           ...cols.map(cl => { const v = cq(cl.l, fn2); return { t: v ? n0(v) : "·", cls: cl.cls || "" }; }),
           { t: n0(cq(base, fn2)), cls: "st" }], nivel ? "sub n" + nivel : "n0"));
         if (nivel) return;
-        fd.push(fila([{ t: "↳ % de " + rot.toLowerCase(), cls: "izq paso" },
-          ...cols.map(cl => { const b2 = cnt(cl.l, sel); return { t: b2 ? pc(cq(cl.l, fn2) / b2) : "·", cls: ((cl.cls || "") + " paso").trim() }; }),
-          { t: pc(tot ? cq(base, fn2) / tot : null), cls: "st paso" }]));
+        fd.push(fila([{ t: "↳ % de " + selR, cls: "izq paso" },
+          ...cols.map(cl => { const b2 = cnt(cl.l, selB); return { t: b2 ? pc(cq(cl.l, fn2) / b2) : "·", cls: ((cl.cls || "") + " paso").trim() }; }),
+          { t: pc(cnt(base, selB) ? cq(base, fn2) / cnt(base, selB) : null), cls: "st paso" }]));
       };
       // los grupos vienen cerrados: se abren con su + y solo muestran los motivos que pesan
       for (const [k, l] of [...grs].sort((a, b) => b[1].length - a[1].length)) {
@@ -987,7 +981,7 @@
         [tabla("n pn-horiz sin-orden", cab, fd)], "Clic en un grupo para ver sus motivos; los que casi no pasan se juntan en Otros. Clic otra vez en la fila de arriba para cerrar el detalle.");
     }
     const tj = tarjeta("Embudo diario: cada día de preventas y hasta dónde llegó", [botonesMeses(meses), tabla("n pn-horiz sin-orden", cab, filas)],
-      "Abre un mes con su + para ver sus semanas, y una semana para ver sus días. Cada % va sobre su propia base: validadas, rechazadas y en revisión suman las preventas; instaladas, por instalar y anuladas suman las ventas. Casi toda validada entra a Scord, por eso ese paso va solo con su cantidad. De las ventas: instaladas + no instaladas dan 100%, y debajo se abre en qué quedó cada una que no se instaló. En espera de un mes ya cerrado es una venta que se cayó y no se anuló en el sistema. Abajo, el cierre: instalada, rechazada, anulada y en camino suman las preventas. Clic en el nombre de una fila para abrir su detalle.");
+      "Abre un mes con su + para ver sus semanas, y una semana para ver sus días. Cada % va sobre su propia base: validadas, rechazadas y en revisión suman las preventas; instaladas, por instalar y anuladas suman las ventas. Casi toda validada entra a Scord, por eso ese paso va solo con su cantidad. De las ventas: instaladas + no instaladas dan 100%, y debajo se abre en qué quedó cada una que no se instaló. En espera de un mes ya cerrado es una venta que se cayó y no se anuló en el sistema. Clic en el nombre de una fila para abrir su detalle.");
     if (!detalle) return tj;
     const fr = document.createDocumentFragment(); fr.append(tj, detalle); return fr;
   }
@@ -2811,6 +2805,21 @@
     cuerpo.replaceChildren();
     const fn = { pulso: pagPulso, meta: pagMeta, venta: x => pagDiaria(x, "vent"), inst: x => pagDiaria(x, "inst"), efect: pagEfect, proceso: pagProceso, embudo: pagEmbudo, tiempo: pagTiempo, zona: pagZona, backlog: pagBacklog, planes: pagPlanes }[S.pag];
     try { fn(cuerpo); } catch (e) { console.error(e); cuerpo.append(c("div", "vacio", "No se pudo armar esta página. Intenta con otros filtros.")); }
+    requestAnimationFrame(fijarCabeceras);
+  }
+
+  // cada fila del encabezado se queda pegada arriba, debajo de la barra de filtros y una debajo de la otra
+  function fijarCabeceras() {
+    const barra = raiz.querySelector(".pn-filtros");
+    const alto = barra ? Math.round(barra.getBoundingClientRect().height) + 4 : 0;
+    for (const t of raiz.querySelectorAll("table.pn-mx")) {
+      if (!t.tHead) continue;
+      let acc = alto;
+      for (const tr of t.tHead.rows) {
+        for (const th of tr.cells) th.style.top = acc + "px";
+        acc += Math.round(tr.getBoundingClientRect().height);
+      }
+    }
   }
 
   async function vistaTablero() {
