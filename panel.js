@@ -425,7 +425,7 @@
       if (!tramos.length) return;
       svg.append(sv("path", { d: tramos.map(suave).join(" "), fill: "none", stroke: s.color, "stroke-width": s.ancho || 2, "stroke-dasharray": s.guiones || "", "stroke-linecap": "round" }));
       s.vals.forEach((v, i) => {
-        if (v === null) return;
+        if (v === null || (s.desde !== undefined && i < s.desde)) return;
         const pt = sv("circle", { cx: x(i), cy: y(v), r: s.rotular ? 3.6 : 2.6, fill: s.color, stroke: "#fff", "stroke-width": 1.2 });
         const ti = sv("title", {}); ti.textContent = (op.nombres ? op.nombres[i] : etiquetas[i]) + " · " + s.nombre + ": " + fmt(v); pt.append(ti);
         svg.append(pt);
@@ -932,9 +932,14 @@
     linea("En espera (stand by): parada", sby, conOrd, "las ventas", 2);
     linea("Programadas: con fecha para instalar", prog, conOrd, "las ventas", 2);
     if (cnt(base, sinF)) linea("Otro estado", sinF, conOrd, "las ventas", 2);
-    linea("En camino: todavía puede instalarse", camino, todo, "las preventas", 0, "total");
+    // cierre: dónde terminó cada preventa. Las cuatro se excluyen entre sí y suman el 100%
+    filas.push(fila([{ t: "De 100 preventas, dónde terminó cada una", cls: "izq" }, ...cols.map(cl => ({ t: "", cls: cl.cls || "" })), { t: "", cls: "st" }], "total"));
+    linea("Instalada", inst, todo, "las preventas", 1);
+    linea("Rechazada", rech, todo, "las preventas", 1);
+    linea("Anulada en Scord", anu, todo, "las preventas", 1);
+    linea("Sigue en camino: todavía puede instalarse", camino, todo, "las preventas", 1);
     return tarjeta("Embudo diario: cada día de preventas y hasta dónde llegó", [botonesMeses(meses), tabla("n pn-horiz sin-orden", cab, filas)],
-      "Abre un mes con su + para ver sus semanas, y una semana para ver sus días. Cada % va sobre su propia base: validadas, rechazadas y en revisión suman las preventas; instaladas, por instalar y anuladas suman las ventas. Casi toda validada entra a Scord, por eso ese paso va solo con su cantidad. De las ventas: instaladas + no instaladas dan 100%, y debajo se abre en qué quedó cada una que no se instaló. En espera de un mes ya cerrado es una venta que se cayó y no se anuló en el sistema.");
+      "Abre un mes con su + para ver sus semanas, y una semana para ver sus días. Cada % va sobre su propia base: validadas, rechazadas y en revisión suman las preventas; instaladas, por instalar y anuladas suman las ventas. Casi toda validada entra a Scord, por eso ese paso va solo con su cantidad. De las ventas: instaladas + no instaladas dan 100%, y debajo se abre en qué quedó cada una que no se instaló. En espera de un mes ya cerrado es una venta que se cayó y no se anuló en el sistema. Abajo, el cierre: instalada, rechazada, anulada y en camino suman las preventas, así queda explicado todo lo que no se instaló.");
   }
 
   function pagProceso(cuerpo) {
@@ -1756,18 +1761,24 @@
     const enG = k => maduro(k) && !corta(k) && (k !== enC || gr === "mes");  // va en el gráfico
     // el gráfico llega hasta el último periodo que se puede leer: sin columnas vacías a la derecha
     let fin = ks.length; while (fin > 0 && !enG(ks[fin - 1])) fin--;
-    const ksG = ks.slice(0, fin);
-    const et = ksG.map(k => (gr === "sem" ? rotP(k, gr).replace(" al ", " al\n") : rotP(k, gr)) + (k === enC ? "*" : "")),
+    const cola = ks.slice(fin).filter(k => !corta(k));   // los últimos periodos: aún no se leen, pero la línea sigue hasta hoy
+    const ksG = [...ks.slice(0, fin), ...cola];
+    const et = ksG.map(k => (gr === "sem" ? rotP(k, gr).replace(" al ", " al\n") : rotP(k, gr)) + (k === enC ? "*" : !maduro(k) ? "°" : "")),
       nombres = ksG.map(k => cap(rotP(k, gr, true)) + (k === enC ? " (en curso)" : "") + " · " + n0(pr.fn(grupos.get(k))[1]) + " " + op.den.toLowerCase());
     // escala ajustada a lo que se mueve (no desde 0): unos puntos de aire arriba y abajo
     const escala = series => { const v = series.flatMap(x => x.vals).filter(x => x !== null);
       if (!v.length) return {}; const lo = Math.min(...v), hi = Math.max(...v), aire = Math.max(2, (hi - lo) * 0.25);
       return { min: Math.max(0, Math.floor(lo - aire)), max: Math.min(100, Math.ceil(hi + aire)) }; };
     const opG = { px: gr === "sem" ? Math.max(52, pxDia(ksG.length)) : pxDia(ksG.length), paso: ksG.length > 45 ? 2 : 1, nombres, fmt: v => Math.round(v) + "%" };
-    const sPr = [{ vals: ksG.map(k => enG(k) ? pct(grupos.get(k), pr.fn) : null), color: pr.color, nombre: pr.nombre, ancho: 2.8, rotular: true }];
+    const vPr = ksG.map(k => pct(grupos.get(k), pr.fn));
+    const sPr = [{ vals: vPr.map((v, i) => i < fin ? v : null), color: pr.color, nombre: pr.nombre, ancho: 2.8, rotular: true }];
+    if (cola.length) sPr.push({ vals: vPr.map((v, i) => i >= fin - 1 ? v : null), desde: fin, color: pr.color, nombre: pr.nombre + " (todavía no se lee)", ancho: 2.8, guiones: "5 5", rotular: true });
     const graf = lineas(sPr, et, 240, { ...opG, ...escala(sPr) });
     const PAL = ["#C0392B", "#E09B00", "#443F8F", "#1F9BB0", "#8F8BC9", "#B88A0B"];
-    const sPa = (op.partes || []).map((s2, i) => ({ vals: ksG.map(k => enG(k) ? pct(grupos.get(k), s2.fn) : null), color: PAL[i % PAL.length], nombre: s2.nombre, ancho: i ? 1.8 : 2.4 }));
+    const sPa = (op.partes || []).flatMap((s2, i) => { const vv = ksG.map(k => pct(grupos.get(k), s2.fn)), col = PAL[i % PAL.length], an = i ? 1.8 : 2.4;
+      const uno = [{ vals: vv.map((v, j) => j < fin ? v : null), color: col, nombre: s2.nombre, ancho: an }];
+      if (cola.length) uno.push({ vals: vv.map((v, j) => j >= fin - 1 ? v : null), desde: fin, color: col, nombre: s2.nombre + " (todavía no se lee)", ancho: an, guiones: "5 5" });
+      return uno; });
     const grafPartes = sPa.length ? lineas(sPa, et, 260, { ...opG, ...escala(sPa) }) : null;
     // ---- columnas como tabla dinámica: mes ▸ semana ▸ día (+ abre, − cierra)
     const diaK = f => { const [m, d] = op.dia(f); return m + "-" + pad(d); };
