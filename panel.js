@@ -925,14 +925,16 @@
     linea("Rechazadas", rech, todo, "las preventas", 1);
     linea("Aún en revisión", rev, todo, "las preventas", 1);
     linea("Ventas en Scord (con cupo y orden)", conOrd, null, null, 1);
+    const noInst = f => conOrd(f) && !inst(f);
     linea("Instaladas", inst, conOrd, "las ventas", 1);
-    linea("Programadas para instalar", prog, conOrd, "las ventas", 1);
-    linea("En espera (stand by)", sby, conOrd, "las ventas", 1);
-    if (cnt(base, sinF)) linea("Sin fecha de instalación", sinF, conOrd, "las ventas", 1);
-    linea("Anuladas en Scord", anu, conOrd, "las ventas", 1);
+    linea("No instaladas", noInst, conOrd, "las ventas", 1);
+    linea("Anuladas: la venta se cayó", anu, conOrd, "las ventas", 2);
+    linea("En espera (stand by): parada", sby, conOrd, "las ventas", 2);
+    linea("Programadas: con fecha para instalar", prog, conOrd, "las ventas", 2);
+    if (cnt(base, sinF)) linea("Otro estado", sinF, conOrd, "las ventas", 2);
     linea("En camino: todavía puede instalarse", camino, todo, "las preventas", 0, "total");
     return tarjeta("Embudo diario: cada día de preventas y hasta dónde llegó", [botonesMeses(meses), tabla("n pn-horiz sin-orden", cab, filas)],
-      "Abre un mes con su + para ver sus semanas, y una semana para ver sus días. Cada % va sobre su propia base: validadas, rechazadas y en revisión suman las preventas; instaladas, por instalar y anuladas suman las ventas. Casi toda validada entra a Scord, por eso ese paso va solo con su cantidad. Los estados de la venta suman 100%: instalada, programada, en espera (stand by) y anulada. En espera de un mes ya cerrado es una venta que se cayó y no se anuló en el sistema.");
+      "Abre un mes con su + para ver sus semanas, y una semana para ver sus días. Cada % va sobre su propia base: validadas, rechazadas y en revisión suman las preventas; instaladas, por instalar y anuladas suman las ventas. Casi toda validada entra a Scord, por eso ese paso va solo con su cantidad. De las ventas: instaladas + no instaladas dan 100%, y debajo se abre en qué quedó cada una que no se instaló. En espera de un mes ya cerrado es una venta que se cayó y no se anuló en el sistema.");
   }
 
   function pagProceso(cuerpo) {
