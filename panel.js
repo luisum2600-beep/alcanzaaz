@@ -420,7 +420,7 @@
     const rotulos = [];
     series.forEach((s, si) => {
       const tramos = []; let cur = [];
-      s.vals.forEach((v, i) => { if (v === null) { if (cur.length) tramos.push(cur); cur = []; } else cur.push([x(i), y(v)]); });
+      s.vals.forEach((v, i) => { if (v === null) { if (op.cortar && cur.length) { tramos.push(cur); cur = []; } return; } cur.push([x(i), y(v)]); });  // la línea sigue entera por encima de los periodos sin dato
       if (cur.length) tramos.push(cur);
       if (!tramos.length) return;
       svg.append(sv("path", { d: tramos.map(suave).join(" "), fill: "none", stroke: s.color, "stroke-width": s.ancho || 2, "stroke-dasharray": s.guiones || "", "stroke-linecap": "round" }));
@@ -869,37 +869,30 @@
   const mediana = v => { const s = v.filter(x => x !== null && isFinite(x)).sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : null; };
   const ETAPAS_P = [["pre", "Preventas"], ["val", "Validadas"], ["prog", "Programadas"], ["inst", "Instaladas"]];
 
-  // ---------------------------------------------------------------- cada día de preventas: dónde está hoy y qué tan rápido avanza (mismo formato que el resto)
-  function tarjetasCohorte(base, ct, perP) {
-    const cnt = (l, fn) => l.filter(fn).length;
-    const estado = f => f.ev === 3 ? "rech" : f.ev !== 0 ? "rev" : instPre(f) ? "inst" : f.sc === 2 ? "anu" : f.ec === 2 ? "sb" : (f.ec === 1 || f.sc === 1) ? "prog" : "sin";
-    const est = k => l => [cnt(l, f => estado(f) === k), l.length];
-    const camino = l => [cnt(l, f => ["rev", "sin", "sb", "prog"].includes(estado(f))), l.length];
-    const corte = [mk(ct.y, ct.m), ct.d], dia = f => [f.vm, f.vd];
-    // 1 · dónde está cada preventa según su día de registro
-    const TB = tendencia({ verQDef: true, lista: base, dia, corte, bajoBueno: true, den: "Preventas",
-      principal: { nombre: "En camino (backlog)", color: "#E09B00", den: "Preventas", fn: camino },
-      partes: [["rev", "Aún en revisión"], ["sin", "Validadas sin cupo"], ["sb", "Stand by"], ["prog", "Programadas, por instalar"]].map(([k, nm]) => ({ nombre: nm, fn: est(k) })), txtPartes: "cada lugar sobre las preventas",
-      detalle: [{ nombre: "En camino (backlog)", fn: camino, hijos: [["rev", "Aún en revisión"], ["sin", "Validadas sin cupo"], ["sb", "Stand by"], ["prog", "Programadas, por instalar"]].map(([k, nm]) => ({ nombre: nm, fn: est(k) })) },
-        { nombre: "Instaladas", fn: est("inst") }, { nombre: "Anuladas en Scord", fn: est("anu") }, { nombre: "Rechazadas", fn: est("rech") }],
-      detalleEnOrden: true, nomDetalle: "Dónde está", casosDetalle: "Preventas", tituloDetalle: "Dónde está cada preventa, según su día de registro",
-      notaDetalle: "Cada columna es el día, la semana o el mes en que se registró la preventa. Cada fila: el % de esas preventas que hoy está ahí. En camino es lo que todavía puede salir como venta. Lo reciente siempre tiene más en camino; si un periodo viejo mantiene mucho en camino, se está atascando." });
-    // 2 · qué tan rápido avanza: de las preventas de cada día, cuántas llegaron a cada etapa dentro de N días
-    const diaC = Math.floor(X.B.corte_pre / 1440), dDe = m => Math.floor(m / 1440);
-    const rapido = (tE, n) => l => [cnt(l, f => tE(f) > 0 && dDe(tE(f)) - dDe(f.tr) <= n), l.length];
-    const maduraN = n => l => cnt(l, f => dDe(f.tr) + n >= diaC);  // aún no cumplen el plazo: su % sale bajo
-    const RAP = [["Validadas dentro de 1 día", f => f.tval, 1, "#1F9BB0"], ["Con cupo dentro de 2 días", f => f.tcu, 2, "#8F8BC9"], ["Instaladas dentro de 4 días", f => f.tin, 4, "#443F8F"]];
-    const TV = tendencia({ verQDef: true, lista: base, dia, corte, bajoBueno: false, den: "Preventas", pendientes: maduraN(4), txtPend: "preventas que aún no cumplen el plazo",
-      principal: { nombre: RAP[2][0], color: RAP[2][3], den: "Preventas", fn: rapido(RAP[2][1], RAP[2][2]) },
-      partes: RAP.map(([nm, tE, n, col]) => ({ nombre: nm, fn: rapido(tE, n) })), txtPartes: "cada etapa sobre las preventas",
-      detalle: RAP.map(([nm, tE, n]) => ({ nombre: nm, fn: rapido(tE, n) })), detalleEnOrden: true, nomDetalle: "Etapa", casosDetalle: "Preventas", tituloDetalle: "Qué tan rápido avanza cada día de preventas",
-      notaDetalle: "Cada fila: el % de las preventas de ese periodo que llegó a la etapa dentro del plazo (días calendario desde el registro). Si un periodo cae contra el anterior, ese periodo va más lento. Los periodos recientes todavía no cumplen el plazo y salen bajos." });
-    const porP = " por " + NOM_T[TB.gr][0];
-    const ctrl = c("div", "pn-ctrl"); ctrl.append(selGrupo());
-    return [tarjeta("Dónde está cada día de preventas: en camino (backlog)" + porP + perP, [ctrl, TB.graf], TB.nota),
-      tarjeta(TB.titDet, [TB.selQ(), TB.tbDet], TB.notaDet),
-      tarjeta("Qué tan rápido avanza cada día de preventas" + porP + perP, TV.graf, TV.nota + " Un periodo se lee cuando menos del 10% de sus preventas sigue sin cumplir el plazo."),
-      tarjeta(TV.titDet, [TV.selQ(), TV.tbDet], TV.notaDet)];
+  // ---------------------------------------------------------------- embudo diario: cada día de preventas y cómo va avanzando
+  function embudoDiario(base, cnt, esVal, conOrd, inst) {
+    const camino = f => !inst(f) && f.ev !== 3 && f.sc !== 2;  // sigue viva: ni instalada, ni rechazada, ni anulada
+    const porDia = new Map(), porMes = new Map();
+    for (const f of base) { const k = f.vm + "-" + pad(f.vd);
+      if (!porDia.has(k)) porDia.set(k, []); porDia.get(k).push(f);
+      if (!porMes.has(f.vm)) porMes.set(f.vm, []); porMes.get(f.vm).push(f); }
+    const meses = [...porMes.keys()].sort();
+    const pv = columnasMes(meses, m => [...porDia.keys()].filter(k => k.startsWith(m)).map(k => +k.slice(8, 10)).sort((a, b) => a - b));
+    const cols = pv.cols.map(cl => ({ ...cl, l: cl.d ? porDia.get(cl.m + "-" + pad(cl.d)) || [] : porMes.get(cl.m) }));
+    const filas = [];
+    const q = (rot, fn, cls) => filas.push(fila([{ t: rot, cls: "izq" }, ...cols.map(cl => { const v = cnt(cl.l, fn); return { t: v ? n0(v) : "·", cls: cl.cls || "" }; }),
+      { t: n0(cnt(base, fn)), cls: "st" }], cls));
+    const p = (rot, fnA, fnB) => filas.push(fila([{ t: rot, cls: "izq paso" }, ...cols.map(cl => { const b = cnt(cl.l, fnB), a = cnt(cl.l, fnA);
+      return { t: b ? pc(a / b) : "·", cls: ((cl.cls || "") + " paso").trim() }; }),
+      { t: pc(cnt(base, fnB) ? cnt(base, fnA) / cnt(base, fnB) : null), cls: "st paso" }]));
+    q("Preventas", () => true);
+    q("Validadas", esVal); p("↳ % validadas", esVal, () => true);
+    q("Con cupo y orden", conOrd); p("↳ % con cupo y orden", conOrd, esVal);
+    q("Instaladas", inst); p("↳ % instaladas", inst, conOrd);
+    q("En camino", camino, "total"); p("↳ % en camino", camino, () => true);
+    return tarjeta("Embudo diario: cada día de preventas y hasta dónde llegó",
+      tabla("n pn-horiz sin-orden", cabMes("Día en que entró la preventa", pv), filas),
+      "En camino: todavía no se instala y no está rechazada ni anulada. Los últimos días siempre tienen más en camino.");
   }
 
   function pagProceso(cuerpo) {
@@ -947,11 +940,10 @@
     filasP.push(fila([{ t: "De 100 preventas, instaladas", cls: "izq" }, { t: String(Math.round((tasaP(a, PASOS_P[3]) || 0) * 100)), cls: "st" },
       ...prev.flatMap(m => [{ t: String(Math.round((tasaP(R[m], PASOS_P[3]) || 0) * 100)), cls: "tenue" }, vpts(tasaP(a, PASOS_P[3]), tasaP(R[m], PASOS_P[3]))])], "total"));
     cabP[0][0] = { t: "Etapa y % que pasa", cls: "izq" };
-    const tablaAltura = tarjeta("Etapa por etapa contra los meses anteriores, a la misma altura", tabla("n ajusta", cabP, filasP), (rango ? "Preventas " + rango + " de cada mes" : "Cada mes con sus preventas registradas hasta la misma altura") + " y lo que habían avanzado a esa altura" + (enCurso && nA ? " (los primeros " + nA + " días de venta, hasta la misma hora, igual que en Meta y avance)" : "") + ". Validadas, programadas e instaladas son solo de esas preventas: por eso no calzan con Meta y avance, que cuenta todas las ventas e instalaciones del mes (las instaladas incluyen ventas del mes anterior). Usa el filtro de Días para comparar otro tramo. Marcado: el paso que más cayó contra " + nb + ".");
     // ---- el embudo nivel a nivel por día, semana o mes (mismo formato que Rechazos y Tiempo)
     if (!esJer()) S.seg = "canal";
     const base = X.pre.filter(f => pasa(f.dim) && S.meses.includes(f.vm) && f.vd >= S.d1 && f.vd <= S.d2 && okDia(f.vm, f.vd) && okW(f.vw) && okHora(f.vmin));
-    if (!base.length) { cuerpo.append(c("div", "vacio", "No hay preventas con estos filtros."), tablaAltura); return; }
+    if (!base.length) { cuerpo.append(c("div", "vacio", "No hay preventas con estos filtros.")); return; }
     const cnt = (l, fn) => { let n = 0; for (const f of l) if (fn(f)) n++; return n; };
     const enRev = f => f.ev === 1 || f.ev === 2, esVal = f => f.ev === 0, conOrd = f => esVal(f) && conOrden(f), inst = f => conOrd(f) && instPre(f);
     const qq = (x, y) => y ? x / y : null;
@@ -1004,13 +996,11 @@
     const titV = { punta: "De 100 preventas, instaladas", val: "Validación: validadas sobre las preventas", ord: "Cupo y orden: validadas que pasan a Scord", ins: "Instalación: ventas con orden que se instalan" }[vistaP];
     const porP = " por " + NOM_T[TD.gr][0];
     const ctrl = c("div", "pn-ctrl"); ctrl.append(selV, selGrupo());
-    cuerpo.append(...tarjetasCohorte(base, ct, perP), tarjeta("El embudo de punta a punta" + perP, flujo, "Cada preventa en el paso al que llegó. Validadas: aprobadas en la mesa. Con cupo y orden: tienen cupo y la orden ya está en Scord (es venta). Instaladas: ya activas. Debajo de cada flecha, a dónde se fue el que no pasó. Las preventas de los últimos días todavía avanzan."),
+    cuerpo.append(embudoDiario(base, cnt, esVal, conOrd, inst), tarjeta("El embudo de punta a punta" + perP, flujo, "Cada preventa en el paso al que llegó. Debajo de cada flecha, a dónde se fue la que no pasó."),
       conclusiones("Cómo viene: " + titV.toLowerCase() + porP, TD.leer),
-      tarjeta(titV + porP + perP, [ctrl, TD.graf], TD.nota + " Un periodo se lee cuando menos del 10% de sus " + V.den.toLowerCase() + " sigue en camino; antes, su tasa sale baja."),
-      ...(TD.grafPartes ? [tarjeta("Cada paso del embudo" + porP, TD.grafPartes, "Cada línea: el % que pasa ese paso sobre el anterior (validadas sobre preventas, con orden sobre validadas, instaladas sobre las que tienen orden). Así se ve qué paso mueve el de punta a punta.")] : []),
-      tarjeta(titV + porP + " · " + nomCol().toLowerCase(), [TD.botP, TD.tabla], TD.notaT + " Haz clic en un nombre para ver abajo su embudo."),
-      tarjeta(TD.titDet, [TD.selQ(), TD.tbDet], TD.notaDet),
-      tablaAltura);
+      tarjeta(titV + porP + perP, [ctrl, TD.graf], ""),
+      ...(TD.grafPartes ? [tarjeta("Cada paso del embudo" + porP, TD.grafPartes, "Cada línea: el % que pasa ese paso sobre el anterior.")] : []),
+      tarjeta(titV + porP + " · " + nomCol().toLowerCase(), [TD.botP, TD.tabla], ""));
   }
 
   // ---------------------------------------------------------------- página: por zona (departamento ▸ provincia ▸ distrito)
@@ -1756,13 +1746,12 @@
     }
     const den = op.den.toLowerCase();
     const madL = l => { if (!op.pendientes) return true; const y = pr.fn(l)[1]; return !y || op.pendientes(l) / y < 0.1; };
-    const vq = S.verQ === undefined && op.verQDef ? "ambos" : S.verQ, ambos = vq === "ambos", verQ = vq === true;  // % (por defecto), cantidad o los dos
+    const verQ = !!S.verQ;
     const celdaT = (l, fn, refR, minN) => {
       const [x, y] = fn(l), p = y ? x / y : null, md = madL(l), vale = y >= minN && md;
       if (!y) return { t: "·", cls: "tenue" };
       const tip = (prom ? fv(p) + " en promedio, " + n0(y) + " " + den : n0(x) + " de " + n0(y) + " " + den + " (" + fv(p) + ")") + (md ? "" : " (aún en revisión)");
       // en cantidad (Q): el número de casos; el color sigue marcando si la tasa está peor o mejor que su promedio
-      if (ambos && !prom) return { t: x ? n0(x) + " · " + fv(p) : "·", cls: vale ? "" : "tenue", bg: vale && x ? tono2(p, refR) : null, tip };
       return verQ ? { t: (prom ? y : x) ? n0(prom ? y : x) : "·", cls: vale ? "" : "tenue", bg: vale && x ? tono2(p, refR) : null, tip }
                   : { t: fv(p), cls: vale ? "" : "tenue", bg: vale ? tono2(p, refR) : null, tip };
     };
@@ -1801,15 +1790,15 @@
       const tot = ks.flatMap(k => sb["P" + k]), [a, b] = pr.fn(tot), pt = b ? a / b : null;
       const id = path ? path.map(x => x[1]).join(" › ") : null;
       return fila([{ t: nombre, cls: "izq", sel: op.detalle ? { id, path } : null }, { t: n0(b), cls: "st" }, ...filaCeldas(k => sb["P" + k], pr.fn, ref),
-        { t: ambos && !prom ? n0(a) + " · " + fv(pt) : verQ ? n0(prom ? b : a) : fv(pt), cls: "st", bg: b >= 5 && path ? tono2(pt, ref) : null, tip: n0(a) + " de " + n0(b) + " (" + fv(pt) + ")" }],
+        { t: verQ ? n0(prom ? b : a) : fv(pt), cls: "st", bg: b >= 5 && path ? tono2(pt, ref) : null, tip: n0(a) + " de " + n0(b) + " (" + fv(pt) + ")" }],
         ((cls || "") + (selT && id === selT.id ? " elegida" : "")).trim());
     };
     const filasT = jerarquia(listas, (k, sb, p) => linea(k, sb, p), sb => ks.reduce((s2, k) => s2 + sb["P" + k].length, 0)).concat([linea("Total", listas, null, "total")]);
     const tb = tabla("n pn-horiz", cabT(nomCol(), op.den), filasT);
     // abrir o cerrar todos a la vez
     const selQ = () => { const x = c("div", "pn-chips pn-vistas"); x.append(c("span", "pn-chips-t", "Ver en"));
-      for (const [q, txt] of [[false, "%"], [true, "Cantidad"], ["ambos", "Los dos"]]) {
-        const b = c("button", (vq || false) === q ? "on" : "", txt); b.type = "button";
+      for (const [q, txt] of [[false, "%"], [true, "Cantidad"]]) {
+        const b = c("button", verQ === q ? "on" : "", txt); b.type = "button";
         b.addEventListener("click", () => { S.verQ = q; pintar(); });
         x.append(b);
       }
@@ -1836,7 +1825,7 @@
       const filaD = (rot, fn, nivel, id, hijos, cls) => {
         const [a, b] = fn(todoS), rr = b ? a / b : null, ab = hijos && abierto(id);
         filasD.push(fila([{ t: rot, cls: "izq", nodo: cls === "total" ? undefined : { id, nivel, hijos, ab } }, { t: n0(a), cls: "st" }, ...filaCeldas(getS, fn, rr),
-          { t: ambos ? n0(a) + " · " + fv(rr) : verQ ? n0(a) : fv(rr), cls: "st", tip: n0(a) + " de " + n0(b) + " " + den + " (" + fv(rr) + ")" }], ((cls || "") + (cls === "total" ? "" : nivel ? " sub n" + nivel : " n0") + (ab ? " abierta" : "")).trim()));
+          { t: verQ ? n0(a) : fv(rr), cls: "st", tip: n0(a) + " de " + n0(b) + " " + den + " (" + fv(rr) + ")" }], ((cls || "") + (cls === "total" ? "" : nivel ? " sub n" + nivel : " n0") + (ab ? " abierta" : "")).trim()));
         return ab;
       };
       const pesoD = x => x.fn(todoS)[0];
