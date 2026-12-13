@@ -958,25 +958,33 @@
       const cat2 = modo === "mo" ? (f => f.mo || "Sin motivo") : null;
       const grs = new Map();
       for (const f of sub) { const k = cat(f); if (!grs.has(k)) grs.set(k, []); grs.get(k).push(f); }
-      const fd = [], cq = (l, fn2) => cnt(l, f => sel(f) && fn2(f));
-      const filaDet = (rotD, fn2, nivel) => {
-        fd.push(fila([{ t: rotD, cls: "izq" }, ...cols.map(cl => { const v = cq(cl.l, fn2); return { t: v ? n0(v) : "·", cls: cl.cls || "" }; }),
+      const AB = S.detAb || {}, fd = [], cq = (l, fn2) => cnt(l, f => sel(f) && fn2(f));
+      const filaDet = (rotD, fn2, nivel, tg) => {
+        fd.push(fila([{ t: rotD, cls: "izq", clic: tg || undefined, tip: tg ? "Abrir o cerrar sus motivos" : undefined },
+          ...cols.map(cl => { const v = cq(cl.l, fn2); return { t: v ? n0(v) : "·", cls: cl.cls || "" }; }),
           { t: n0(cq(base, fn2)), cls: "st" }], nivel ? "sub n" + nivel : "n0"));
         if (nivel) return;
         fd.push(fila([{ t: "↳ % de " + rot.toLowerCase(), cls: "izq paso" },
           ...cols.map(cl => { const b2 = cnt(cl.l, sel); return { t: b2 ? pc(cq(cl.l, fn2) / b2) : "·", cls: ((cl.cls || "") + " paso").trim() }; }),
           { t: pc(tot ? cq(base, fn2) / tot : null), cls: "st paso" }]));
       };
+      // los grupos vienen cerrados: se abren con su + y solo muestran los motivos que pesan
       for (const [k, l] of [...grs].sort((a, b) => b[1].length - a[1].length)) {
-        filaDet(k, f => cat(f) === k, 0);
-        if (!cat2) continue;
+        const abre = !!cat2 && new Set(l.map(cat2)).size > 1, ab = abre && !!AB[k];
+        filaDet((abre ? (ab ? "− " : "+ ") : "") + k, f => cat(f) === k, 0,
+          abre ? () => { S.detAb = { ...AB, [k]: !ab }; pintar(); } : null);
+        if (!ab) continue;
         const m2 = new Map();
         for (const f of l) m2.set(cat2(f), (m2.get(cat2(f)) || 0) + 1);
-        for (const [k2] of [...m2].sort((a, b) => b[1] - a[1])) filaDet(k2, f => cat(f) === k && cat2(f) === k2, 1);
+        const ord2 = [...m2].sort((a, b) => b[1] - a[1]), piso = Math.max(3, Math.round(l.length * 0.02));
+        const resto = ord2.filter(([, n]) => n < piso).map(([m2k]) => m2k);
+        for (const [k2, n2] of ord2) if (n2 >= piso) filaDet(k2, f => cat(f) === k && cat2(f) === k2, 1);
+        if (resto.length) { const rs = new Set(resto);
+          filaDet("Otros " + n0(resto.length) + " motivos", f => cat(f) === k && rs.has(cat2(f)), 1); }
       }
       const comoT = { mo: ", por motivo", uo: ", por la última observación de la mesa", canal: ", por canal" }[modo];
       detalle = tarjeta("Detalle de " + rot.toLowerCase() + ": " + n0(tot) + comoT,
-        [tabla("n pn-horiz sin-orden", cab, fd)], "Clic otra vez en la fila de arriba para cerrar el detalle.");
+        [tabla("n pn-horiz sin-orden", cab, fd)], "Clic en un grupo para ver sus motivos; los que casi no pasan se juntan en Otros. Clic otra vez en la fila de arriba para cerrar el detalle.");
     }
     const tj = tarjeta("Embudo diario: cada día de preventas y hasta dónde llegó", [botonesMeses(meses), tabla("n pn-horiz sin-orden", cab, filas)],
       "Abre un mes con su + para ver sus semanas, y una semana para ver sus días. Cada % va sobre su propia base: validadas, rechazadas y en revisión suman las preventas; instaladas, por instalar y anuladas suman las ventas. Casi toda validada entra a Scord, por eso ese paso va solo con su cantidad. De las ventas: instaladas + no instaladas dan 100%, y debajo se abre en qué quedó cada una que no se instaló. En espera de un mes ya cerrado es una venta que se cayó y no se anuló en el sistema. Abajo, el cierre: instalada, rechazada, anulada y en camino suman las preventas. Clic en el nombre de una fila para abrir su detalle.");
