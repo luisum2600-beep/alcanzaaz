@@ -2812,9 +2812,14 @@
   function fijarCabeceras() {
     const barra = raiz.querySelector(".pn-filtros");
     const alto = barra ? Math.round(barra.getBoundingClientRect().height) + 4 : 0;
+    // si la tabla vive dentro de una caja que ya tiene su propio desplazamiento, el encabezado se pega a esa caja (desde 0)
+    const caja = el => { let p = el.parentElement;
+      while (p && p !== document.body) { const o = getComputedStyle(p).overflowY;
+        if ((o === "auto" || o === "scroll") && p.scrollHeight > p.clientHeight + 2) return p; p = p.parentElement; }
+      return null; };
     for (const t of raiz.querySelectorAll("table.pn-mx")) {
       if (!t.tHead) continue;
-      let acc = alto;
+      let acc = caja(t) ? 0 : alto;
       for (const tr of t.tHead.rows) {
         for (const th of tr.cells) th.style.top = acc + "px";
         acc += Math.round(tr.getBoundingClientRect().height);
