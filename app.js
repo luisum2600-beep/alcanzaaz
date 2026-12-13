@@ -762,11 +762,16 @@ function mostrar(d, ops) {
   const der = document.querySelector("header .der");
   const viejo = document.getElementById("actualizado");
   if (viejo) viejo.remove();
-  if (der && d.ultima_instalacion) {
+  if (der && (d.dia_corte || d.ultima_instalacion)) {
+    // dos cosas distintas: hasta cuándo llegan los datos y cuándo fue la última instalación
     const p = el("div", "actualizado");
     p.id = "actualizado";
-    p.title = "Fecha y hora de la última instalación registrada";
-    p.append(el("span", null, "Actualizado al "), el("b", null, d.ultima_instalacion));
+    p.title = "Datos: hasta qué hora se bajó la información de los portales. Última instalación: el último trabajo registrado en Scord.";
+    if (d.dia_corte) p.append(el("span", null, "Datos al "), el("b", null, d.dia_corte + " " + (d.hora_corte || "")));
+    if (d.ultima_instalacion) {
+      const corta = String(d.ultima_instalacion).replace(/\.\d{4}/, "").replace(" · ", " ");
+      p.append(el("small", "act-ult", "última instalación " + corta));
+    }
     der.prepend(p);
   }
   const s = document.getElementById("salir");
