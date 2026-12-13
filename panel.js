@@ -2815,7 +2815,7 @@
     // si la tabla vive dentro de una caja que ya tiene su propio desplazamiento, el encabezado se pega a esa caja (desde 0)
     const caja = el => { let p = el.parentElement;
       while (p && p !== document.body) { const o = getComputedStyle(p).overflowY;
-        if ((o === "auto" || o === "scroll") && p.scrollHeight > p.clientHeight + 2) return p; p = p.parentElement; }
+        if (o === "auto" || o === "scroll") return p; p = p.parentElement; }
       return null; };
     for (const t of raiz.querySelectorAll("table.pn-mx")) {
       if (!t.tHead) continue;
