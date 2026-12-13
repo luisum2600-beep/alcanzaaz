@@ -878,7 +878,7 @@
   function embudoDiario(base, cnt, esVal, conOrd, inst) {
     const rech = f => f.ev === 3, rev = f => f.ev === 1 || f.ev === 2;
     const sinScord = f => esVal(f) && !conOrden(f);                    // validada que todavía no pasa a Scord (stand by o sin cupo)
-    const porInst = f => conOrd(f) && !inst(f) && f.sc !== 2, anu = f => conOrd(f) && f.sc === 2;
+    const porInst = f => conOrd(f) && !inst(f) && f.sc !== 2, anu = f => conOrd(f) && !inst(f) && f.sc === 2;   // anulada sin llegar a instalarse: así los estados no se pisan
     const prog = f => porInst(f) && f.ec === 1, sby = f => porInst(f) && f.ec === 2;   // con fecha de instalación / en espera
     const sinF = f => porInst(f) && f.ec !== 1 && f.ec !== 2;          // venta sin fecha de instalación: la que se quedó parada
     const camino = f => rev(f) || sinScord(f) || porInst(f);           // sigue viva: todavía puede terminar instalada
