@@ -869,6 +869,45 @@
   const mediana = v => { const s = v.filter(x => x !== null && isFinite(x)).sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : null; };
   const ETAPAS_P = [["pre", "Preventas"], ["val", "Validadas"], ["prog", "Programadas"], ["inst", "Instaladas"]];
 
+  // ---------------------------------------------------------------- cada día de preventas: dónde está hoy y qué tan rápido avanza
+  function tarjetasCohorte(base, corte) {
+    const estado = f => f.ev === 3 ? "rech" : f.ev !== 0 ? "rev" : instPre(f) ? "inst" : f.sc === 2 ? "anu" : f.ec === 2 ? "sb" : (f.ec === 1 || f.sc === 1) ? "prog" : "sin";
+    const dias = new Map();
+    for (const f of base) { const k = f.vm + "-" + pad(f.vd); if (!dias.has(k)) dias.set(k, []); dias.get(k).push(f); }
+    const ks = [...dias.keys()].sort().reverse().slice(0, 21);  // los 21 días más recientes de la selección
+    const rot = k => DS[dow(k.slice(0, 7), +k.slice(8, 10))] + " " + k.slice(8, 10) + "." + k.slice(5, 7);
+    const cuenta = l => { const o = { n: l.length, rev: 0, sin: 0, sb: 0, prog: 0, inst: 0, anu: 0, rech: 0 }; for (const f of l) o[estado(f)]++; o.cam = o.rev + o.sin + o.sb + o.prog; return o; };
+    const COL = [["rev", "Aún en revisión"], ["sin", "Validadas sin cupo"], ["sb", "Stand by"], ["prog", "Programadas, por instalar"], ["cam", "En camino (backlog)"], ["inst", "Instaladas"], ["anu", "Anuladas en Scord"], ["rech", "Rechazadas"]];
+    const celdas = (o, conCalor) => COL.map(([k]) => {
+      const v = o[k], p = o.n ? v / o.n : 0;
+      return { t: v ? n0(v) + " · " + pc(p) : "·", cls: k === "cam" ? "st" : "", bg: conCalor && v && k !== "inst" ? calor(p, 0.6, k === "rech" || k === "anu" ? "192, 57, 43" : "224, 155, 0") : null };
+    });
+    const filasB = ks.map(k => fila([{ t: rot(k), cls: "izq" }, { t: n0(dias.get(k).length), cls: "st" }, ...celdas(cuenta(dias.get(k)), true)]));
+    const tot = cuenta(ks.flatMap(k => dias.get(k)));
+    filasB.push(fila([{ t: "Total", cls: "izq" }, { t: n0(tot.n), cls: "st" }, ...celdas(tot, false)], "total"));
+    const cabB = [[{ t: "Día en que se registró la preventa", cls: "izq" }, { t: "Preventas", cls: "st" }, ...COL.map(([k, nom]) => ({ t: nom, cls: k === "cam" ? "st" : "" }))]];
+    const tarjB = tarjeta("Dónde está hoy cada día de preventas", tabla("n ajusta", cabB, filasB),
+      "Cada preventa en un solo lugar, según su día de registro en el SIG (últimos " + ks.length + " días de la selección). En camino = aún en revisión + validadas sin cupo + stand by + programadas sin instalar: es lo que todavía puede salir como venta. Los días más viejos con mucho en camino son los que se están atascando.");
+    // velocidad: de las preventas de cada día, cuántas llegaron a cada etapa dentro de 0, 1, 2, 3, 5 y 7 días
+    const ETA = { val: ["Validadas", f => f.tval], prog: ["Programadas", f => f.tcu], inst: ["Instaladas", f => f.tin] };
+    const et = ETA[S.cohEtapa] ? S.cohEtapa : "val", [nomE, tE] = ETA[et];
+    const selE = c("div", "pn-chips pn-vistas");
+    for (const [k, [nm]] of Object.entries(ETA)) { const b = c("button", et === k ? "on" : "", nm); b.type = "button"; b.addEventListener("click", () => { S.cohEtapa = k; pintar(); }); selE.append(b); }
+    const NS = [0, 1, 2, 3, 5, 7], diaC = Math.floor(corte / 1440), dDe = m => Math.floor(m / 1440);
+    const llego = (l, n) => l.filter(f => tE(f) > 0 && dDe(tE(f)) - dDe(f.tr) <= n).length;
+    const filasV = ks.map(k => {
+      const l = dias.get(k), d0 = dDe(l[0].tr);
+      const cel = NS.map(n => { if (d0 + n >= diaC) return { t: "·", cls: "tenue" }; const p = l.length ? llego(l, n) / l.length : 0; return { t: pc(p), bg: calor(p, 1, "68, 63, 143") }; });
+      const hoy = l.length ? l.filter(f => tE(f) > 0).length / l.length : 0;
+      return fila([{ t: rot(k), cls: "izq" }, { t: n0(l.length), cls: "st" }, ...cel, { t: pc(hoy), cls: "st" }]);
+    });
+    const cabV = [[{ t: "Día en que se registró la preventa", cls: "izq", rows: 2 }, { t: "Preventas", cls: "st", rows: 2 }, { t: nomE + " · % de las preventas del día, dentro de…", span: NS.length }, { t: "Hasta hoy", cls: "st", rows: 2 }],
+      NS.map(n => ({ t: n === 0 ? "el mismo día" : n + (n === 1 ? " día" : " días") }))];
+    const tarjV = tarjeta("Qué tan rápido avanza cada día de preventas", [selE, tabla("n ajusta", cabV, filasV)],
+      "Cada fila es un día de registro. Cada celda: de las preventas de ese día, el % que ya llegó a la etapa dentro de esos días (por día calendario). El punto significa que ese plazo aún no se cumple. Si una columna cae de un día al siguiente, ese día va más lento. Instaladas usa la fecha de instalación de Scord.");
+    return [tarjB, tarjV];
+  }
+
   function pagProceso(cuerpo) {
     const ct = X.cp;
     if (!ct || !X.pre.length) { cuerpo.append(c("div", "vacio", "Sin datos del SIG.")); return; }
@@ -971,7 +1010,7 @@
     const titV = { punta: "De 100 preventas, instaladas", val: "Validación: validadas sobre las preventas", ord: "Cupo y orden: validadas que pasan a Scord", ins: "Instalación: ventas con orden que se instalan" }[vistaP];
     const porP = " por " + NOM_T[TD.gr][0];
     const ctrl = c("div", "pn-ctrl"); ctrl.append(selV, selGrupo());
-    cuerpo.append(tarjeta("El embudo de punta a punta" + perP, flujo, "Cada preventa en el paso al que llegó. Validadas: aprobadas en la mesa. Con cupo y orden: tienen cupo y la orden ya está en Scord (es venta). Instaladas: ya activas. Debajo de cada flecha, a dónde se fue el que no pasó. Las preventas de los últimos días todavía avanzan."),
+    cuerpo.append(...tarjetasCohorte(base, X.B.corte_pre), tarjeta("El embudo de punta a punta" + perP, flujo, "Cada preventa en el paso al que llegó. Validadas: aprobadas en la mesa. Con cupo y orden: tienen cupo y la orden ya está en Scord (es venta). Instaladas: ya activas. Debajo de cada flecha, a dónde se fue el que no pasó. Las preventas de los últimos días todavía avanzan."),
       conclusiones("Cómo viene: " + titV.toLowerCase() + porP, TD.leer),
       tarjeta(titV + porP + perP, [ctrl, TD.graf], TD.nota + " Un periodo se lee cuando menos del 10% de sus " + V.den.toLowerCase() + " sigue en camino; antes, su tasa sale baja."),
       ...(TD.grafPartes ? [tarjeta("Cada paso del embudo" + porP, TD.grafPartes, "Cada línea: el % que pasa ese paso sobre el anterior (validadas sobre preventas, con orden sobre validadas, instaladas sobre las que tienen orden). Así se ve qué paso mueve el de punta a punta.")] : []),
