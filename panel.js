@@ -953,8 +953,8 @@
     if (S.detEmb && OPC.has(S.detEmb)) {
       const rot = S.detEmb, sel = OPC.get(S.detEmb), sub = base.filter(sel), tot = sub.length;
       const nMo = sub.filter(f => f.mo).length, nUo = sub.filter(f => f.uo).length;
-      const modo = nMo >= sub.length / 2 ? "mo" : nUo >= sub.length / 2 ? "uo" : "canal";
-      const cat = modo === "mo" ? (f => f.gm || "Sin motivo") : modo === "uo" ? (f => f.uo || "Sin observación") : (f => llave(f, "canal"));
+      const modo = nMo >= sub.length / 2 ? "mo" : nUo >= sub.length * 0.15 ? "uo" : "canal";
+      const cat = modo === "mo" ? (f => f.gm || "Sin motivo") : modo === "uo" ? (f => f.uo || "Sin observación registrada") : (f => llave(f, "canal"));
       const cat2 = modo === "mo" ? (f => f.mo || "Sin motivo") : null;
       const grs = new Map();
       for (const f of sub) { const k = cat(f); if (!grs.has(k)) grs.set(k, []); grs.get(k).push(f); }
