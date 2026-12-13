@@ -9,9 +9,10 @@
   const FRANJAS = [[0, 9, "00 a 09 h"], [9, 12, "09 a 12 h"], [12, 15, "12 a 15 h"], [15, 18, "15 a 18 h"], [18, 21, "18 a 21 h"], [21, 24, "21 a 24 h"]];
   const RANGOS_H = [[0, 3, "Menos de 3 h"], [3, 6, "3 a 6 h"], [6, 12, "6 a 12 h"], [12, 18, "12 a 18 h"], [18, 24, "18 a 24 h"], [24, 48, "24 a 48 h"], [48, 1e9, "Más de 48 h"]];
   const TRAMOS = [[0, 3, "0 a 3 días"], [4, 7, "4 a 7 días"], [8, 15, "8 a 15 días"], [16, 30, "16 a 30 días"], [31, 1e9, "Más de 30 días"]];
-  const PAGINAS = [["pulso", "Pulso del día", "rayo"], ["meta", "Meta y avance", "diana"], ["proceso", "Proceso de punta a punta", "embudo"], ["embudo", "Rechazos y observaciones", "embudo"],
-                   ["tiempo", "Tiempo de instalación", "fuego"], ["zona", "Por zona", "ubicacion"],
-                   ["planes", "Planes", "personas"]];  // "Por instalar" sale del menú (09.12): ya está en Meta y en el Pulso
+  const PAGINAS = [["pulso", "Pulso del día", "rayo", "Pulso"], ["meta", "Meta y avance", "diana", "Meta"], ["proceso", "Proceso de punta a punta", "embudo", "Funnel"],
+                   ["embudo", "Rechazos y observaciones", "embudo", "Rechazos"],
+                   ["tiempo", "Tiempo de instalación", "fuego", "Tiempo"], ["zona", "Por zona", "ubicacion", "Zonas"],
+                   ["planes", "Planes", "personas", "Planes"]];  // "Por instalar" sale del menú (09.12): ya está en Meta y en el Pulso
   const SEGS = [["canal", "Canal"], ["jefe", "Jefe"], ["sup", "Supervisor"], ["vend", "Vendedor"], ["distrito", "Distrito"], ["plan", "Plan"], ["origen", "Origen"], ["red", "Red"]];
   const SIN_SEG = new Set(["tiempo", "zona"]);
 
@@ -116,6 +117,10 @@
       b.setAttribute("aria-label", (pt.ab ? "Cerrar " : "Abrir los días de ") + v);
       x.append(b, c("span", null, String(v)));
       b.addEventListener("click", e => { e.stopPropagation(); S.perAb = { ...(S.perAb || {}), [pt.id]: !pt.ab }; pintar(); });
+    }
+    if (extra && extra.clic) {  // etiqueta que abre su propio detalle debajo de la tabla
+      x.classList.add("pn-sel"); x.title = extra.tip || "Ver el detalle de esta fila";
+      x.addEventListener("click", extra.clic);
     }
     if (extra && extra.sel) {  // fila que se puede elegir: filtra el detalle de abajo (otra vez, o Total, la suelta)
       const sl = extra.sel; x.classList.add("pn-sel"); x.title = sl.id ? "Ver solo " + sl.id + " en el detalle" : "Ver todo en el detalle";
@@ -911,20 +916,25 @@
     if (nf > 1) cab.push(r2.map(abajo));
     if (nf > 2) cab.push(r3);
     // cada fila: la cantidad y, debajo, el % sobre su propia base (preventas, validadas o ventas)
-    const filas = [];
+    const filas = [], OPC = new Map();
     const linea = (rot, fn, baseFn, rotBase, nivel, cls) => {
-      filas.push(fila([{ t: rot, cls: "izq" }, ...cols.map(cl => { const v = cnt(cl.l, fn); return { t: v ? n0(v) : "·", cls: cl.cls || "" }; }),
+      OPC.set(rot, fn);
+      const act = S.detEmb === rot;
+      filas.push(fila([{ t: rot, cls: "izq" + (act ? " pn-elegida" : ""), clic: () => { S.detEmb = act ? null : rot; pintar(); },
+          tip: act ? "Cerrar el detalle" : "Ver el detalle de " + rot.toLowerCase() },
+        ...cols.map(cl => { const v = cnt(cl.l, fn); return { t: v ? n0(v) : "·", cls: cl.cls || "" }; }),
         { t: n0(cnt(base, fn)), cls: "st" }], cls || (nivel ? "sub n" + nivel : "n0")));
       if (!rotBase) return;
       filas.push(fila([{ t: "↳ % de " + rotBase, cls: "izq paso" },
         ...cols.map(cl => { const b = cnt(cl.l, baseFn); return { t: b ? pc(cnt(cl.l, fn) / b) : "·", cls: ((cl.cls || "") + " paso").trim() }; }),
-        { t: pc(cnt(base, baseFn) ? cnt(base, fn) / cnt(base, baseFn) : null), cls: "st paso" }]));
+        { t: pc(cnt(base, baseFn) ? cnt(base, fn) / cnt(base, baseFn) : null), cls: "st paso" }], nivel ? "n" + nivel : ""));
     };
     linea("Preventas", todo, todo, null, 0);
     linea("Validadas", esVal, todo, "las preventas", 1);
     linea("Rechazadas", rech, todo, "las preventas", 1);
     linea("Aún en revisión", rev, todo, "las preventas", 1);
     linea("Ventas en Scord (con cupo y orden)", conOrd, null, null, 1);
+    if (cnt(base, sinScord)) linea("Validadas que no llegaron a Scord", sinScord, null, null, 2);
     const noInst = f => conOrd(f) && !inst(f);
     linea("Instaladas", inst, conOrd, "las ventas", 1);
     linea("No instaladas", noInst, conOrd, "las ventas", 1);
@@ -938,8 +948,38 @@
     linea("Rechazada", rech, todo, "las preventas", 1);
     linea("Anulada en Scord", anu, todo, "las preventas", 1);
     linea("Sigue en camino: todavía puede instalarse", camino, todo, "las preventas", 1);
-    return tarjeta("Embudo diario: cada día de preventas y hasta dónde llegó", [botonesMeses(meses), tabla("n pn-horiz sin-orden", cab, filas)],
-      "Abre un mes con su + para ver sus semanas, y una semana para ver sus días. Cada % va sobre su propia base: validadas, rechazadas y en revisión suman las preventas; instaladas, por instalar y anuladas suman las ventas. Casi toda validada entra a Scord, por eso ese paso va solo con su cantidad. De las ventas: instaladas + no instaladas dan 100%, y debajo se abre en qué quedó cada una que no se instaló. En espera de un mes ya cerrado es una venta que se cayó y no se anuló en el sistema. Abajo, el cierre: instalada, rechazada, anulada y en camino suman las preventas, así queda explicado todo lo que no se instaló.");
+    // detalle de la fila elegida: se abre debajo, con las mismas columnas
+    let detalle = null;
+    if (S.detEmb && OPC.has(S.detEmb)) {
+      const rot = S.detEmb, sel = OPC.get(S.detEmb), sub = base.filter(sel), tot = sub.length;
+      const porMo = sub.some(f => f.mo);
+      const cat = porMo ? (f => f.gm || "Sin motivo") : (f => llave(f, "canal"));
+      const cat2 = porMo ? (f => f.mo || "Sin motivo") : null;
+      const grs = new Map();
+      for (const f of sub) { const k = cat(f); if (!grs.has(k)) grs.set(k, []); grs.get(k).push(f); }
+      const fd = [], cq = (l, fn2) => cnt(l, f => sel(f) && fn2(f));
+      const filaDet = (rotD, fn2, nivel) => {
+        fd.push(fila([{ t: rotD, cls: "izq" }, ...cols.map(cl => { const v = cq(cl.l, fn2); return { t: v ? n0(v) : "·", cls: cl.cls || "" }; }),
+          { t: n0(cq(base, fn2)), cls: "st" }], nivel ? "sub n" + nivel : "n0"));
+        if (nivel) return;
+        fd.push(fila([{ t: "↳ % de " + rot.toLowerCase(), cls: "izq paso" },
+          ...cols.map(cl => { const b2 = cnt(cl.l, sel); return { t: b2 ? pc(cq(cl.l, fn2) / b2) : "·", cls: ((cl.cls || "") + " paso").trim() }; }),
+          { t: pc(tot ? cq(base, fn2) / tot : null), cls: "st paso" }]));
+      };
+      for (const [k, l] of [...grs].sort((a, b) => b[1].length - a[1].length)) {
+        filaDet(k, f => cat(f) === k, 0);
+        if (!cat2) continue;
+        const m2 = new Map();
+        for (const f of l) m2.set(cat2(f), (m2.get(cat2(f)) || 0) + 1);
+        for (const [k2] of [...m2].sort((a, b) => b[1] - a[1])) filaDet(k2, f => cat(f) === k && cat2(f) === k2, 1);
+      }
+      detalle = tarjeta("Detalle de " + rot.toLowerCase() + ": " + n0(tot) + (porMo ? ", por motivo" : ", por canal"),
+        [tabla("n pn-horiz sin-orden", cab, fd)], "Clic otra vez en la fila de arriba para cerrar el detalle.");
+    }
+    const tj = tarjeta("Embudo diario: cada día de preventas y hasta dónde llegó", [botonesMeses(meses), tabla("n pn-horiz sin-orden", cab, filas)],
+      "Abre un mes con su + para ver sus semanas, y una semana para ver sus días. Cada % va sobre su propia base: validadas, rechazadas y en revisión suman las preventas; instaladas, por instalar y anuladas suman las ventas. Casi toda validada entra a Scord, por eso ese paso va solo con su cantidad. De las ventas: instaladas + no instaladas dan 100%, y debajo se abre en qué quedó cada una que no se instaló. En espera de un mes ya cerrado es una venta que se cayó y no se anuló en el sistema. Abajo, el cierre: instalada, rechazada, anulada y en camino suman las preventas. Clic en el nombre de una fila para abrir su detalle.");
+    if (!detalle) return tj;
+    const fr = document.createDocumentFragment(); fr.append(tj, detalle); return fr;
   }
 
   function pagProceso(cuerpo) {
@@ -2780,8 +2820,8 @@
     const nav = c("nav", "pn-nav");
     const logo = c("img", "pn-logo"); logo.src = "logo-alcanzaaz.png"; logo.alt = "AlcanZAAZ";
     const menu = c("div", "pn-menu");
-    for (const [id, txt, ico] of PAGINAS) {
-      const b = c("button", "pn-pag"); b.type = "button"; b.dataset.p = id; b.append(icono(ico), c("span", null, txt));
+    for (const [id, txt, ico, corto] of PAGINAS) {
+      const b = c("button", "pn-pag"); b.type = "button"; b.dataset.p = id; b.title = txt; b.append(icono(ico), c("span", null, corto || txt));
       b.addEventListener("click", () => { S.pag = id; pintar(); window.scrollTo({ top: 0 }); });
       menu.append(b);
     }
