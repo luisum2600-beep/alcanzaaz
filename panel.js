@@ -922,14 +922,13 @@
     linea("Validadas", esVal, todo, "las preventas", 1);
     linea("Rechazadas", rech, todo, "las preventas", 1);
     linea("Aún en revisión", rev, todo, "las preventas", 1);
-    linea("Ventas en Scord (con cupo y orden)", conOrd, esVal, "las validadas", 1);
-    linea("Validadas que aún no pasan a Scord", sinScord, esVal, "las validadas", 2);
+    linea("Ventas en Scord (con cupo y orden)", conOrd, null, null, 1);
     linea("Instaladas", inst, conOrd, "las ventas", 1);
     linea("Por instalar", porInst, conOrd, "las ventas", 2);
     linea("Anuladas en Scord", anu, conOrd, "las ventas", 2);
     linea("En camino: todavía puede instalarse", camino, todo, "las preventas", 0, "total");
     return tarjeta("Embudo diario: cada día de preventas y hasta dónde llegó", [botonesMeses(meses), tabla("n pn-horiz sin-orden", cab, filas)],
-      "Abre un mes con su + para ver sus semanas, y una semana para ver sus días. Cada % va sobre su propia base. De las preventas: validadas + rechazadas + en revisión dan 100%. De las validadas: las que pasaron a Scord (ya son venta) y las que no. De las ventas: instaladas + por instalar + anuladas.");
+      "Abre un mes con su + para ver sus semanas, y una semana para ver sus días. Cada % va sobre su propia base: validadas, rechazadas y en revisión suman las preventas; instaladas, por instalar y anuladas suman las ventas. Casi toda validada entra a Scord, por eso ese paso va solo con su cantidad. Por instalar de un mes ya cerrado es una venta que se cayó y no se anuló en el sistema.");
   }
 
   function pagProceso(cuerpo) {
