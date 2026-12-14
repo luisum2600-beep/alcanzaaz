@@ -937,10 +937,10 @@
     linea("Preventas", todo, todo, null, 0);
     linea("Validadas", esVal, todo, "las preventas", 1);
     // cuánto demoró en validarse: así se sabe si un día todavía puede mejorar
-    linea("Validada el mismo día", val0, esVal, "las validadas", 2);
-    linea("Validada al día siguiente", val1, esVal, "las validadas", 2);
-    linea("Validada a los 2 días o más", val2, esVal, "las validadas", 2);
-    if (cnt(base, valSF)) linea("Validada sin fecha anotada", valSF, esVal, "las validadas", 2);
+    linea("Validada el mismo día", val0, todo, "las preventas", 2);
+    linea("Validada al día siguiente", val1, todo, "las preventas", 2);
+    linea("Validada a los 2 días o más", val2, todo, "las preventas", 2);
+    if (cnt(base, valSF)) linea("Validada sin fecha anotada", valSF, todo, "las preventas", 2);
     linea("Rechazadas", rech, todo, "las preventas", 1);
     linea("Aún en revisión", rev, todo, "las preventas", 1);
     linea("Ventas en Scord (con cupo y orden)", conOrd, null, null, 1);
