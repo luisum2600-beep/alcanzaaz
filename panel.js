@@ -58,9 +58,9 @@
       return { dim: dims[v], tv, ti, e, z: zona(g), d: B.distritos[d] || "Sin dato", t: B.tarifas[t] === "SIN DATO" ? "Sin plan aún (por instalar)" : B.tarifas[t], o: B.origenes[o], red: p ? "Pangea" : "Fiberlux", c,
                vm: mk(a.y, a.m), vd: a.d, vh: a.h, vmin: a.h * 60 + a.mi, vw: dow(mk(a.y, a.m), a.d), iw: b ? dow(mk(b.y, b.m), b.d) : null, im: b ? mk(b.y, b.m) : null, idd: b ? b.d : null, ih: b ? b.h : null, imin: b ? b.h * 60 + b.mi : null };
     });
-    const pre = (B.pre || []).map(([v, tr, ev, ec, sc, fi, mo, cl, tval, tobs, xe, tcu = -1, tci = -1, tin = -1, rp = 0, rg = 0, g = -1, va = 0, oi = 0, uo = -1]) => {
+    const pre = (B.pre || []).map(([v, tr, ev, ec, sc, fi, mo, cl, tval, tobs, xe, tcu = -1, tci = -1, tin = -1, rp = 0, rg = 0, g = -1, va = 0, oi = 0, uo = -1, tre = -1]) => {
       const a = fh(tr);
-      return { dim: dims[v], z: zona(g), tr, ev, ec, sc, fi, tcu, tci, tin, rp, rg, va, oi, uo: (B.tipos_obs || [])[uo] || "", gu: (B.grupos_uo || [])[uo] || "", mo: (B.motivos_pre || [])[mo] || "", gm: (B.grupos_mo || [])[mo] || "", xe: (B.excepciones_pre || [])[xe] || "", gx: (B.grupos_ex || [])[xe] || "", cl, tval, tobs, vm: mk(a.y, a.m), vd: a.d, vh: a.h, vmin: a.h * 60 + a.mi, vw: dow(mk(a.y, a.m), a.d) };
+      return { dim: dims[v], z: zona(g), tr, ev, ec, sc, fi, tcu, tci, tin, rp, rg, va, oi, tre, uo: (B.tipos_obs || [])[uo] || "", gu: (B.grupos_uo || [])[uo] || "", mo: (B.motivos_pre || [])[mo] || "", gm: (B.grupos_mo || [])[mo] || "", xe: (B.excepciones_pre || [])[xe] || "", gx: (B.grupos_ex || [])[xe] || "", cl, tval, tobs, vm: mk(a.y, a.m), vd: a.d, vh: a.h, vmin: a.h * 60 + a.mi, vw: dow(mk(a.y, a.m), a.d) };
     });
     const mesesPre = [...new Set(pre.map(f => f.vm))].sort();
     return { B, dims, filas, pre, mesesPre, ci: fh(B.corte_inst), cv: fh(B.corte_venta), cp: B.corte_pre !== undefined ? fh(B.corte_pre) : null };
@@ -884,6 +884,10 @@
     const sinF = f => porInst(f) && f.ec !== 1 && f.ec !== 2;          // venta sin fecha de instalación: la que se quedó parada
     const camino = f => rev(f) || sinScord(f) || porInst(f);           // sigue viva: todavía puede terminar instalada
     const todo = () => true;
+    // días calendario entre el registro de la preventa y su validación: un día recién registrado todavía puede subir
+    const diasVal = f => f.tval >= 0 && f.tr >= 0 ? Math.floor(f.tval / 1440) - Math.floor(f.tr / 1440) : -1;
+    const val0 = f => esVal(f) && diasVal(f) === 0, val1 = f => esVal(f) && diasVal(f) === 1;
+    const val2 = f => esVal(f) && diasVal(f) >= 2, valSF = f => esVal(f) && diasVal(f) < 0;
     // columnas como tabla dinámica: mes ▸ semana ▸ día, todo junto. Cada mes y cada semana se abre y se cierra con su +
     const porMes = new Map(), porSem = new Map(), porDia = new Map();
     const mete = (mp, k, f) => { if (!mp.has(k)) mp.set(k, []); mp.get(k).push(f); };
@@ -932,6 +936,11 @@
     };
     linea("Preventas", todo, todo, null, 0);
     linea("Validadas", esVal, todo, "las preventas", 1);
+    // cuánto demoró en validarse: así se sabe si un día todavía puede mejorar
+    linea("Validada el mismo día", val0, esVal, "las validadas", 2);
+    linea("Validada al día siguiente", val1, esVal, "las validadas", 2);
+    linea("Validada a los 2 días o más", val2, esVal, "las validadas", 2);
+    if (cnt(base, valSF)) linea("Validada sin fecha anotada", valSF, esVal, "las validadas", 2);
     linea("Rechazadas", rech, todo, "las preventas", 1);
     linea("Aún en revisión", rev, todo, "las preventas", 1);
     linea("Ventas en Scord (con cupo y orden)", conOrd, null, null, 1);
