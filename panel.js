@@ -951,19 +951,19 @@
         { t: pc(cnt(base, baseFn) ? cnt(base, fn) / cnt(base, baseFn) : null), cls: "st paso" }], nivel ? "n" + nivel : ""));
     };
     linea("Preventas", todo, todo, null, 0);
-    linea("Validadas", esVal, todo, "las preventas", 1);
+    linea("Validadas", esVal, todo, "las preventas", 1, undefined, true);
     // cuánto demoró en validarse: así se sabe si un día todavía puede mejorar
     linea("Validada el mismo día", val0, todo, "las preventas", 2, undefined, true);
     linea("Validada al día siguiente", val1, todo, "las preventas", 2, undefined, true);
     linea("Validada a los 2 días o más", val2, todo, "las preventas", 2, undefined, true);
     if (cnt(base, valSF)) linea("Validada sin fecha anotada", valSF, todo, "las preventas", 2, undefined, true);
-    linea("Rechazadas", rech, todo, "las preventas", 1);
+    linea("Rechazadas", rech, todo, "las preventas", 1, undefined, true);
     linea("Rechazada el mismo día", rec0, todo, "las preventas", 2, undefined, true);
     linea("Rechazada al día siguiente", rec1, todo, "las preventas", 2, undefined, true);
     linea("Rechazada a los 2 días o más", rec2, todo, "las preventas", 2, undefined, true);
     if (cnt(base, recAuto)) linea("Rechazo automático: el cliente no firmó", recAuto, todo, "las preventas", 2, undefined, true);
     if (cnt(base, recSF)) linea("Rechazada sin fecha anotada", recSF, todo, "las preventas", 2, undefined, true);
-    linea("Aún en revisión", rev, todo, "las preventas", 1);
+    linea("Aún en revisión", rev, todo, "las preventas", 1, undefined, true);
     linea("Ventas en Scord (con cupo y orden)", conOrd, null, null, 1);
     if (cnt(base, sinScord)) linea("Validadas que no llegaron a Scord", sinScord, null, null, 2);
     const noInst = f => conOrd(f) && !inst(f);
