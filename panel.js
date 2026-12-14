@@ -951,6 +951,13 @@
         { t: pc(cnt(base, baseFn) ? cnt(base, fn) / cnt(base, baseFn) : null), cls: "st paso" }], nivel ? "n" + nivel : ""));
     };
     linea("Preventas", todo, todo, null, 0);
+    // el total de lo resuelto (validadas + rechazadas) con la misma apertura por días, en % de las preventas
+    const resuelta = f => esVal(f) || rech(f);
+    linea("Resueltas: validadas + rechazadas", resuelta, todo, "las preventas", 1, undefined, true, "Validadas + rechazadas (% de las preventas)");
+    linea("Resueltas, mismo día", f => (val0(f) || rec0(f)), todo, "las preventas", 2, undefined, true, "Mismo día");
+    linea("Resueltas, D+1", f => (val1(f) || rec1(f)), todo, "las preventas", 2, undefined, true, "D+1");
+    linea("Resueltas, D+2 o más", f => (val2(f) || rec2(f)), todo, "las preventas", 2, undefined, true, "D+2 o más");
+    linea("Resueltas, sin fecha", f => (valSF(f) || recAuto(f) || recSF(f)), todo, "las preventas", 2, undefined, true, "Sin fecha");
     linea("Validadas", esVal, todo, "las preventas", 1, undefined, true);
     // cuánto demoró en validarse: así se sabe si un día todavía puede mejorar
     linea("Validada el mismo día", val0, todo, "las preventas", 2, undefined, true, "Mismo día");
@@ -969,10 +976,10 @@
     const noInst = f => conOrd(f) && !inst(f);
     linea("Instaladas", inst, conOrd, "las ventas", 1);
     linea("No instaladas", noInst, conOrd, "las ventas", 1);
-    linea("Anuladas: la venta se cayó", anu, conOrd, "las ventas", 2);
-    linea("En espera (stand by): parada", sby, conOrd, "las ventas", 2);
-    linea("Programadas: con fecha para instalar", prog, conOrd, "las ventas", 2);
-    if (cnt(base, sinF)) linea("Otro estado", sinF, conOrd, "las ventas", 2);
+    linea("Anuladas: la venta se cayó", anu, conOrd, "las ventas", 2, undefined, true, "Anuladas: la venta se cayó");
+    linea("En espera (stand by): parada", sby, conOrd, "las ventas", 2, undefined, true, "En espera (stand by): parada");
+    linea("Programadas: con fecha para instalar", prog, conOrd, "las ventas", 2, undefined, true, "Programadas: con fecha para instalar");
+    if (cnt(base, sinF)) linea("Otro estado", sinF, conOrd, "las ventas", 2, undefined, true, "Otro estado");
     // detalle de la fila elegida: se abre debajo, con las mismas columnas
     let detalle = null;
     if (S.detEmb && OPC.has(S.detEmb)) {
