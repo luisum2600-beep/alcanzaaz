@@ -942,12 +942,12 @@
       filas.push(fila([{ t: rot, cls: "izq" + (act ? " pn-elegida" : ""), clic: () => { S.detEmb = act ? null : rot; pintar(); },
           tip: act ? "Cerrar el detalle" : "Ver el detalle de " + rot.toLowerCase() },
         ...cols.map(cl => { const v = cnt(cl.l, fn);
-          if (cl.dia && rotBase) { const b = cnt(cl.l, baseFn); return { t: v && b ? pc(v / b) : "·", cls: cl.cls || "" }; }   // en los días, solo el % (Luis, 14.12.2026)
+          if (cl.dia && rotBase === "las preventas") { const b = cnt(cl.l, baseFn); return { t: v && b ? pc(v / b) : "·", cls: cl.cls || "" }; }   // en los días, solo el % (Luis, 14.12.2026)
           return { t: v ? n0(v) : "·", cls: cl.cls || "" }; }),
         { t: n0(cnt(base, fn)), cls: "st" }], cls || (nivel ? "sub n" + nivel : "n0")));
       if (!rotBase) return;
       filas.push(fila([{ t: "↳ % de " + rotBase, cls: "izq paso" },
-        ...cols.map(cl => { const b = cnt(cl.l, baseFn); return { t: cl.dia ? "" : b ? pc(cnt(cl.l, fn) / b) : "·", cls: ((cl.cls || "") + " paso").trim() }; }),
+        ...cols.map(cl => { const b = cnt(cl.l, baseFn); return { t: cl.dia && rotBase === "las preventas" ? "" : b ? pc(cnt(cl.l, fn) / b) : "·", cls: ((cl.cls || "") + " paso").trim() }; }),
         { t: pc(cnt(base, baseFn) ? cnt(base, fn) / cnt(base, baseFn) : null), cls: "st paso" }], nivel ? "n" + nivel : ""));
     };
     linea("Preventas", todo, todo, null, 0);
@@ -963,7 +963,7 @@
     linea("Rechazada a los 2 días o más", rec2, todo, "las preventas", 2, undefined, true);
     if (cnt(base, recAuto)) linea("Rechazo automático: el cliente no firmó", recAuto, todo, "las preventas", 2, undefined, true);
     if (cnt(base, recSF)) linea("Rechazada sin fecha anotada", recSF, todo, "las preventas", 2, undefined, true);
-    linea("Aún en revisión", rev, todo, "las preventas", 1, undefined, true);
+    linea("Aún en revisión", rev, todo, "las preventas", 1);
     linea("Ventas en Scord (con cupo y orden)", conOrd, null, null, 1);
     if (cnt(base, sinScord)) linea("Validadas que no llegaron a Scord", sinScord, null, null, 2);
     const noInst = f => conOrd(f) && !inst(f);
