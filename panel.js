@@ -912,7 +912,7 @@
         hayDia = true;
         const ds = [...new Set(porSem.get(k).map(f => f.vd))].sort((a, b) => a - b);
         for (const d of ds) { const dom = dow(m, d) === 0 ? "dom" : "";
-          cols.push({ l: porDia.get(m + "-" + pad(d)), cls: dom }); r3.push({ t: DS[dow(m, d)] + " " + pad(d), cls: dom }); }
+          cols.push({ l: porDia.get(m + "-" + pad(d)), cls: dom, dia: true }); r3.push({ t: DS[dow(m, d)] + " " + pad(d), cls: dom }); }
         cols.push({ l: porSem.get(k), cls: "semg" }); r3.push({ t: "Total semana", cls: "semg" });
         r2.push({ t: rotP(k, "sem"), span: ds.length + 1, perTg: { id: "emb|" + k, ab: true }, cls: "semg" });
         span += ds.length + 1;
@@ -928,31 +928,41 @@
     if (nf > 2) cab.push(r3);
     // cada fila: la cantidad y, debajo, el % sobre su propia base (preventas, validadas o ventas)
     const filas = [], OPC = new Map();
-    const linea = (rot, fn, baseFn, rotBase, nivel, cls) => {
+    const linea = (rot, fn, baseFn, rotBase, nivel, cls, soloPct) => {
       OPC.set(rot, { fn, baseFn: baseFn || todo, rotBase: rotBase || "las preventas" });
       const act = S.detEmb === rot;
+      if (soloPct) {   // la apertura de validadas y rechazadas va directo en % de las preventas, sin la cantidad (Luis, 14.12.2026)
+        const bf = baseFn || todo;
+        filas.push(fila([{ t: rot + " (% de " + rotBase + ")", cls: "izq" + (act ? " pn-elegida" : ""), clic: () => { S.detEmb = act ? null : rot; pintar(); },
+            tip: act ? "Cerrar el detalle" : "Ver el detalle de " + rot.toLowerCase() },
+          ...cols.map(cl => { const b = cnt(cl.l, bf); return { t: b && cnt(cl.l, fn) ? pc(cnt(cl.l, fn) / b) : "·", cls: cl.cls || "" }; }),
+          { t: pc(cnt(base, bf) ? cnt(base, fn) / cnt(base, bf) : null), cls: "st" }], "sub n" + nivel));
+        return;
+      }
       filas.push(fila([{ t: rot, cls: "izq" + (act ? " pn-elegida" : ""), clic: () => { S.detEmb = act ? null : rot; pintar(); },
           tip: act ? "Cerrar el detalle" : "Ver el detalle de " + rot.toLowerCase() },
-        ...cols.map(cl => { const v = cnt(cl.l, fn); return { t: v ? n0(v) : "·", cls: cl.cls || "" }; }),
+        ...cols.map(cl => { const v = cnt(cl.l, fn);
+          if (cl.dia && rotBase) { const b = cnt(cl.l, baseFn); return { t: v && b ? pc(v / b) : "·", cls: cl.cls || "" }; }   // en los días, solo el % (Luis, 14.12.2026)
+          return { t: v ? n0(v) : "·", cls: cl.cls || "" }; }),
         { t: n0(cnt(base, fn)), cls: "st" }], cls || (nivel ? "sub n" + nivel : "n0")));
       if (!rotBase) return;
       filas.push(fila([{ t: "↳ % de " + rotBase, cls: "izq paso" },
-        ...cols.map(cl => { const b = cnt(cl.l, baseFn); return { t: b ? pc(cnt(cl.l, fn) / b) : "·", cls: ((cl.cls || "") + " paso").trim() }; }),
+        ...cols.map(cl => { const b = cnt(cl.l, baseFn); return { t: cl.dia ? "" : b ? pc(cnt(cl.l, fn) / b) : "·", cls: ((cl.cls || "") + " paso").trim() }; }),
         { t: pc(cnt(base, baseFn) ? cnt(base, fn) / cnt(base, baseFn) : null), cls: "st paso" }], nivel ? "n" + nivel : ""));
     };
     linea("Preventas", todo, todo, null, 0);
     linea("Validadas", esVal, todo, "las preventas", 1);
     // cuánto demoró en validarse: así se sabe si un día todavía puede mejorar
-    linea("Validada el mismo día", val0, todo, "las preventas", 2);
-    linea("Validada al día siguiente", val1, todo, "las preventas", 2);
-    linea("Validada a los 2 días o más", val2, todo, "las preventas", 2);
-    if (cnt(base, valSF)) linea("Validada sin fecha anotada", valSF, todo, "las preventas", 2);
+    linea("Validada el mismo día", val0, todo, "las preventas", 2, undefined, true);
+    linea("Validada al día siguiente", val1, todo, "las preventas", 2, undefined, true);
+    linea("Validada a los 2 días o más", val2, todo, "las preventas", 2, undefined, true);
+    if (cnt(base, valSF)) linea("Validada sin fecha anotada", valSF, todo, "las preventas", 2, undefined, true);
     linea("Rechazadas", rech, todo, "las preventas", 1);
-    linea("Rechazada el mismo día", rec0, todo, "las preventas", 2);
-    linea("Rechazada al día siguiente", rec1, todo, "las preventas", 2);
-    linea("Rechazada a los 2 días o más", rec2, todo, "las preventas", 2);
-    if (cnt(base, recAuto)) linea("Rechazo automático: el cliente no firmó", recAuto, todo, "las preventas", 2);
-    if (cnt(base, recSF)) linea("Rechazada sin fecha anotada", recSF, todo, "las preventas", 2);
+    linea("Rechazada el mismo día", rec0, todo, "las preventas", 2, undefined, true);
+    linea("Rechazada al día siguiente", rec1, todo, "las preventas", 2, undefined, true);
+    linea("Rechazada a los 2 días o más", rec2, todo, "las preventas", 2, undefined, true);
+    if (cnt(base, recAuto)) linea("Rechazo automático: el cliente no firmó", recAuto, todo, "las preventas", 2, undefined, true);
+    if (cnt(base, recSF)) linea("Rechazada sin fecha anotada", recSF, todo, "las preventas", 2, undefined, true);
     linea("Aún en revisión", rev, todo, "las preventas", 1);
     linea("Ventas en Scord (con cupo y orden)", conOrd, null, null, 1);
     if (cnt(base, sinScord)) linea("Validadas que no llegaron a Scord", sinScord, null, null, 2);
