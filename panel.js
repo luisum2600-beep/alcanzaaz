@@ -957,7 +957,8 @@
     linea("Resueltas, mismo día", f => (val0(f) || rec0(f)), todo, "las preventas", 2, undefined, true, "Mismo día");
     linea("Resueltas, D+1", f => (val1(f) || rec1(f)), todo, "las preventas", 2, undefined, true, "D+1");
     linea("Resueltas, D+2 o más", f => (val2(f) || rec2(f)), todo, "las preventas", 2, undefined, true, "D+2 o más");
-    linea("Resueltas, sin fecha", f => (valSF(f) || recAuto(f) || recSF(f)), todo, "las preventas", 2, undefined, true, "Sin fecha");
+    if (cnt(base, recAuto)) linea("Resueltas, sin fecha: cierre automático", recAuto, todo, "las preventas", 2, undefined, true, "Sin fecha: cierre automático (no firmó)");
+    linea("Resueltas, sin fecha", f => (valSF(f) || recSF(f)), todo, "las preventas", 2, undefined, true, "Sin fecha");
     linea("Validadas", esVal, todo, "las preventas", 1, undefined, true);
     // cuánto demoró en validarse: así se sabe si un día todavía puede mejorar
     linea("Validada el mismo día", val0, todo, "las preventas", 2, undefined, true, "Mismo día");
