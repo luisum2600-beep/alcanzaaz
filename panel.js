@@ -58,9 +58,9 @@
       return { dim: dims[v], tv, ti, e, z: zona(g), d: B.distritos[d] || "Sin dato", t: B.tarifas[t] === "SIN DATO" ? "Sin plan aún (por instalar)" : B.tarifas[t], o: B.origenes[o], red: p ? "Pangea" : "Fiberlux", c,
                vm: mk(a.y, a.m), vd: a.d, vh: a.h, vmin: a.h * 60 + a.mi, vw: dow(mk(a.y, a.m), a.d), iw: b ? dow(mk(b.y, b.m), b.d) : null, im: b ? mk(b.y, b.m) : null, idd: b ? b.d : null, ih: b ? b.h : null, imin: b ? b.h * 60 + b.mi : null };
     });
-    const pre = (B.pre || []).map(([v, tr, ev, ec, sc, fi, mo, cl, tval, tobs, xe, tcu = -1, tci = -1, tin = -1, rp = 0, rg = 0, g = -1, va = 0, oi = 0, uo = -1]) => {
+    const pre = (B.pre || []).map(([v, tr, ev, ec, sc, fi, mo, cl, tval, tobs, xe, tcu = -1, tci = -1, tin = -1, rp = 0, rg = 0, g = -1, va = 0, oi = 0, uo = -1, tul = -1]) => {
       const a = fh(tr);
-      return { dim: dims[v], z: zona(g), tr, ev, ec, sc, fi, tcu, tci, tin, rp, rg, va, oi, uo: (B.tipos_obs || [])[uo] || "", gu: (B.grupos_uo || [])[uo] || "", mo: (B.motivos_pre || [])[mo] || "", gm: (B.grupos_mo || [])[mo] || "", xe: (B.excepciones_pre || [])[xe] || "", gx: (B.grupos_ex || [])[xe] || "", cl, tval, tobs, vm: mk(a.y, a.m), vd: a.d, vh: a.h, vmin: a.h * 60 + a.mi, vw: dow(mk(a.y, a.m), a.d) };
+      return { dim: dims[v], z: zona(g), tr, ev, ec, sc, fi, tcu, tci, tin, rp, rg, va, oi, tul, uo: (B.tipos_obs || [])[uo] || "", gu: (B.grupos_uo || [])[uo] || "", mo: (B.motivos_pre || [])[mo] || "", gm: (B.grupos_mo || [])[mo] || "", xe: (B.excepciones_pre || [])[xe] || "", gx: (B.grupos_ex || [])[xe] || "", cl, tval, tobs, vm: mk(a.y, a.m), vd: a.d, vh: a.h, vmin: a.h * 60 + a.mi, vw: dow(mk(a.y, a.m), a.d) };
     });
     const mesesPre = [...new Set(pre.map(f => f.vm))].sort();
     return { B, dims, filas, pre, mesesPre, ci: fh(B.corte_inst), cv: fh(B.corte_venta), cp: B.corte_pre !== undefined ? fh(B.corte_pre) : null };
@@ -888,6 +888,12 @@
     const diasVal = f => f.tval >= 0 && f.tr >= 0 ? Math.floor(f.tval / 1440) - Math.floor(f.tr / 1440) : -1;
     const val0 = f => esVal(f) && diasVal(f) === 0, val1 = f => esVal(f) && diasVal(f) === 1;
     const val2 = f => esVal(f) && diasVal(f) >= 2, valSF = f => esVal(f) && diasVal(f) < 0;
+    // lo mismo del lado del rechazo: el SIG no guarda la fecha del rechazo, así que vale la última vez que la mesa la tocó
+    const diasRech = f => f.tul >= 0 && f.tr >= 0 ? Math.floor(f.tul / 1440) - Math.floor(f.tr / 1440) : -1;
+    const rec0 = f => rech(f) && diasRech(f) === 0, rec1 = f => rech(f) && diasRech(f) === 1;
+    const rec2 = f => rech(f) && diasRech(f) >= 2;
+    const recAuto = f => rech(f) && diasRech(f) < 0 && /autom/i.test(f.mo || "");   // el sistema la cierra a las 24 h
+    const recSF = f => rech(f) && diasRech(f) < 0 && !recAuto(f);
     // columnas como tabla dinámica: mes ▸ semana ▸ día, todo junto. Cada mes y cada semana se abre y se cierra con su +
     const porMes = new Map(), porSem = new Map(), porDia = new Map();
     const mete = (mp, k, f) => { if (!mp.has(k)) mp.set(k, []); mp.get(k).push(f); };
@@ -942,6 +948,11 @@
     linea("Validada a los 2 días o más", val2, todo, "las preventas", 2);
     if (cnt(base, valSF)) linea("Validada sin fecha anotada", valSF, todo, "las preventas", 2);
     linea("Rechazadas", rech, todo, "las preventas", 1);
+    linea("Rechazada el mismo día", rec0, todo, "las preventas", 2);
+    linea("Rechazada al día siguiente", rec1, todo, "las preventas", 2);
+    linea("Rechazada a los 2 días o más", rec2, todo, "las preventas", 2);
+    if (cnt(base, recAuto)) linea("Rechazo automático: el cliente no firmó", recAuto, todo, "las preventas", 2);
+    if (cnt(base, recSF)) linea("Rechazada sin fecha anotada", recSF, todo, "las preventas", 2);
     linea("Aún en revisión", rev, todo, "las preventas", 1);
     linea("Ventas en Scord (con cupo y orden)", conOrd, null, null, 1);
     if (cnt(base, sinScord)) linea("Validadas que no llegaron a Scord", sinScord, null, null, 2);
@@ -991,7 +1002,7 @@
         [tabla("n pn-horiz sin-orden", cab, fd)], "Clic en un grupo para ver sus motivos; los que casi no pasan se juntan en Otros. Clic otra vez en la fila de arriba para cerrar el detalle.");
     }
     const tj = tarjeta("Embudo diario: cada día de preventas y hasta dónde llegó", [botonesMeses(meses), tabla("n pn-horiz sin-orden", cab, filas)],
-      "Abre un mes con su + para ver sus semanas, y una semana para ver sus días. Cada % va sobre su propia base: validadas, rechazadas y en revisión suman las preventas; instaladas, por instalar y anuladas suman las ventas. Casi toda validada entra a Scord, por eso ese paso va solo con su cantidad. De las ventas: instaladas + no instaladas dan 100%, y debajo se abre en qué quedó cada una que no se instaló. En espera de un mes ya cerrado es una venta que se cayó y no se anuló en el sistema. Clic en el nombre de una fila para abrir su detalle.");
+      "Abre un mes con su + para ver sus semanas, y una semana para ver sus días. Cada % va sobre su propia base: validadas, rechazadas y en revisión suman las preventas; instaladas, por instalar y anuladas suman las ventas. Casi toda validada entra a Scord, por eso ese paso va solo con su cantidad. De las ventas: instaladas + no instaladas dan 100%, y debajo se abre en qué quedó cada una que no se instaló. En espera de un mes ya cerrado es una venta que se cayó y no se anuló en el sistema. Debajo de validadas y de rechazadas va en cuántos días respondió la mesa: en las validadas manda la fecha de validación y en las rechazadas la última vez que la mesa tocó la preventa, porque el SIG no guarda la fecha del rechazo. La fecha de validación recién está completa desde octubre. Clic en el nombre de una fila para abrir su detalle.");
     if (!detalle) return tj;
     const fr = document.createDocumentFragment(); fr.append(tj, detalle); return fr;
   }
