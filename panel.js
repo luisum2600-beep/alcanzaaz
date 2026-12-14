@@ -936,7 +936,7 @@
         filas.push(fila([{ t: etq || rot + " (% de " + rotBase + ")", cls: "izq" + (act ? " pn-elegida" : ""), clic: () => { S.detEmb = act ? null : rot; pintar(); },
             tip: act ? "Cerrar el detalle" : "Ver el detalle de " + rot.toLowerCase() },
           ...cols.map(cl => { const b = cnt(cl.l, bf); return { t: b && cnt(cl.l, fn) ? pc(cnt(cl.l, fn) / b) : "·", cls: cl.cls || "" }; }),
-          { t: pc(cnt(base, bf) ? cnt(base, fn) / cnt(base, bf) : null), cls: "st" }], "sub n" + nivel));
+          { t: pc(cnt(base, bf) ? cnt(base, fn) / cnt(base, bf) : null), cls: "st" }], "sub n" + nivel + (nivel === 2 ? " sinneg" : "")));
         return;
       }
       filas.push(fila([{ t: rot, cls: "izq" + (act ? " pn-elegida" : ""), clic: () => { S.detEmb = act ? null : rot; pintar(); },
