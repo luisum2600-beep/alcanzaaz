@@ -435,7 +435,7 @@
         const pt = sv("circle", { cx: x(i), cy: y(v), r: s.rotular ? 3.6 : 2.6, fill: s.color, stroke: "#fff", "stroke-width": 1.2 });
         const ti = sv("title", {}); ti.textContent = (op.nombres ? op.nombres[i] : etiquetas[i]) + " · " + s.nombre + ": " + fmt(v); pt.append(ti);
         svg.append(pt);
-        if (op.sinNumeros || s.sinNumeros) return;   // series de referencia (M-1, M-2): su valor sale al pasar el cursor
+        if (op.sinNumeros) return;
         if (!s.rotular && Math.round(v) === 0) return;  // ceros de las series de referencia: sin número
         rotulos.push({ i, py: y(v), txt: fmt(v), color: s.rotular ? "#1F1C4D" : s.color, fuerte: !!s.rotular });
       });
@@ -449,6 +449,7 @@
       let elegido = null;
       for (const dy of intentos) {
         const ty = Math.max(P.t - 14, r.py + dy);
+        if (ty > H - P.b - 4) continue;   // nunca por debajo del eje: ahí chocaría con los días
         const q = { x1: cx - w / 2, x2: cx + w / 2, y1: ty - 10, y2: ty + 3 };
         if (!choca(q)) { elegido = [ty, q]; break; }
       }
@@ -678,10 +679,10 @@
       tarjeta(nom + " por día: objetivo, real, lo que falta y meses anteriores", lineas(serD, diasG.map(String), 300,
         { nombres: diasG.map(d => DL[dow(mes, d)] + " " + ddmm(mes, d)) }), notaD),
       tarjeta(nom + " acumuladas contra el objetivo", lineas([{ vals: vo, color: "#B88A0B", nombre: "Objetivo acumulado", guiones: "5 4" },
-        // los dos meses anteriores acumulados, por el mismo número de día (pedido de Luis, 15.12): sin números, para no tapar la lectura
-        ...previos.map((m, i) => ({ vals: acumPrev(m), color: COL_P[i], nombre: (i ? "M-2 · " : "M-1 · ") + nombreMes(m), ancho: 1.6, sinNumeros: true })),
-        { vals: vi, color: "#443F8F", nombre: nom + " acumuladas", punto: true, rotular: true, ancho: 2.5 }], et_, 300),
-        previos.length ? "Los meses anteriores van acumulados desde el día " + S.d1 + " y por el mismo número de día, así se ve si vamos arriba o abajo que el mes pasado a esta altura. Su valor sale al pasar el cursor." : ""));
+        // los dos meses anteriores acumulados, por el mismo número de día (pedido de Luis, 15.12), con su número en cada día
+        ...previos.map((m, i) => ({ vals: acumPrev(m), color: COL_P[i], nombre: (i ? "M-2 · " : "M-1 · ") + nombreMes(m), ancho: 1.6 })),
+        { vals: vi, color: "#443F8F", nombre: nom + " acumuladas", punto: true, rotular: true, ancho: 2.5 }], et_, previos.length ? 380 : 300),
+        previos.length ? "Los meses anteriores van acumulados desde el día " + S.d1 + " y por el mismo número de día, así se ve si vamos arriba o abajo que el mes pasado a esta altura." : ""));
   }
 
   // ---------------------------------------------------------------- proyección del mes contra meses cerrados
