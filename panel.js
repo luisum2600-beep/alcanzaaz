@@ -390,6 +390,13 @@
     dibujar();
     return caja;
   }
+  // dónde se prueba poner cada número: primero lo más pegado al punto, arriba o abajo, y recién si está ocupado
+  // se corre de lado o se aleja. Antes solo probaba hacia arriba en saltos grandes y los números quedaban lejos de su línea.
+  const INTENTOS = (() => {
+    const l = [];
+    for (let k = 0; k <= 5; k++) for (const dx of [0, -11, 11]) { l.push([dx, -8 - k * 9]); l.push([dx, 12 + k * 9]); }
+    return l.sort((a, b) => (Math.abs(a[1]) + Math.abs(a[0]) * 0.9) - (Math.abs(b[1]) + Math.abs(b[0]) * 0.9));
+  })();
   function lineasSvg(series, etiquetas, alto, op) {
     const dos = etiquetas.some(e => String(e).includes("\n"));  // rótulo en dos líneas (semana: inicio y fin)
     const W = Math.max(1100, etiquetas.length * (op.px || 34)), H = alto + 14 + (dos ? 13 : 0), P = { l: dos ? 36 : 22, r: op.ref ? 44 : dos ? 36 : 22, t: 30, b: dos ? 39 : 26 };
@@ -444,18 +451,18 @@
     const puestos = [], choca = q => puestos.some(p => q.x1 < p.x2 && p.x1 < q.x2 && q.y1 < p.y2 && p.y1 < q.y2);
     rotulos.sort((p, q) => (q.fuerte - p.fuerte) || p.i - q.i || p.py - q.py);
     for (const r of rotulos) {
-      const w = r.txt.length * (r.fuerte ? 7.2 : 6.4) + 4, cx = x(r.i);
-      const intentos = [-7, -20, -33, 17, 30, -46, 43];
+      const w = r.txt.length * (r.fuerte ? 7.2 : 6.4) + 4, cx0 = x(r.i);
       let elegido = null;
-      for (const dy of intentos) {
-        const ty = Math.max(P.t - 14, r.py + dy);
+      for (const [dx, dy] of INTENTOS) {
+        const tx = cx0 + dx, ty = Math.max(P.t - 14, r.py + dy);
         if (ty > H - P.b - 4) continue;   // nunca por debajo del eje: ahí chocaría con los días
-        const q = { x1: cx - w / 2, x2: cx + w / 2, y1: ty - 10, y2: ty + 3 };
-        if (!choca(q)) { elegido = [ty, q]; break; }
+        const q = { x1: tx - w / 2, x2: tx + w / 2, y1: ty - 10, y2: ty + 3, tx, ty };
+        if (!choca(q)) { elegido = q; break; }
       }
       if (!elegido) continue;  // sin lugar: queda en el detalle al pasar el cursor
-      puestos.push(elegido[1]);
-      const t = sv("text", { x: cx, y: elegido[0], class: "pn-lv" + (r.fuerte ? "" : " ref") });
+      puestos.push(elegido);
+      const cx = elegido.tx;
+      const t = sv("text", { x: cx, y: elegido.ty, class: "pn-lv" + (r.fuerte ? "" : " ref") });
       t.style.fill = r.color; t.textContent = r.txt; svg.append(t);
     }
     if (op.ref) {
@@ -690,6 +697,15 @@
   // Proyección = lo que va + (lo de los días completos ÷ días de venta completos) × días de venta que faltan.
   // Respeta los filtros de canal, jefe, supervisor y vendedor; no los de días, día de la semana ni hora (se mira el mes entero).
   const ETAPAS = { inst: "Instaladas", vent: "Ventas", pre: "Preventas (SIG)" };
+  // medidas del selector de etapa (pedido de Luis, 15.12.2026): en vez de cantidades, el ratio de cada paso del embudo, mes a mes
+  // y a la misma altura, para ver rápido si la brecha es de ratio. Cada preventa o venta cuenta en el mes en que entró.
+  const MEDIDAS = {
+    rrech: { t: "% rechazadas (de las preventas)", pre: true, num: f => f.ev === 3, tono: p => p <= 0.3 ? "ok" : p <= 0.35 ? "medio" : "mal",
+      nota: "De las preventas registradas en esos días, cuántas terminaron rechazadas por la mesa." },
+    rvent: { t: "% que llega a venta (de las preventas)", pre: true, num: f => conOrden(f), tono: () => "",
+      nota: "De las preventas registradas en esos días, cuántas llegaron a Scord con su orden. Cada canal tiene su propia tasa, por eso va sin color." },
+    rinst: { t: "% instaladas (de las ventas)", num: f => f.e === 0, tono: p => p >= 0.9 ? "ok" : p >= 0.85 ? "medio" : "mal",
+      nota: "De las ventas de esos días, sin anuladas, cuántas ya están instaladas. Las de los últimos días todavía se están instalando, así que ese % sube los días siguientes." } };
   // ---- altura del mes y proyección (Meta y Por zona). Pedido de Luis, 09.12:
   //  - El filtro "días del … al …" corta el avance: con "al 5", el avance va hasta el fin del día 5 y los meses anteriores hasta
   //    su 5.º día de venta equivalente; con "del 3", desde el 3.er día de venta.
@@ -753,8 +769,50 @@
     const caja = c("div");
     const sel = c("select", "pn-sel");
     Object.entries(ETAPAS).forEach(([k, t]) => { const o = c("option", null, t); o.value = k; if (k === etapaProy) o.selected = true; sel.append(o); });
+    const gm = c("optgroup"); gm.label = "Ratios del embudo";
+    Object.entries(MEDIDAS).forEach(([k, m]) => { const o = c("option", null, m.t); o.value = k; if (k === etapaProy) o.selected = true; gm.append(o); });
+    sel.append(gm);
     const cuerpoT = c("div", "pn-desliza");
+    // tabla de una medida: el mismo árbol y los mismos filtros, con el ratio de cada mes a la misma altura y del mes completo
+    const pintarMedida = (med) => {
+      const ct = med.pre ? X.cp : X.cv;
+      const disponibles = med.pre ? X.mesesPre : X.B.meses_venta;
+      const cerrados = disponibles.filter(m => m < mes).slice(-3);
+      const enMes = ct && mk(ct.y, ct.m) === mes;
+      const A = alturaMes(mes, ct, enMes);
+      const { dia, d1 } = A;
+      const ev = med.pre ? (f => ({ m: f.vm, d: f.vd, min: f.vmin })) : (f => f.e !== 2 ? { m: f.vm, d: f.vd, min: f.vmin } : null);
+      const listas = { A: [], P: [] };
+      cerrados.forEach(m => { listas["C" + m] = []; listas["H" + m] = []; listas["Q" + m] = []; });
+      for (const f of med.pre ? X.pre : X.filas) {
+        if (!f.dim || !pasa(f.dim)) continue;
+        const e = ev(f); if (!e) continue;
+        A.repartir(e, f, listas);
+      }
+      const MIN = 5;   // con menos base que esto el ratio es ruido
+      const r = l => l.length >= MIN ? l.filter(med.num).length / l.length : null;
+      const cel = (v, cls) => v === null ? { t: "—", cls: ("tenue " + (cls || "")).trim() } : { t: pc(v), cls: (med.tono(v) ? "pill " + med.tono(v) : "") + (cls ? " " + cls : "") };
+      const nC = cerrados.length, rec = cerrados.slice().reverse(), mc = m => MESC[parte(m)[1]], mcl = m => mc(m).toLowerCase();
+      const cab = [[{ t: nomCol(), cls: "izq", rows: 2 },
+        { t: "A la misma altura" + (enMes ? " · " + (d1 > 1 ? "del " + ddmm(mes, d1) + " al " : "") + ddmm(mes, dia) + (A.recorte ? "" : " " + hhmm(ct)) : ""), span: 2 * nC + 1, cls: "st" },
+        { t: "Mes completo (meses cerrados)", span: nC, cls: "corte" }],
+        [...cerrados.map(m => ({ t: mc(m) })), { t: mc(mes), cls: "st" }, ...rec.map(m => ({ t: "vs " + mcl(m) })),
+        ...cerrados.map((m, i) => ({ t: mc(m), cls: i ? "" : "corte" }))]];
+      const linea = (nombre, sb, cls) => {
+        const hoy = r(sb.A);
+        return fila([{ t: nombre, cls: "izq" },
+          ...cerrados.map(m => cel(r(sb["H" + m]), "tenue")),
+          cel(hoy, "st"),
+          ...rec.map(m => { const v = r(sb["H" + m]); return hoy === null || v === null ? { t: "—" } : vpts(hoy, v); }),
+          ...cerrados.map((m, i) => cel(r(sb["C" + m]), i ? "tenue" : "tenue corte"))], cls);
+      };
+      const filas = jerarquia(listas, (k, sb) => linea(k, sb), sb => sb.A.length, []).concat([linea("Total", listas, "total")]);
+      cuerpoT.replaceChildren(tabla("n ajusta", cab, filas));
+      nota.textContent = med.nota + " " + (enMes ? "Los meses anteriores van a la misma altura (del " + d1 + " al " + dia + " de cada mes, días calendario" + (!A.recorte ? ", hasta la misma hora" : ", días completos") + "). " : "") +
+        "A la derecha, el mes completo de cada mes cerrado. La variación va en puntos. Con menos de " + MIN + " de base va un guion. Respeta los filtros de canal, jefe, supervisor y vendedor y el de días (del … al …).";
+    };
     const pintar = () => {
+      if (MEDIDAS[etapaProy]) { pintarMedida(MEDIDAS[etapaProy]); return; }
       const et = etapaProy, esI = et === "inst", esP = et === "pre";
       const fuente = esP ? X.pre : X.filas;
       const ev = esP ? (f => ({ m: f.vm, d: f.vd, min: f.vmin })) : evento(!esI);
@@ -842,7 +900,8 @@
         "Mes completo: la proyección contra cada mes cerrado completo" + (esI ? "; septiembre usa las ventas desde agosto para tener sus instaladas completas" : "") + ". Respeta los filtros de canal, jefe, supervisor y vendedor y el de días (del … al …); no el de hora.";
     };
     const nota = c("div", "pn-nota-in");
-    sel.addEventListener("change", () => { etapaProy = sel.value; pintar(); if (alCambiar) alCambiar(etapaProy); });
+    // con una medida elegida no se avisa a las otras tarjetas: ellas siguen con la etapa que estaban mostrando
+    sel.addEventListener("change", () => { etapaProy = sel.value; pintar(); if (alCambiar && !MEDIDAS[etapaProy]) alCambiar(etapaProy); });
     const barra = c("div", "pn-barra-sel"); barra.append(c("span", null, "Etapa "), sel);
     caja.append(barra, cuerpoT, nota);
     pintar();

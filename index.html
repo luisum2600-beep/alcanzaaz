@@ -627,7 +627,8 @@
   .pn-toggle button.on { background: #443F8F; color: #fff; }
   .pn-grafico { display: grid; gap: 6px; }
   .pn-linea { width: 100%; min-width: 560px; height: auto; display: block; }
-  .pn-linea .pn-lv { font-size: 11px; font-weight: 800; fill: #1F1C4D; text-anchor: middle; }
+  /* contorno blanco: ahora el número va pegado a su línea y a veces cae sobre otra, así se sigue leyendo */
+  .pn-linea .pn-lv { font-size: 11px; font-weight: 800; fill: #1F1C4D; text-anchor: middle; stroke: #fff; stroke-width: 2.6px; paint-order: stroke fill; }
   .pn-linea .pn-lx { font-size: 11px; fill: #8A87AA; text-anchor: middle; }
   .pn-ley { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: #4A4680; }
   .pn-ley span { display: inline-flex; align-items: center; gap: 6px; } .pn-ley i { width: 14px; height: 4px; border-radius: 2px; display: inline-block; }
@@ -1118,6 +1119,6 @@
 </header>
 <div class="marco"><main id="app"><div class="vacio">Cargando tu partida…</div></main><aside id="lado"></aside></div>
 <script src="app.js?v=79d8e436c5" defer></script>
-<script src="panel.js?v=beee28ec2a" defer></script>
+<script src="panel.js?v=c2a768064f" defer></script>
 </body>
 </html>
