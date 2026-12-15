@@ -1176,10 +1176,12 @@
       ord: { nombre: "Con cupo y orden", color: "#8F8BC9", den: "Validadas", fn: l => [cnt(l, conOrd), cnt(l, esVal)],
              pend: l => cnt(l, f => esVal(f) && !conOrden(f) && f.ec !== 2), txtPend: "validadas aún sin cupo" },
       ins: { nombre: "Instaladas", color: "#B88A0B", den: "Ventas con orden", fn: l => [cnt(l, inst), cnt(l, conOrd)],
-             pend: l => cnt(l, f => conOrd(f) && !instPre(f) && f.sc !== 2), txtPend: "ventas por instalar" } };
-    const vistaP = VIS[S.vistaProc] ? S.vistaProc : "punta", V = VIS[vistaP];
+             pend: l => cnt(l, f => conOrd(f) && !instPre(f) && f.sc !== 2), txtPend: "ventas por instalar" },
+      rech: { nombre: "Rechazadas", color: "#C0392B", den: "Preventas", fn: l => [cnt(l, f => f.ev === 3), l.length],
+              pend: l => cnt(l, enRev), txtPend: "preventas en revisión" } };
+    const vistaP = VIS[S.vistaProc] && S.vistaProc !== "ord" ? S.vistaProc : "punta", V = VIS[vistaP];
     const selV = c("div", "pn-chips pn-vistas");
-    for (const [k, txt] of [["punta", "De punta a punta"], ["val", "1 · Validación"], ["ord", "2 · Cupo y orden"], ["ins", "3 · Instalación"]]) {
+    for (const [k, txt] of [["punta", "De punta a punta"], ["val", "Validadas"], ["rech", "Rechazadas"], ["ins", "Instalación"]]) {
       const bt = c("button", vistaP === k ? "on" : "", txt); bt.type = "button";
       bt.addEventListener("click", () => { S.vistaProc = k; pintar(); });
       selV.append(bt);
@@ -1194,14 +1196,14 @@
       { nombre: "3 · Instaladas, sobre las ventas con orden", fn: VIS.ins.fn, hijos: [
         { nombre: "Por instalar", fn: l => [cnt(l, f => conOrd(f) && !instPre(f) && f.sc !== 2), cnt(l, conOrd)] },
         { nombre: "Anuladas en Scord", fn: l => [cnt(l, f => conOrd(f) && !instPre(f) && f.sc === 2), cnt(l, conOrd)] }] }];
-    const TD = tendencia({ lista: base, dia: f => [f.vm, f.vd], corte: [mk(ct.y, ct.m), ct.d], principal: V, bajoBueno: false, den: V.den,
+    const TD = tendencia({ lista: base, dia: f => [f.vm, f.vd], corte: [mk(ct.y, ct.m), ct.d], principal: V, bajoBueno: vistaP === "rech", den: V.den,
       partes: vistaP === "punta" ? partesP : null, txtPartes: "cada paso sobre el anterior", pendientes: V.pend, txtPend: V.txtPend,
       detalle: detalleP, detalleEnOrden: true, nomDetalle: "Paso del embudo", casosDetalle: "Pasan", tituloDetalle: "El embudo nivel a nivel",
       totalDetalle: "De punta a punta: instaladas sobre las preventas", fnTotal: VIS.punta.fn,
       notaDetalle: "Cada fila es un paso del embudo: el % que pasa sobre el paso anterior en ese periodo y, debajo, a dónde se va el que no pasa (sobre la misma base). Rojo: peor que el promedio de ese mismo paso; verde: mejor. Haz clic en un canal, jefe, supervisor o vendedor en la tabla de arriba para ver solo su embudo." });
     const msP = S.meses.filter(m => X.mesesPre.includes(m));
     const perP = rangoTxt() ? " · " + rangoTxt() : msP.length > 1 ? " · preventas de " + MESC[parte(msP[0])[1]].toLowerCase() + " a " + MESC[parte(msP[msP.length - 1])[1]].toLowerCase() : msP.length ? " · preventas de " + nombreMes(msP[0]).toLowerCase() : "";
-    const titV = { punta: "De 100 preventas, instaladas", val: "Validación: validadas sobre las preventas", ord: "Cupo y orden: validadas que pasan a Scord", ins: "Instalación: ventas con orden que se instalan" }[vistaP];
+    const titV = { punta: "De 100 preventas, instaladas", val: "Validación: validadas sobre las preventas", ord: "Cupo y orden: validadas que pasan a Scord", rech: "Rechazo: rechazadas sobre las preventas", ins: "Instalación: ventas con orden que se instalan" }[vistaP];
     const porP = " por " + NOM_T[TD.gr][0];
     const ctrl = c("div", "pn-ctrl"); ctrl.append(selV, selGrupo());
     cuerpo.append(embudoDiario(base, cnt, esVal, conOrd, inst), tarjeta("El embudo de punta a punta" + perP, flujo, "Cada preventa en el paso al que llegó. Debajo de cada flecha, a dónde se fue la que no pasó."),
