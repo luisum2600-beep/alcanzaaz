@@ -210,7 +210,10 @@ function vistaVendedor(d) {
   nodos.push(jug);
   const avisoV = d.pendiente ? el("div", "aviso ancha", "Tu avance de " + d.mes.toLowerCase() + " se carga apenas llegue el primer reporte de instalaciones. Tu cuota y tu nivel ya están listos.") : null;
   const filaAv = filaAvance(d, v.avance ? { yo: v.avance, miembros: null } : null, avisoV);
+  const bonoTop = bloqueBono(d);
+  if (filaAv && bonoTop) filaAv.prepend(bonoTop);
   if (filaAv) nodos.push(filaAv); else if (avisoV) nodos.push(avisoV);
+  if (!filaAv && bonoTop) nodos.push(bonoTop);
 
   // barra de experiencia hacia la cuota
   const xp = bloque("ancha xp-bloque");
@@ -227,8 +230,6 @@ function vistaVendedor(d) {
   }
   xp.append(stats);
   nodos.push(xp);
-  const bonoTop = bloqueBono(d);
-  if (bonoTop) nodos.push(bonoTop);
 
   // premios en juego
   const pr = bloque("premios", "Premios en juego", "regalo");
@@ -456,10 +457,11 @@ function vistaEquipo(d) {
   nodos.push(cab);
   const avisoE = d.pendiente ? el("div", "aviso ancha", "El avance de " + d.mes.toLowerCase() + " se carga apenas llegue el primer reporte de instalaciones. Las cuotas y los niveles ya están listos.") : null;
   const filaAv = filaAvance(d, avanceEquipo(d), avisoE);
-  if (filaAv) nodos.push(filaAv); else if (avisoE) nodos.push(avisoE);
-  nodos.push(resumenEquipo(d));
   const bonoEq = bloqueBonoEquipo(d);
-  if (bonoEq) nodos.push(bonoEq);
+  if (filaAv && bonoEq) filaAv.append(bonoEq);
+  if (filaAv) nodos.push(filaAv); else if (avisoE) nodos.push(avisoE);
+  if (!filaAv && bonoEq) nodos.push(bonoEq);
+  nodos.push(resumenEquipo(d));
 
   const tb = bloque("ancha tabla", "Tabla de posiciones", "trofeo");
   const h2 = tb.querySelector("h2");
@@ -1220,8 +1222,9 @@ function bloqueBonoEquipo(d) {
   const t = b.total, tr = el("tr", "total");
   tr.append(td("Total"), ...(conSup ? [td("")] : []), td(t.meta, "c"), td(t.lleva, "c"), td(t.extra, "c fuerte"), td(soles(t.ganado), "c"));
   filas.push(tr);
-  caja.append(el("div", "nota", "Del " + b.desde + " al " + b.hasta + ": cada venta instalada que pasa la meta personal paga " +
-    soles(b.bono) + ". " + b.reglas.join(" ")),
+  caja.append(el("div", "nota", "Solo para los asesores invitados a la reunión del 14. Del " + b.desde + " al " + b.hasta +
+    ", cada venta instalada que pasa su meta personal paga " + soles(b.bono) + ", se paga en enero si el cliente sigue activo al mes 3. " +
+    "8 de cada 10 de sus ventas tienen que ser Fiberlux. No se suma al acelerador de siempre: cada venta se paga una sola vez."),
     tablaSimple([["Asesor"], ...(conSup ? [["Supervisor"]] : []), ["Su meta", "c"], ["Lleva", "c"], ["Sobre la meta", "c"], ["Ganado", "c"]], filas));
   return caja;
 }

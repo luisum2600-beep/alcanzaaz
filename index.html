@@ -830,7 +830,7 @@
     .botones-info { display: none !important; }
     .xp-bloque { grid-column: 1; }
     /* el acelerador de los mejores va a todo el ancho y la página crece: no entra en la grilla de alto fijo */
-    .bono-top, .bono-equipo { grid-column: 1 / 3; }
+    .marco > .bono-top, .marco > .bono-equipo { grid-column: 1 / 3; }
     .marco:has(.bono-top), .marco:has(.bono-equipo) { height: auto !important; min-height: calc(100vh - 68px); }
     .marco:has(.bono-equipo) .posiciones { max-height: 560px; }
     .xp-titulo { font-size: 20px; } .xp-cuenta { font-size: 22px; }
@@ -1116,7 +1116,7 @@
   <div class="der"><button id="salir" class="salir-top" hidden>Salir</button></div>
 </header>
 <div class="marco"><main id="app"><div class="vacio">Cargando tu partida…</div></main><aside id="lado"></aside></div>
-<script src="app.js?v=f29903d28f" defer></script>
+<script src="app.js?v=79d8e436c5" defer></script>
 <script src="panel.js?v=2e13e82c47" defer></script>
 </body>
 </html>
