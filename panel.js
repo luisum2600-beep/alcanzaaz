@@ -1049,9 +1049,14 @@
     // por qué se quedó parada, con la última observación de la mesa (pedido de Luis, 15.12.2026). El SIG no guarda un motivo
     // propio del cupo: en la mayoría no hay nada anotado, y eso también se muestra.
     const grSby = new Map();
-    for (const f of base) if (sby(f)) { const g = f.gu || "Sin motivo anotado"; grSby.set(g, (grSby.get(g) || 0) + 1); }
-    for (const [g] of [...grSby].sort((a, b) => b[1] - a[1]))
-      linea("Stand by · " + g, f => sby(f) && (f.gu || "Sin motivo anotado") === g, conOrd, "las ventas", 3, undefined, true, g);
+    const moSby = f => f.uo || "Sin motivo anotado";   // el texto tal cual lo anota la mesa ("Cliente no responde llamadas de validación")
+    for (const f of base) if (sby(f)) { const g = moSby(f); grSby.set(g, (grSby.get(g) || 0) + 1); }
+    // los 8 motivos más frecuentes, uno por fila; la cola junta queda en "Otros motivos" para no llenar la tabla
+    const ordSby = [...grSby].sort((a, b) => b[1] - a[1]), topSby = new Set(ordSby.slice(0, 8).map(x => x[0]));
+    for (const [g] of ordSby.slice(0, 8))
+      linea("Stand by · " + g, f => sby(f) && moSby(f) === g, conOrd, "las ventas", 3, undefined, true, g);
+    if (ordSby.length > 8)
+      linea("Stand by · Otros motivos", f => sby(f) && !topSby.has(moSby(f)), conOrd, "las ventas", 3, undefined, true, "Otros motivos");
     linea("Programadas: con fecha para instalar", prog, conOrd, "las ventas", 2, undefined, true, "Programadas: con fecha para instalar");
     if (cnt(base, sinF)) linea("Otro estado", sinF, conOrd, "las ventas", 2, undefined, true, "Otro estado");
     // detalle de la fila elegida: se abre debajo, con las mismas columnas
