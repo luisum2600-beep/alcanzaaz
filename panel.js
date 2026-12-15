@@ -2111,8 +2111,9 @@
       const lc = grupos.get(enC), [x, y] = pr.fn(lc), pe = op.pendientes ? op.pendientes(lc) : 0;
       leer.push([cap(rotP(enC, gr, true)) + " (en curso) va en ", { b: y ? fv(x / y) : "—" }, " con " + n0(y) + " " + den + (pe ? "; " + n0(pe) + " " + op.txtPend + ", así que todavía no es comparable." : ".")]);
     }
-    const nota = "Cada " + nomP[0] + ": " + pr.nombre.toLowerCase() + " sobre las " + den + " de ese " + nomP[0] + (gr === "sem" ? " (lunes a domingo; la semana que cruza el fin de mes se parte en dos, una en cada mes)" : "") +
-      ". Sin punto si hay menos de " + MIN_T + (op.pendientes ? " o si más del 10% sigue en revisión" : "") + ". La escala empieza donde empiezan los datos, para que se vea cuánto se mueve" + (gr === "mes" ? ". * en curso." : "; el " + NOM_T[gr][0] + " en curso no se grafica hasta cerrar.");
+    const ESE = { dia: ["ese", "el"], sem: ["esa", "la"], mes: ["ese", "el"] }[gr];
+    const nota = "Cada " + nomP[0] + ": " + pr.nombre.toLowerCase() + " sobre las " + den + " de " + ESE[0] + " " + nomP[0] + (gr === "sem" ? " (lunes a domingo; la semana que cruza el fin de mes se parte en dos, una en cada mes)" : "") +
+      ". Sin punto si hay menos de " + MIN_T + (op.pendientes ? " o si más del 10% sigue en revisión" : "") + ". La escala empieza donde empiezan los datos, para que se vea cuánto se mueve" + (gr === "mes" ? ". * en curso." : "; " + ESE[1] + " " + NOM_T[gr][0] + " en curso no se grafica hasta cerrar.");
     const notaT = (gr === "dia" ? "" : "Usa + en cada " + nomP[0] + " para ver sus días y − para volver a su total. ") + (verQ ? "Cada celda: cuántos casos hubo en el " + nomP[0] + " (pasa el cursor para ver el %); el color sigue la tasa." : "Cada celda: % del " + nomP[0] + " (pasa el cursor para ver los casos).") + " Rojo: peor que el total del periodo elegido (" + fv(ref) + "); verde: mejor. Gris: menos de 5 " + den + (op.pendientes ? " o más del 10% aún en revisión (°)" : "") + ". * en curso.";
     return { graf, grafPartes, tabla: tb, botP, selQ, tbDet, titDet, notaDet, leer, nota, notaT, ref, gr, u, refKs, grupos, refTxt };
   }
@@ -2456,30 +2457,31 @@
     const PRIN = {
       rech: { nombre: "Rechazo", color: "#C0392B", fn: l => [l.filter(f => f.ev === 3).length, l.length] },
       obs: { nombre: "Con observación", color: "#E09B00", fn: l => [l.filter(f => f.mo && !INF.has(f.mo)).length, l.length] },
-      exc: { nombre: "Con excepción", color: "#443F8F", fn: l => [l.filter(f => f.xe).length, l.length] } }[vista];
-    const partes = vista === "exc" ? gruposV.map(g => ({ nombre: g, fn: l => [l.filter(f => f.gx === g).length, l.length] }))
+      exc: { nombre: "Con excepción", color: "#443F8F", fn: l => [l.filter(f => f.xe && instPre(f)).length, l.filter(instPre).length] } }[vista];
+    const partes = vista === "exc" ? gruposV.map(g => ({ nombre: g, fn: l => [l.filter(f => f.gx === g && instPre(f)).length, l.filter(instPre).length] }))
                                    : gruposV.map(g => ({ nombre: g, fn: l => [delGrupo(l, g), l.length] }));
     const enRev = l => l.filter(f => f.ev === 1 || f.ev === 2).length;
     // detalle de abajo: grupo de motivo ▸ motivo
-    const detDe = (filtro, grupoDe, motivoDe) => { const m = new Map();
+    const detDe = (filtro, grupoDe, motivoDe, den = l => l.length) => { const m = new Map();
       for (const f of base) if (filtro(f)) { const g = grupoDe(f); if (!m.has(g)) m.set(g, new Set()); m.get(g).add(motivoDe(f)); }
-      return [...m].map(([g, ms]) => ({ nombre: g, fn: l => [l.filter(f => filtro(f) && grupoDe(f) === g).length, l.length],
+      return [...m].map(([g, ms]) => ({ nombre: g, fn: l => [l.filter(f => filtro(f) && grupoDe(f) === g).length, den(l)],
         hijos: [...ms].map(mo => { const enMo = f => filtro(f) && grupoDe(f) === g && motivoDe(f) === mo;
           // reglas de admisión que el SIG anotó (una preventa puede tener varias: no suman el motivo)
           const rgs = (X.B.reglas_pre || []).map((r, i) => [r, 2 ** i]).filter(([, b2]) => base.some(f => enMo(f) && (f.rg & b2)));
-          return { nombre: mo, fn: l => [l.filter(enMo).length, l.length],
-                   hijos: rgs.map(([r, b2]) => ({ nombre: "Regla: " + r, fn: l => [l.filter(f => enMo(f) && (f.rg & b2)).length, l.length] })) }; }) })); };
+          return { nombre: mo, fn: l => [l.filter(enMo).length, den(l)],
+                   hijos: rgs.map(([r, b2]) => ({ nombre: "Regla: " + r, fn: l => [l.filter(f => enMo(f) && (f.rg & b2)).length, den(l)] })) }; }) })); };
     const detalle = vista === "rech" ? detDe(f => f.ev === 3, f => f.gm || "Sin motivo anotado", f => f.mo || "Sin motivo anotado")
-      : vista === "obs" ? detDe(f => f.mo && !INF.has(f.mo), f => f.gm || "Otros", f => f.mo) : detDe(f => !!f.xe, f => f.gx, f => f.xe);
+      : vista === "obs" ? detDe(f => f.mo && !INF.has(f.mo), f => f.gm || "Otros", f => f.mo) : detDe(f => !!f.xe && instPre(f), f => f.gx, f => f.xe, l => l.filter(instPre).length);
     const TD = tendencia({ detalle, nomDetalle: vista === "exc" ? "Excepción" : "Motivo", casosDetalle: vista === "rech" ? "Rechazadas" : vista === "obs" ? "Observadas" : "Con excepción",
-      tituloDetalle: vista === "rech" ? "Por qué se rechaza" : vista === "obs" ? "Por qué se observa" : "Qué excepción se aprueba", lista: base, dia: f => [f.vm, f.vd], corte: X.cp ? [mk(X.cp.y, X.cp.m), X.cp.d] : null, principal: PRIN, bajoBueno: true, den: "Preventas",
+      tituloDetalle: vista === "rech" ? "Por qué se rechaza" : vista === "obs" ? "Por qué se observa" : "Qué excepción se aprueba", lista: base, dia: f => [f.vm, f.vd], corte: X.cp ? [mk(X.cp.y, X.cp.m), X.cp.d] : null, principal: PRIN, bajoBueno: true, den: vista === "exc" ? "Instaladas" : "Preventas",
       extras: vista === "rech" ? [{ nombre: "Validadas", color: "#443F8F", fn: l => [l.filter(f => f.ev === 0).length, l.length] }, { nombre: "Aún en revisión", color: "#8F8BC9", guiones: "5 4", fn: l => [enRev(l), l.length] }] : [],
       partes, pendientes: vista === "rech" ? enRev : null, txtPend: "preventas en revisión" });
     const nomV = PRIN.nombre.toLowerCase(), porP = " por " + NOM_T[TD.gr][0];
     const ctrl = c("div", "pn-ctrl"); ctrl.append(selector, selGrupo());
-    cuerpo.append(conclusiones("Cómo viene: " + nomV + perP, TD.leer),
-      tarjeta(cap(nomV) + porP + perP, [ctrl, TD.graf], TD.nota + (vista === "rech" ? " Las preventas de los últimos días todavía se están revisando: su rechazo puede subir." : "")),
-      ...(TD.grafPartes ? [tarjeta((vista === "rech" ? "Por qué se rechaza" : vista === "obs" ? "Por qué se observa" : "Qué excepción se aprueba") + porP, TD.grafPartes, "Cada línea: preventas con ese motivo sobre las preventas del " + NOM_T[TD.gr][0] + ".")] : []),
+    const perV = vista === "exc" ? perP.replace("preventas", "instaladas") : perP;   // en excepciones el universo son las instaladas
+    cuerpo.append(conclusiones("Cómo viene: " + nomV + perV, TD.leer),
+      tarjeta(cap(nomV) + porP + perV, [ctrl, TD.graf], TD.nota + (vista === "rech" ? " Las preventas de los últimos días todavía se están revisando: su rechazo puede subir." : "")),
+      ...(TD.grafPartes ? [tarjeta((vista === "rech" ? "Por qué se rechaza" : vista === "obs" ? "Por qué se observa" : "Qué excepción se aprueba") + porP, TD.grafPartes, vista === "exc" ? "Cada línea: instaladas con esa excepción sobre las instaladas del " + NOM_T[TD.gr][0] + "." : "Cada línea: preventas con ese motivo sobre las preventas del " + NOM_T[TD.gr][0] + ".")] : []),
       tarjeta(cap(nomV) + porP + " · " + nomCol().toLowerCase(), [TD.botP, TD.tabla], TD.notaT + " Haz clic en un nombre para ver abajo sus motivos."),
       tarjeta(TD.titDet, [TD.selQ(), TD.tbDet], TD.notaDet));
     cuerpo.append(tarjeta("Por qué se rechaza y por qué se observa" + perP, motivosCaja, "Motivos de la mesa agrupados por cercanía. Rechazadas sin motivo anotado: si el cliente no firmó, el motivo es la firma (el sistema las rechaza solo); si firmó, quedan como sin motivo anotado. Debajo de cada barra, sus dos motivos principales."));
