@@ -333,6 +333,14 @@
             background: rgba(248, 195, 44, .12); border: 1px solid rgba(248, 195, 44, .45); color: var(--lavanda-cl); }
   .bono99 b { color: var(--amarillo); }
   .tabla-simple tr.plan99 td { background: rgba(248, 195, 44, .06); }
+  /* acelerador de los mejores (14.12.2026) */
+  .bono-top { background: linear-gradient(135deg, var(--indigo-osc), #4A1F5E); border-color: rgba(248, 195, 44, .55); }
+  .bono-cinta { display: inline-block; margin-bottom: 8px; padding: 4px 11px; border-radius: 999px;
+                font-size: 12px; font-weight: 800; background: var(--amarillo); color: var(--noche); }
+  .bono-reglas { margin: 10px 0 0; padding-left: 18px; font-size: 13px; color: var(--lavanda-cl); }
+  .bono-reglas li { margin-top: 3px; }
+  .bono-equipo .tabla-simple { margin-top: 8px; }
+  .bono-equipo .tabla-simple tr.total td { font-weight: 800; border-top: 2px solid var(--borde); }
   .chip.oro { background: rgba(248, 195, 44, .16); color: var(--amarillo); }
   /* tablas simples (ventas y adherencia) */
   .tabla-simple { width: 100%; border-collapse: collapse; font-size: 13px; }
@@ -821,6 +829,10 @@
     .aviso { grid-column: 1 / 3; grid-row: 2; padding: 8px 12px; font-size: 13px; }
     .botones-info { display: none !important; }
     .xp-bloque { grid-column: 1; }
+    /* el acelerador de los mejores va a todo el ancho y la página crece: no entra en la grilla de alto fijo */
+    .bono-top, .bono-equipo { grid-column: 1 / 3; }
+    .marco:has(.bono-top), .marco:has(.bono-equipo) { height: auto !important; min-height: calc(100vh - 68px); }
+    .marco:has(.bono-equipo) .posiciones { max-height: 560px; }
     .xp-titulo { font-size: 20px; } .xp-cuenta { font-size: 22px; }
     .xp { height: 18px; margin-top: 8px; }
     .xp-nota { margin-top: 6px; font-size: 13px; }
@@ -1104,7 +1116,7 @@
   <div class="der"><button id="salir" class="salir-top" hidden>Salir</button></div>
 </header>
 <div class="marco"><main id="app"><div class="vacio">Cargando tu partida…</div></main><aside id="lado"></aside></div>
-<script src="app.js?v=9481f8817a" defer></script>
+<script src="app.js?v=f29903d28f" defer></script>
 <script src="panel.js?v=2e13e82c47" defer></script>
 </body>
 </html>

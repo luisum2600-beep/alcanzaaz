@@ -227,6 +227,8 @@ function vistaVendedor(d) {
   }
   xp.append(stats);
   nodos.push(xp);
+  const bonoTop = bloqueBono(d);
+  if (bonoTop) nodos.push(bonoTop);
 
   // premios en juego
   const pr = bloque("premios", "Premios en juego", "regalo");
@@ -456,6 +458,8 @@ function vistaEquipo(d) {
   const filaAv = filaAvance(d, avanceEquipo(d), avisoE);
   if (filaAv) nodos.push(filaAv); else if (avisoE) nodos.push(avisoE);
   nodos.push(resumenEquipo(d));
+  const bonoEq = bloqueBonoEquipo(d);
+  if (bonoEq) nodos.push(bonoEq);
 
   const tb = bloque("ancha tabla", "Tabla de posiciones", "trofeo");
   const h2 = tb.querySelector("h2");
@@ -1174,6 +1178,52 @@ function td(contenido, cls) {
   const c = el("td", cls || null);
   if (contenido instanceof Node) c.append(contenido); else c.textContent = String(contenido);
   return c;
+}
+
+// ------------------------------------------------------------------------------------- acelerador de los mejores (14.12.2026)
+// Los 30 asesores de la reunión del 14.12 tienen una meta personal del 14 al 31 de diciembre y cobran S/ 50 por cada
+// venta que la pasa. La meta viene congelada desde el publicador (bono_mejores.json); aquí solo se muestra el avance.
+function bloqueBono(d) {
+  const b = d.bono;
+  if (!b) return null;
+  const caja = bloque("ancha bono-top");
+  const fila = el("div", "xp-cab");
+  const activo = b.extra > 0;
+  fila.append(el("div", "xp-titulo", activo ? "¡Ya estás cobrando el acelerador de los mejores!"
+    : b.faltan === 1 ? "¡1 venta más y empiezas a cobrar!" : "Te faltan " + b.faltan + " para empezar a cobrar"),
+    el("div", "xp-cuenta", b.lleva + " / " + b.meta));
+  caja.append(el("div", "bono-cinta", b.titulo + " · del " + b.desde + " al " + b.hasta), fila,
+    barraXP(b.lleva, b.meta, activo ? "lleno" : ""));
+  caja.append(el("div", "xp-nota", activo ? "Llevas " + ventas(b.extra) + " sobre tu meta: " + soles(b.ganado) + "."
+    : "Tu meta son " + ventas(b.meta) + ". Desde la venta número " + (b.meta + 1) + ", cada una te paga " + soles(b.bono) + "."));
+  const stats = el("div", "stats");
+  for (const [n, t] of [[b.meta, "tu meta"], [b.lleva, "llevas"], [soles(b.ganado), "ganado"]]) {
+    const s = el("div"); s.append(el("b", null, String(n)), el("span", null, t)); stats.append(s);
+  }
+  const reglas = el("ul", "bono-reglas");
+  for (const r of b.reglas) reglas.append(el("li", null, r));
+  caja.append(stats, reglas);
+  return caja;
+}
+
+function bloqueBonoEquipo(d) {
+  const b = d.bono_equipo;
+  if (!b) return null;
+  const caja = bloque("ancha bono-equipo", b.titulo, "fuego");
+  const conSup = b.asesores.some(a => a.supervisor !== b.asesores[0].supervisor);
+  const filas = b.asesores.map(a => {
+    const f = el("tr");
+    f.append(td(a.nombre), ...(conSup ? [td(a.supervisor)] : []), td(a.meta, "c"), td(a.lleva, "c"),
+      td(a.extra || "—", "c" + (a.extra ? " fuerte" : "")), td(a.ganado ? soles(a.ganado) : "—", "c"));
+    return f;
+  });
+  const t = b.total, tr = el("tr", "total");
+  tr.append(td("Total"), ...(conSup ? [td("")] : []), td(t.meta, "c"), td(t.lleva, "c"), td(t.extra, "c fuerte"), td(soles(t.ganado), "c"));
+  filas.push(tr);
+  caja.append(el("div", "nota", "Del " + b.desde + " al " + b.hasta + ": cada venta instalada que pasa la meta personal paga " +
+    soles(b.bono) + ". " + b.reglas.join(" ")),
+    tablaSimple([["Asesor"], ...(conSup ? [["Supervisor"]] : []), ["Su meta", "c"], ["Lleva", "c"], ["Sobre la meta", "c"], ["Ganado", "c"]], filas));
+  return caja;
 }
 
 // ------------------------------------------------------------------------------------- convocatorias (11.12.2026)
