@@ -1223,7 +1223,7 @@ function bloqueBonoEquipo(d) {
   tr.append(td("Total"), ...(conSup ? [td("")] : []), td(t.meta, "c"), td(t.lleva, "c"), td(t.extra, "c fuerte"), td(soles(t.ganado), "c"));
   filas.push(tr);
   caja.append(el("div", "nota", "Solo para los asesores invitados a la reunión del 14. Del " + b.desde + " al " + b.hasta +
-    ", cada venta instalada que pasa su meta personal paga " + soles(b.bono) + ", se paga en enero si el cliente sigue activo al mes 3. " +
+    ", cada venta instalada que pasa su meta personal paga " + soles(b.bono) + ", se paga en enero. Si el cliente no sigue activo al mes 3, se descuenta esa venta. " +
     "8 de cada 10 de sus ventas tienen que ser Fiberlux. No se suma al acelerador de siempre: cada venta se paga una sola vez."),
     tablaSimple([["Asesor"], ...(conSup ? [["Supervisor"]] : []), ["Su meta", "c"], ["Lleva", "c"], ["Sobre la meta", "c"], ["Ganado", "c"]], filas));
   return caja;
