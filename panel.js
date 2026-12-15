@@ -771,6 +771,35 @@
         const e = ev(f); if (!e) continue;
         A.repartir(e, f, listas);
       }
+      // % rechazadas y % instaladas de la misma ventana, fila por fila (pedido de Luis, 15.12): se lee si la brecha es de ratio.
+      // Van por camada: de las preventas registradas en esos días, cuántas terminaron rechazadas; de las ventas de esos días,
+      // cuántas ya están instaladas. No dependen de la etapa elegida.
+      const MIN_RATIO = 5;  // con menos base que esto el % es ruido y se muestra un guion
+      const niv = esJer() ? NIVELES.slice(NIVELES.indexOf(S.seg)) : [S.seg];
+      const indice = (src, evR, esNum) => {
+        const m = new Map();
+        const sum = (k, n) => { const v = m.get(k) || [0, 0]; v[0]++; v[1] += n; m.set(k, v); };
+        for (const f of src) {
+          if (!f.dim || !pasa(f.dim)) continue;
+          const e = evR(f); if (!e || e.m !== mes) continue;
+          if (e.d < A.d1 || e.d > (A.enMes ? A.dia : 31)) continue;
+          const n = esNum(f) ? 1 : 0;
+          let k = ""; sum(k, n);
+          for (const lv of niv) { const kk = llave(f, lv); if (kk === null || kk === undefined) break; k = k ? k + " › " + kk : String(kk); sum(k, n); }
+        }
+        return m;
+      };
+      const iRech = indice(X.pre, f => ({ m: f.vm, d: f.vd }), f => f.ev === 3);
+      const iInst = indice(X.filas, f => f.e !== 2 ? { m: f.vm, d: f.vd } : null, f => f.e === 0);
+      // colores: instaladas, bien desde 90%; rechazadas al revés, bien hasta 30% (lo que venía haciendo el canal este año)
+      const tonoInst = p => p >= 0.9 ? "ok" : p >= 0.85 ? "medio" : "mal";
+      const tonoRech = p => p <= 0.3 ? "ok" : p <= 0.35 ? "medio" : "mal";
+      const celRatio = (idx, id, bueno) => {
+        const v = idx.get(id);
+        if (!v || v[0] < MIN_RATIO) return { t: "—", cls: "tenue" };
+        const p = v[1] / v[0];
+        return { t: pc(p), cls: "pill " + (bueno ? tonoInst(p) : tonoRech(p)) };
+      };
       const parteTot = parteEsperada(U, et, null, mes, ct, A);
       const bloque = (sb, cuota, parte) => ({ act: sb.A.length, proy: A.proyectar(sb, parte === undefined ? parteTot : parte), cuota, obj: 0,
         cer: cerrados.map(m => sb["C" + m].length), alt: cerrados.map(m => sb["H" + m].length) });
@@ -778,14 +807,14 @@
       const conCuotaE = true;  // misma forma en las tres etapas: la cuota es la de instaladas y en ventas y preventas sirve de referencia
       // primero todo el avance a la fecha (misma altura), luego todo el mes completo (meses cerrados, proyección y sus variaciones)
       const nC = cerrados.length, rec = cerrados.slice().reverse(), mc = m => MESC[parte(m)[1]], mcl = m => mc(m).toLowerCase();
-      const cab = [[{ t: nomCol(), cls: "izq", rows: 2 }, { t: "Avance a la fecha" + (enMes ? " · " + (d1 > 1 ? "del " + ddmm(mes, d1) + " al " : "") + ddmm(mes, dia) + (A.recorte ? "" : " " + hhmm(ct)) : ""), span: 2 * nC + 5, cls: "st" },
+      const cab = [[{ t: nomCol(), cls: "izq", rows: 2 }, { t: "Avance a la fecha" + (enMes ? " · " + (d1 > 1 ? "del " + ddmm(mes, d1) + " al " : "") + ddmm(mes, dia) + (A.recorte ? "" : " " + hhmm(ct)) : ""), span: 2 * nC + 7, cls: "st" },
         { t: "Mes completo (meses cerrados y proyección)", span: 2 * nC + 3, cls: "corte" }],
         [...cerrados.map(m => ({ t: mc(m) })), { t: mc(mes), cls: "st" },
-        { t: "Objetivo" }, { t: "Dif." }, { t: "% cumpl." }, { t: "Var. vs obj." }, ...rec.map(m => ({ t: "vs " + mcl(m) })),
+        { t: "Objetivo" }, { t: "Dif." }, { t: "% cumpl." }, { t: "Var. vs obj." }, ...rec.map(m => ({ t: "vs " + mcl(m) })), { t: "% rechaz." }, { t: "% instal." },
         ...cerrados.map((m, i) => ({ t: mc(m), cls: i ? "" : "corte" })), { t: "Proy. " + mcl(mes), cls: nC ? "st" : "st corte" },
         { t: "Cuota" }, { t: "% proy." }, ...rec.map(m => ({ t: "vs " + mcl(m) }))]];
       const varC = (a, v, cls) => v >= 3 || cls === "total" ? vcel(varP(a, v)) : { t: "—" };
-      const linea = (nombre, b, cls) => {
+      const linea = (nombre, b, cls, id = "") => {
         const o = Math.round(b.obj);
         return fila([{ t: nombre, cls: "izq" },
           ...b.alt.map(v => ({ t: n0(v), cls: "tenue" })),
@@ -794,13 +823,14 @@
           { t: b.cuota && o ? pc(b.act / o) : "—", cls: "pill " + tono(b.cuota && o ? b.act / o : null) },
           b.cuota && o ? vcel(b.act / o - 1) : { t: "—" },
           ...b.alt.slice().reverse().map(v => varC(b.act, v, cls)),
+          celRatio(iRech, id, false), celRatio(iInst, id, true),
           ...b.cer.map((v, i) => ({ t: n0(v), cls: i ? "tenue" : "tenue corte" })),
           { t: n0(b.proy), cls: nC ? "st" : "st corte" },
           { t: b.cuota ? n0(Math.round(b.cuota)) : "—" }, { t: b.cuota ? pc(b.proy / b.cuota) : "—", cls: "pill " + tono(b.cuota ? b.proy / b.cuota : null) },
           ...b.cer.slice().reverse().map(v => varC(b.proy, v, cls))], cls);
       };
       const total = { ...bloque(listas, cuotaEtapa(U, et, null)), obj: objHasta(U, et, null, mes, d1, dia, ct, A.recorte) };
-      const filas = jerarquia(listas, (k, sb, p) => linea(k, { ...bloque(sb, segOk ? cuotaEtapa(U, et, p) : 0, segOk ? (parteEsperada(U, et, p, mes, ct, A) ?? parteTot) : parteTot), obj: segOk ? objHasta(U, et, p, mes, d1, dia, ct, A.recorte) : 0 }),
+      const filas = jerarquia(listas, (k, sb, p) => linea(k, { ...bloque(sb, segOk ? cuotaEtapa(U, et, p) : 0, segOk ? (parteEsperada(U, et, p, mes, ct, A) ?? parteTot) : parteTot), obj: segOk ? objHasta(U, et, p, mes, d1, dia, ct, A.recorte) : 0 }, null, p.map(x => x[1]).join(" › ")),
         (sb) => sb.A.length, segOk && conCuotaE ? U : []).concat([linea("Total", total, "total")]);
       cuerpoT.replaceChildren(tabla("n ajusta", cab, filas));
       nota.textContent = (enMes ? (A.recorte ? "Avance hasta el fin del " + ddmm(mes, dia) + " (filtro de días). " : "Corte de " + { inst: "instaladas", vent: "ventas", pre: "preventas del SIG" }[et] + ": " + ddmm(mes, dia) + " " + hhmm(ct) + ". ") : "") +
@@ -808,6 +838,7 @@
           Object.entries(tasaPreVenta()).map(([k, v]) => k + " " + pc(v)).join(", ") + "; sin SIG, sin cuota de preventas). Objetivo a la fecha: lo que toca de esa cuota " + (d1 > 1 ? "del " + ddmm(mes, d1) + " " : "") + "hasta el " + ddmm(mes, dia) + " según el reparto diario (ver día a día). " +
         "Proyección: lo que va del mes (desde el día 1) ÷ la parte de la cuota que la curva del objetivo esperaba a esta hora, fila por fila (la misma curva del cumplimiento, que conoce los feriados y domingos de este mes); sin cuota, por cuánto creció el mes desde esta altura en " + cerrados.map(mcl).join(", ") + ". " +
         (enMes ? "Avance: los meses anteriores a la misma altura (del " + d1 + " al " + dia + " de cada mes, días calendario" + (!A.recorte ? ", hasta la misma hora" : ", días completos") + "). " : "") +
+        "% rechaz. y % instal. van por camada en esos mismos días y no cambian con la etapa: de las preventas registradas, cuántas terminaron rechazadas; de las ventas (sin anuladas), cuántas ya están instaladas. Las ventas de los últimos días todavía se están instalando, así que ese % sube los días siguientes. Con menos de " + MIN_RATIO + " de base va un guion. " +
         "Mes completo: la proyección contra cada mes cerrado completo" + (esI ? "; septiembre usa las ventas desde agosto para tener sus instaladas completas" : "") + ". Respeta los filtros de canal, jefe, supervisor y vendedor y el de días (del … al …); no el de hora.";
     };
     const nota = c("div", "pn-nota-in");
