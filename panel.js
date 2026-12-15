@@ -435,7 +435,7 @@
         const pt = sv("circle", { cx: x(i), cy: y(v), r: s.rotular ? 3.6 : 2.6, fill: s.color, stroke: "#fff", "stroke-width": 1.2 });
         const ti = sv("title", {}); ti.textContent = (op.nombres ? op.nombres[i] : etiquetas[i]) + " · " + s.nombre + ": " + fmt(v); pt.append(ti);
         svg.append(pt);
-        if (op.sinNumeros) return;
+        if (op.sinNumeros || s.sinNumeros) return;   // series de referencia (M-1, M-2): su valor sale al pasar el cursor
         if (!s.rotular && Math.round(v) === 0) return;  // ceros de las series de referencia: sin número
         rotulos.push({ i, py: y(v), txt: fmt(v), color: s.rotular ? "#1F1C4D" : s.color, fuerte: !!s.rotular });
       });
@@ -649,6 +649,10 @@
     const proyMes = enMes ? proyEtapa(mes, et) : null;
     const factorProy = proyMes !== null && objResto > 0 ? Math.max(0, proyMes - realHasta) / objResto : null;
     const prevVal = (m, d) => d <= diasMes(m) ? porDiaPrev[m].get(d) || 0 : null;
+    // el mismo mes anterior, acumulado desde el primer día del filtro (para el gráfico de acumulados)
+    const acumPrev = m => { let a = 0; const out = [];
+      for (let d = S.d1; d <= S.d2; d++) { const v = prevVal(m, d); out.push(v === null ? null : (a += v)); }
+      return out; };
     const COL_P = ["#8F8BC9", "#B9B7D6"];
     const serD = [
       { vals: diasG.map(d => Math.round(objDia(d))), color: "#B88A0B", nombre: "Objetivo del día (cuota repartida)", guiones: "5 4", ancho: 2 },
@@ -674,7 +678,10 @@
       tarjeta(nom + " por día: objetivo, real, lo que falta y meses anteriores", lineas(serD, diasG.map(String), 300,
         { nombres: diasG.map(d => DL[dow(mes, d)] + " " + ddmm(mes, d)) }), notaD),
       tarjeta(nom + " acumuladas contra el objetivo", lineas([{ vals: vo, color: "#B88A0B", nombre: "Objetivo acumulado", guiones: "5 4" },
-        { vals: vi, color: "#443F8F", nombre: nom + " acumuladas", punto: true, rotular: true, ancho: 2.5 }], et_, 300)));
+        // los dos meses anteriores acumulados, por el mismo número de día (pedido de Luis, 15.12): sin números, para no tapar la lectura
+        ...previos.map((m, i) => ({ vals: acumPrev(m), color: COL_P[i], nombre: (i ? "M-2 · " : "M-1 · ") + nombreMes(m), ancho: 1.6, sinNumeros: true })),
+        { vals: vi, color: "#443F8F", nombre: nom + " acumuladas", punto: true, rotular: true, ancho: 2.5 }], et_, 300),
+        previos.length ? "Los meses anteriores van acumulados desde el día " + S.d1 + " y por el mismo número de día, así se ve si vamos arriba o abajo que el mes pasado a esta altura. Su valor sale al pasar el cursor." : ""));
   }
 
   // ---------------------------------------------------------------- proyección del mes contra meses cerrados
