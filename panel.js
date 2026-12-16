@@ -2155,7 +2155,10 @@
   const tRech = p => p === null ? "" : p <= 0.25 ? "ok" : p <= 0.35 ? "medio" : "mal";
   const tInst = p => p === null ? "" : p >= 0.65 ? "ok" : p >= 0.55 ? "medio" : "mal";
   // ---------------------------------------------------------------- rechazos y observaciones: selector de vistas y validación con IA
-  const CANALES_IA = ["Call center", "CCI", "Verticales"];  // la IA solo valida en estos canales; Campo y Dealer siempre pasan por una persona
+  // los canales donde la IA ya validó alguna preventa. Sale de la data y no de una lista fija, porque se va prendiendo
+  // canal por canal: empezó en Verticales (agosto), siguió Call center y CCI (octubre) y entró a Campo el 15.12.2026.
+  const canalesIA = () => X.B.orden_canales.filter(ca => X.pre.some(f => f.va === 1 && f.dim.canal === ca));
+  const lista = xs => xs.length < 2 ? xs.join("") : xs.slice(0, -1).join(", ") + " y " + xs[xs.length - 1];
   function selectorEmb(vista) {
     const sel = c("div", "pn-chips pn-vistas");
     for (const [k, txt] of [["rech", "Por qué se rechaza"], ["obs", "Por qué se observa"], ["exc", "Excepciones"], ["ia", "Validación con IA"]]) {
@@ -2166,8 +2169,9 @@
     return sel;
   }
   function cuerpoIA(cuerpo, base, INF, GR, selector) {
-    const baseIA = base.filter(f => CANALES_IA.includes(f.dim.canal));
-    if (!baseIA.length) { cuerpo.append(selector, c("div", "vacio", "La IA solo valida Call center, CCI y Verticales: no hay preventas de esos canales con estos filtros.")); return; }
+    const CIA = canalesIA(), txtCIA = lista(CIA);
+    const baseIA = base.filter(f => CIA.includes(f.dim.canal));
+    if (!baseIA.length) { cuerpo.append(selector, c("div", "vacio", "La IA valida en " + txtCIA + ": no hay preventas de esos canales con estos filtros.")); return; }
     const motIA = X.B.motivos_ia || [];
     const cnt = (l, fn) => l.filter(fn).length;
     const esIA = f => f.va === 1, validada = f => f.va > 0, obsIA = f => f.oi > 0, obsGen = f => f.mo && !INF.has(f.mo), gmOf = f => f.gm || "Otros";
@@ -2181,14 +2185,16 @@
     const comun = { dia: f => [f.vm, f.vd], corte, den: "Preventas", pendientes: enRev, txtPend: "preventas en revisión" };
     // 1 · ratios: cuánto resuelve la IA y cuánto una persona
     const TQ = tendencia({ ...comun, lista: baseIA, principal: { nombre: "Aprobadas por la IA", color: "#1F9BB0", den: "Validadas", fn: quien }, bajoBueno: false, den: "Validadas", pendientes: null,
-      partes: CANALES_IA.map(ca => ({ nombre: ca, fn: l => quien(l.filter(f => f.dim.canal === ca)) })), txtPartes: "por canal" });
+      partes: CIA.filter(ca => baseIA.some(f => f.dim.canal === ca))  // con un canal filtrado no se pintan las líneas vacías de los otros
+        .map(ca => ({ nombre: ca, fn: l => quien(l.filter(f => f.dim.canal === ca)) })), txtPartes: "por canal" });
     TQ.leer.forEach((ln, i) => { TQ.leer[i] = ln.map(ponIA); });
-    TQ.leer.push(["La IA solo valida Call center, CCI y Verticales; Campo y Dealer siempre pasan por una validadora, por eso no entran en estas cifras."]);
+    const fuera = X.B.orden_canales.filter(ca => ca !== "Otros" && !CIA.includes(ca) && X.pre.some(f => f.dim.canal === ca));
+    TQ.leer.push(["La IA valida en " + txtCIA + (fuera.length ? "; " + lista(fuera) + " pasa siempre por una validadora, por eso no entra en estas cifras" : "") + "."]);
     // 2 · motivos por los que observa la IA
     const TI = tendencia({ ...comun, lista: baseIA, principal: { nombre: "Observadas por la IA", color: "#E09B00", den: "Preventas", fn: l => [cnt(l, obsIA), l.length] }, bajoBueno: true,
       partes: porMot.slice(0, 5).map(([m, i]) => ({ nombre: m, fn: fnMot(i) })), txtPartes: "cada motivo sobre las preventas",
       detalle: porMot.map(([m, i]) => ({ nombre: m, fn: fnMot(i) })), nomDetalle: "Motivo de la IA", casosDetalle: "Observadas por la IA", tituloDetalle: "Por qué observa la IA",
-      notaDetalle: "Cada fila: el % sobre las preventas de Call center, CCI y Verticales en ese periodo. Rojo: peor que el promedio de esa fila; verde: mejor. Mira qué motivo viene creciendo." });
+      notaDetalle: "Cada fila: el % sobre las preventas de " + txtCIA + " en ese periodo. Rojo: peor que el promedio de esa fila; verde: mejor. Mira qué motivo viene creciendo." });
     TI.leer.forEach((ln, i) => { TI.leer[i] = ln.map(ponIA); });
     if (porMot.length) TI.leer.push(["Motivo principal de la IA: ", { b: porMot[0][0] + " (" + n0(porMot[0][2]) + ", " + pc(porMot[0][2] / Math.max(1, cnt(baseIA, obsIA))) + " de lo que observa)" }, "."]);
     // 3 · motivos en general (IA y validadoras)
