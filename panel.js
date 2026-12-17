@@ -2914,6 +2914,9 @@
     const reset = c("button", "pn-limpiar", "Limpiar"); reset.type = "button";
     reset.addEventListener("click", () => { Object.assign(S, { canal: [], jefe: [], sup: [], vend: [], diasSel: [], rangoD: null, fechaPulso: null, hora: 24, dows: [0, 1, 2, 3, 4, 5, 6], multiAb: null }); pintar(); });
     const lista = arr => arr.map(k => [k, k]);
+    // el seguimiento del acelerador no obedece los filtros a propósito (el grupo es fijo y la comparación tiene que ser la
+    // misma todos los días): se ocultan para que nadie los mueva esperando que cambie el cuadro
+    if (S.pag === "bono") { filtrosEl.replaceChildren(); return; }
     filtrosEl.replaceChildren(
       ...(S.pag === "pulso" ? [] : [rangoDias()]),
       multi("meses", "Meses", selMes.length === disp.length ? [] : selMes, disp.map(m => [m, nombreMes(m)]),
