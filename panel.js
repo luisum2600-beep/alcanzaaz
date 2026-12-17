@@ -694,7 +694,7 @@
 
   // ---------------------------------------------------------------- proyección del mes contra meses cerrados
   // Por etapa (instaladas, ventas, preventas): los tres meses anteriores completos, lo que va del mes y su proyección.
-  // Proyección = lo que va + (lo de los días completos ÷ días de venta completos) × días de venta que faltan.
+  // Proyección = lo que va del mes hasta el último día cerrado ÷ la parte de la cuota que la curva esperaba a esa altura.
   // Respeta los filtros de canal, jefe, supervisor y vendedor; no los de días, día de la semana ni hora (se mira el mes entero).
   const ETAPAS = { inst: "Instaladas", vent: "Ventas", pre: "Preventas (SIG)" };
   // medidas del selector de etapa (pedido de Luis, 15.12.2026): en vez de cantidades, el ratio de cada paso del embudo, mes a mes
@@ -709,7 +709,7 @@
   // ---- altura del mes y proyección (Meta y Por zona). Pedido de Luis, 09.12:
   //  - El filtro "días del … al …" corta el avance: con "al 5", el avance va hasta el fin del día 5 y los meses anteriores hasta
   //    su 5.º día de venta equivalente; con "del 3", desde el 3.er día de venta.
-  //  - Proyección = lo que va del mes (desde el día 1, a la misma altura) × (mes completo ÷ lo que se llevaba a esa altura) en los
+  //  - Proyección = lo que va del mes (desde el día 1, hasta el último día cerrado) × (mes completo ÷ lo que se llevaba a esa altura) en los
   //    meses cerrados. El ritmo parejo de antes se quedaba corto (el mes acelera al final): a los 6 días de venta proyectaba
   //    entre 78% y 94% del cierre real de agosto a noviembre. Filas con poca historia usan la proporción del total.
   // parte del mes que la curva del objetivo espera a esta altura (Luis, 10.12): la proyección sale de la misma curva que el
@@ -717,7 +717,7 @@
   // otros meses no). Sin cuota de la etapa, null: se proyecta con la historia de los meses cerrados.
   function parteEsperada(U, et, path, mes, ct, A) {
     if (!A.enMes || !U.length || mes !== X.B.mes) return null;
-    const cu = cuotaEtapa(U, et, path), ob = objHasta(U, et, path, mes, 1, A.dia, ct, A.recorte);
+    const cu = cuotaEtapa(U, et, path), ob = objHasta(U, et, path, mes, 1, A.diaP, ct, A.recorte);
     return cu > 0 && ob > 0 ? ob / cu : null;
   }
   function proyEtapa(mes, et) {  // proyección del total de la etapa con los filtros de canal a vendedor (indicadores de Meta)
@@ -737,17 +737,25 @@
     // día calendario (Luis, 09.12): "del 1 al 9" es del 1 al 9 en todos los meses, sin excluir domingos ni feriados
     const limH = recorte || !enMes ? 1440 : ct.h * 60 + ct.mi;
     const alt = m => enMes ? { dia: Math.min(dia, diasMes(m)), lim: limH } : { dia: 31, lim: 1440 };
+    // la proyección se calcula solo con días cerrados (Luis, 17.12.2026): el día en curso no entra ni en lo que va del mes ni en
+    // la altura con la que se compara, así la cifra no se mueve con las horas del día y se parece a la del cierre de ayer.
+    // El avance a la fecha sí sigue llegando hasta el corte. El día 1 del mes todavía no tiene día cerrado: ahí se usa él mismo.
+    const diaP = parcial && dia > 1 ? dia - 1 : dia;
+    const altP = m => enMes ? { dia: Math.min(diaP, diasMes(m)), lim: parcial ? 1440 : limH } : { dia: 31, lim: 1440 };
     const ini = () => d1;
-    const altC = {}, iniC = {};
+    const altC = {}, altPC = {}, iniC = {};
     let fTot = null;
-    const o = { dia, d1, enMes, recorte, parcial, nA,
+    const o = { dia, diaP, d1, enMes, recorte, parcial, nA,
       repartir(e, f, L) {
         if (e.m === mes) {
-          if (e.d <= (enMes ? dia : 31)) { L.P.push(f); if (e.d >= d1) L.A.push(f); }
+          if (e.d <= (enMes ? diaP : 31)) L.P.push(f);
+          if (e.d <= (enMes ? dia : 31) && e.d >= d1) L.A.push(f);
         } else if (L["C" + e.m]) {
           L["C" + e.m].push(f);
           const a = altC[e.m] || (altC[e.m] = alt(e.m)), i = iniC[e.m] || (iniC[e.m] = ini(e.m));
-          if (antesDe({ d: e.d, min: e.min ?? 0 }, a)) { L["Q" + e.m].push(f); if (e.d >= i) L["H" + e.m].push(f); }
+          const ap = altPC[e.m] || (altPC[e.m] = altP(e.m)), ev = { d: e.d, min: e.min ?? 0 };
+          if (antesDe(ev, ap)) L["Q" + e.m].push(f);
+          if (antesDe(ev, a) && e.d >= i) L["H" + e.m].push(f);
         }
       },
       factor(sb) {
@@ -864,7 +872,7 @@
       nota.textContent = (enMes ? (A.recorte ? "Avance hasta el fin del " + ddmm(mes, dia) + " (filtro de días). " : "Corte de " + { inst: "instaladas", vent: "ventas", pre: "preventas del SIG" }[et] + ": " + ddmm(mes, dia) + " " + hhmm(ct) + ". ") : "") +
         "Cuota de la etapa: instaladas, la cargada; ventas, instaladas ÷ 0.9; preventas, ventas ÷ la tasa de preventa a venta de cada canal en los 3 meses cerrados (" +
           Object.entries(tasaPreVenta()).map(([k, v]) => k + " " + pc(v)).join(", ") + "; sin SIG, sin cuota de preventas). Objetivo a la fecha: lo que toca de esa cuota " + (d1 > 1 ? "del " + ddmm(mes, d1) + " " : "") + "hasta el " + ddmm(mes, dia) + " según el reparto diario (ver día a día). " +
-        "Proyección: lo que va del mes (desde el día 1) ÷ la parte de la cuota que la curva del objetivo esperaba a esta hora, fila por fila (la misma curva del cumplimiento, que conoce los feriados y domingos de este mes); sin cuota, por cuánto creció el mes desde esta altura en " + cerrados.map(mcl).join(", ") + ". " +
+        "Proyección: lo que va del mes" + (enMes ? " (del día 1 al " + ddmm(mes, A.diaP) + ", el último día cerrado; el día en curso no entra)" : "") + " ÷ la parte de la cuota que la curva del objetivo esperaba hasta ese día, fila por fila (la misma curva del cumplimiento, que conoce los feriados y domingos de este mes); sin cuota, por cuánto creció el mes desde esa altura en " + cerrados.map(mcl).join(", ") + ". " +
         (enMes ? "Avance: los meses anteriores a la misma altura (del " + d1 + " al " + dia + " de cada mes, días calendario" + (!A.recorte ? ", hasta la misma hora" : ", días completos") + "). " : "") +
         "Los ratios del embudo (% rechazadas, % que llega a venta, % instaladas) están en el mismo selector de etapa. " +
         "Mes completo: la proyección contra cada mes cerrado completo" + (esI ? "; septiembre usa las ventas desde agosto para tener sus instaladas completas" : "") + ". Respeta los filtros de canal, jefe, supervisor y vendedor y el de días (del … al …); no el de hora.";
@@ -1310,7 +1318,7 @@
     linea("Total", raizA, 0, "z › total", false, "total");
     const nota = (enMes ? (AM.recorte ? "Avance hasta el fin del " + ddmm(mes, dia) + " (filtro de días). " : "Corte de " + nomEt + ": " + ddmm(mes, dia) + " " + hhmm(ct) + ". ") : "") +
       (enMes ? "Avance: los meses anteriores a la misma altura (del " + d1 + " al " + dia + " de cada mes, días calendario" + (!AM.recorte ? ", hasta la misma hora" : ", días completos") + "). " +
-        "Proyección: lo que va del mes ÷ la parte de la cuota que la curva del objetivo del total esperaba a esta hora (la misma de Meta)." : "") +
+        "Proyección: lo que va del mes hasta el " + ddmm(mes, AM.diaP) + " (el último día cerrado; el día en curso no entra) ÷ la parte de la cuota que la curva del objetivo del total esperaba hasta ese día (la misma de Meta)." : "") +
       "Variación con 3 o más en el mes de comparación. Haz clic en el encabezado de una columna para ordenar. Respeta canal, jefe, supervisor, vendedor y el filtro de días (del … al …); no el de hora.";
     return { tabla: tabla("n ajusta", cab, filasA), nota };
   }
