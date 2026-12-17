@@ -341,6 +341,9 @@
       for (const n of nombres) for (const f of sub[n]) { const key = llave(f, lv); if (!grupos.has(key)) grupos.set(key, vacio()); grupos.get(key)[n].push(f); }
       for (const u of U || []) { if (!cumple(u, path)) continue; const key = llaveU(u, lv); if (key && !grupos.has(key)) grupos.set(key, vacio()); }
       let items = [...grupos].map(([key, sb]) => ({ key, sb, p: [...path, [lv, key]] }));
+      // la venta que un supervisor registra a su nombre no abre una línea de vendedor (Luis, 17.12.2026): llega sin nombre y
+      // suma en su propio equipo, su jefe y su canal. Por eso el equipo puede dar más que la suma de sus vendedores.
+      if (lv === "vend") items = items.filter(it => it.key);
       // en el mes en curso, supervisores y vendedores que ya no están (sin padrón ni movimiento este mes) no se muestran;
       // su venta pasada sigue sumando en su jefe y su canal
       if ((lv === "sup" || lv === "vend") && (S.pag === "pulso" || S.mes === X.B.mes)) {
@@ -2771,7 +2774,7 @@
     const lista = [...BK].sort((a, b) => b.dias - a.dias).slice(0, 80);
     const cab2 = [[{ t: "Código", cls: "izq" }, { t: "Venta" }, { t: "Días" }, { t: "Canal", cls: "izq" }, { t: "Supervisor", cls: "izq" }, { t: "Vendedor", cls: "izq" }, { t: "Distrito", cls: "izq" }, { t: "Red" }]];
     const filas2 = lista.map(f => { const a = fh(f.tv); return fila([{ t: f.c, cls: "izq" }, { t: ddmm(mk(a.y, a.m), a.d) }, { t: n0(f.dias), cls: f.dias > CD ? "mal" : "" },
-      { t: f.dim.canal, cls: "izq" }, { t: f.dim.sup, cls: "izq" }, { t: f.dim.n, cls: "izq" }, { t: f.d, cls: "izq" }, { t: f.red }]); });
+      { t: f.dim.canal, cls: "izq" }, { t: f.dim.sup, cls: "izq" }, { t: f.dim.n || f.dim.sup, cls: "izq" }, { t: f.d, cls: "izq" }, { t: f.red }]); });
     const det = c("details", "pn-card pn-det");
     const sm = c("summary"); sm.append(c("h3", null, "Las " + lista.length + " más antiguas (con código)"), c("span", "pn-nota", "Abrir"));
     const w = c("div", "pn-scroll"); w.append(tabla("n", cab2, filas2)); det.append(sm, w);
@@ -2922,7 +2925,7 @@
       multi("canal", "Canal", S.canal, lista(canales), v => { S.canal = v; pintar(); }),
       multi("jefe", "Jefe", S.jefe, lista(unicos(enC.map(d => d.jefe))), v => { S.jefe = v; pintar(); }),
       multi("sup", "Supervisor", S.sup, lista(unicos(enJ.map(d => d.sup))), v => { S.sup = v; pintar(); }),
-      multi("vend", "Vendedor", S.vend, lista(unicos(enS.map(d => d.n))), v => { S.vend = v; pintar(); }),
+      multi("vend", "Vendedor", S.vend, lista(unicos(enS.map(d => d.n).filter(Boolean))), v => { S.vend = v; pintar(); }),
       select("Ver por", S.seg, SEGS, null, v => { S.seg = v; pintar(); }, SIN_SEG.has(S.pag) ? "oculto" : ""),
       ...botonesArbol(), reset);
   }
