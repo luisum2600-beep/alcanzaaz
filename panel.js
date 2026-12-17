@@ -12,9 +12,11 @@
   const PAGINAS = [["pulso", "Pulso del día", "rayo", "Pulso"], ["meta", "Meta y avance", "diana", "Meta"], ["proceso", "Proceso de punta a punta", "embudo", "Funnel"],
                    ["embudo", "Rechazos y observaciones", "embudo", "Rechazos"],
                    ["tiempo", "Tiempo de instalación", "fuego", "Tiempo"], ["zona", "Por zona", "ubicacion", "Zonas"],
-                   ["planes", "Planes", "personas", "Planes"]];  // "Por instalar" sale del menú (09.12): ya está en Meta y en el Pulso
+                   ["planes", "Planes", "personas", "Planes"],
+                   // el seguimiento del acelerador solo aparece si el paquete lo trae: hoy, solo las cuentas de gerencia
+                   ["bono", "Acelerador de los mejores", "rayo", "Acelerador"]];  // "Por instalar" sale del menú (09.12): ya está en Meta y en el Pulso
   const SEGS = [["canal", "Canal"], ["jefe", "Jefe"], ["sup", "Supervisor"], ["vend", "Vendedor"], ["distrito", "Distrito"], ["plan", "Plan"], ["origen", "Origen"], ["red", "Red"]];
-  const SIN_SEG = new Set(["tiempo", "zona"]);
+  const SIN_SEG = new Set(["tiempo", "zona", "bono"]);
 
   // ---------------------------------------------------------------- fechas
   const fh = min => { const t = new Date(BASE + min * 60000); return { y: t.getUTCFullYear(), m: t.getUTCMonth() + 1, d: t.getUTCDate(), h: t.getUTCHours(), mi: t.getUTCMinutes() }; };
@@ -2929,6 +2931,80 @@
       select("Ver por", S.seg, SEGS, null, v => { S.seg = v; pintar(); }, SIN_SEG.has(S.pag) ? "oculto" : ""),
       ...botonesArbol(), reset);
   }
+  // ----------------------------------------------------------------- Acelerador de los mejores (seguimiento, solo gerencia)
+  // Responde una sola pregunta: desde que arrancó el bono, ¿al grupo le cambió el ritmo más que al resto de Campo?
+  // Se mide la venta y no la instalación, porque la instalación llega días después y los días nuevos todavía no maduraron.
+  // El día en curso no entra: se mira hasta el último día cerrado, igual que la proyección. No depende de los filtros de
+  // arriba a propósito: el grupo es fijo y la comparación tiene que ser siempre la misma para que se pueda seguir día a día.
+  function pagBono(cuerpo) {
+    const G = X.B.bono_grupo, mes = X.B.mes, dIni = +String(G.desde).slice(8, 10);
+    const enG = new Set(G.n);
+    const campo = X.B.unidades.filter(u => u.nivel === "vendedor" && u.canal === "Campo" && u.n);
+    const nombresCampo = new Set(campo.map(u => u.n));
+    const nG = campo.filter(u => enG.has(u.n)).length, nR = campo.length - nG;
+    const fuera = G.n.filter(n => !nombresCampo.has(n));
+    const ct = X.cv, enMes = !!ct && mk(ct.y, ct.m) === mes, dm = diasMes(mes);
+    const ult = enMes ? (ct.h < 20 && ct.d > 1 ? ct.d - 1 : ct.d) : dm;
+    if (!nG || dIni < 2) { cuerpo.append(c("div", "vacio", "Todavía no hay con qué comparar el grupo.")); return; }
+    const serie = quien => { const v = new Array(dm + 2).fill(0);
+      for (const f of X.filas) if (f.e !== 2 && f.vm === mes && f.vd <= dm && quien(f.dim.n)) v[f.vd]++;
+      return v; };
+    const sG = serie(n => enG.has(n)), sR = serie(n => n && !enG.has(n) && nombresCampo.has(n));
+    const suma = (v, a, b) => { let s = 0; for (let d = a; d <= b; d++) s += v[d]; return s; };
+    const W1 = [1, dIni - 1], W2 = [dIni, ult];                      // antes y desde que arrancó, los dos hasta día cerrado
+    const dv = w => nVenta(mes, w[0], w[1]);                         // días de venta: ya descuenta domingos y feriados
+    const ritmo = (v, w, n) => dv(w) && n ? suma(v, w[0], w[1]) / dv(w) / n : null;
+    const rG1 = ritmo(sG, W1, nG), rG2 = ritmo(sG, W2, nG), rR1 = ritmo(sR, W1, nR), rR2 = ritmo(sR, W2, nR);
+    const varG = rG1 ? rG2 / rG1 - 1 : null, varR = rR1 ? rR2 / rR1 - 1 : null;
+    // si al grupo le hubiera pasado lo mismo que al resto, ¿cuántas ventas habría hecho? la diferencia con lo real es el efecto
+    const esp = rG1 !== null && rR1 ? rG1 * (rR2 / rR1) * dv(W2) * nG : null;
+    const real = suma(sG, W2[0], W2[1]);
+    const z = esp ? (real - esp) / Math.sqrt(esp) : null;
+    const claro = z !== null && Math.abs(z) >= 2;
+    const dif = varG !== null && varR !== null ? varG - varR : null;
+    const n2 = v => v === null ? "—" : v.toFixed(2);
+    const vp = v => v === null ? "—" : (v >= 0 ? "+" : "") + Math.round(v * 100) + "%";
+    const kp = c("div", "pn-kpis");
+    kp.append(
+      kpi("Los " + nG + " del acelerador", n2(rG2), "ventas por persona al día, antes " + n2(rG1) + " (" + vp(varG) + ")", ""),
+      kpi("Resto de Campo (" + nR + ")", n2(rR2), "ventas por persona al día, antes " + n2(rR1) + " (" + vp(varR) + ")", ""),
+      kpi("Diferencia entre los dos", vp(dif), claro ? "se distingue del azar" : "todavía entra dentro del azar",
+        !claro ? "" : dif > 0 ? "ok" : "mal"));
+    cuerpo.append(kp);
+    const leer = [];
+    leer.push(["El bono arrancó el " + ddmm(mes, dIni) + " y paga S/ " + n0(G.bono) + " por cada venta sobre la meta de cada asesor. " +
+      "Aquí se mira solo si le cambió el ritmo al grupo, no lo que cada uno lleva ganado."]);
+    leer.push([claro
+      ? "El grupo " + (dif > 0 ? "subió" : "bajó") + " " + vp(dif) + " respecto del resto de Campo, y la diferencia ya es más grande de lo que explicaría el azar."
+      : "Con " + dv(W2) + " " + (dv(W2) === 1 ? "día" : "días") + " de venta y " + n0(real) + " ventas del grupo, la diferencia todavía entra dentro de lo que explica el azar. " +
+        "Hace falta dejar correr más días antes de leerla como un efecto del bono."]);
+    leer.push(["Los " + nG + " entraron por ser los que más vendían, así que venían de su mejor momento: el que viene arriba tiende a bajar " +
+      "aunque no pase nada. Eso juega en contra del grupo en esta comparación."]);
+    if (fuera.length) leer.push([fuera.length + " del grupo ya no están en la lista de cuotas de Campo, así que no entran en la cuenta: " + fuera.join(", ") + "."]);
+    cuerpo.append(conclusiones("Lo que dice el acelerador", leer));
+    const dias = []; for (let d = 1; d <= ult; d++) if (esVenta(mes, d)) dias.push(d);
+    const et = dias.map(d => ddmm(mes, d) + (d === dIni ? "\narranca" : ""));
+    cuerpo.append(tarjeta("Ventas por persona al día", lineas([
+      { vals: dias.map(d => sG[d] / nG), color: "#443F8F", nombre: "Los " + nG + " del acelerador", ancho: 2.5, punto: true },
+      { vals: dias.map(d => sR[d] / nR), color: "#8F8BC9", nombre: "Resto de Campo", ancho: 2, punto: true }],
+      et, 260, { fmt: v => v.toFixed(2) }),
+      "Cada línea es la venta de ese día dividida entre las personas de su grupo, así los dos se comparan pese a ser de distinto tamaño. " +
+      "Solo días de venta: sin domingos ni feriados. El " + ddmm(mes, ult) + " es el último día cerrado; el día en curso no entra."));
+    const cab = [[{ t: "", cls: "izq" }, { t: "Los " + nG + " del acelerador" }, { t: "Resto de Campo (" + nR + ")" }]];
+    const filas = [
+      fila([{ t: "Días de venta del " + ddmm(mes, W1[0]) + " al " + ddmm(mes, W1[1]), cls: "izq" }, { t: n0(dv(W1)) }, { t: n0(dv(W1)) }]),
+      fila([{ t: "Ventas en esos días", cls: "izq" }, { t: n0(suma(sG, W1[0], W1[1])) }, { t: n0(suma(sR, W1[0], W1[1])) }]),
+      fila([{ t: "Por persona al día", cls: "izq" }, { t: n2(rG1), cls: "st" }, { t: n2(rR1), cls: "st" }]),
+      fila([{ t: "Días de venta del " + ddmm(mes, W2[0]) + " al " + ddmm(mes, W2[1]), cls: "izq" }, { t: n0(dv(W2)) }, { t: n0(dv(W2)) }], "corte"),
+      fila([{ t: "Ventas en esos días", cls: "izq" }, { t: n0(real) }, { t: n0(suma(sR, W2[0], W2[1])) }]),
+      fila([{ t: "Por persona al día", cls: "izq" }, { t: n2(rG2), cls: "st" }, { t: n2(rR2), cls: "st" }]),
+      fila([{ t: "Variación", cls: "izq" }, { t: vp(varG), cls: "pill " + (varG > 0 ? "ok" : "mal") }, { t: vp(varR), cls: "pill " + (varR > 0 ? "ok" : "mal") }], "total")];
+    cuerpo.append(tarjeta("Antes y desde que arrancó", tabla("n", cab, filas),
+      "Venta registrada, sin anuladas, por fecha de ingreso de la orden. No depende de los filtros de arriba: el grupo es fijo y la " +
+      "comparación tiene que ser la misma todos los días. " + (esp ? "Si al grupo le hubiera pasado lo mismo que al resto, habría hecho " +
+      n0(Math.round(esp)) + " ventas desde el " + ddmm(mes, dIni) + "; hizo " + n0(real) + "." : "")));
+  }
+
   function pintar() {
     if (S.rangoD) S.diasSel = diasDelRango(S.meses);
     S.diasSel = S.diasSel.filter(k => S.meses.includes(k.slice(0, 7)));
@@ -2941,7 +3017,7 @@
     const pag = PAGINAS.find(p => p[0] === S.pag);
     subtitulo.textContent = pag[1];
     cuerpo.replaceChildren();
-    const fn = { pulso: pagPulso, meta: pagMeta, venta: x => pagDiaria(x, "vent"), inst: x => pagDiaria(x, "inst"), efect: pagEfect, proceso: pagProceso, embudo: pagEmbudo, tiempo: pagTiempo, zona: pagZona, backlog: pagBacklog, planes: pagPlanes }[S.pag];
+    const fn = { pulso: pagPulso, meta: pagMeta, venta: x => pagDiaria(x, "vent"), inst: x => pagDiaria(x, "inst"), efect: pagEfect, proceso: pagProceso, embudo: pagEmbudo, tiempo: pagTiempo, zona: pagZona, backlog: pagBacklog, planes: pagPlanes, bono: pagBono }[S.pag];
     try { fn(cuerpo); } catch (e) { console.error(e); cuerpo.append(c("div", "vacio", "No se pudo armar esta página. Intenta con otros filtros.")); }
     requestAnimationFrame(fijarCabeceras);
   }
@@ -2983,6 +3059,7 @@
     const logo = c("img", "pn-logo"); logo.src = "logo-alcanzaaz.png"; logo.alt = "AlcanZAAZ";
     const menu = c("div", "pn-menu");
     for (const [id, txt, ico, corto] of PAGINAS) {
+      if (id === "bono" && !(X && X.B && X.B.bono_grupo)) continue;
       const b = c("button", "pn-pag"); b.type = "button"; b.dataset.p = id; b.title = txt; b.append(icono(ico), c("span", null, corto || txt));
       b.addEventListener("click", () => { S.pag = id; pintar(); window.scrollTo({ top: 0 }); });
       menu.append(b);
