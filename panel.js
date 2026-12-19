@@ -60,9 +60,12 @@
       return { dim: dims[v], tv, ti, e, z: zona(g), d: B.distritos[d] || "Sin dato", t: B.tarifas[t] === "SIN DATO" ? "Sin plan aún (por instalar)" : B.tarifas[t], o: B.origenes[o], red: p ? "Pangea" : "Fiberlux", c,
                vm: mk(a.y, a.m), vd: a.d, vh: a.h, vmin: a.h * 60 + a.mi, vw: dow(mk(a.y, a.m), a.d), iw: b ? dow(mk(b.y, b.m), b.d) : null, im: b ? mk(b.y, b.m) : null, idd: b ? b.d : null, ih: b ? b.h : null, imin: b ? b.h * 60 + b.mi : null };
     });
-    const pre = (B.pre || []).map(([v, tr, ev, ec, sc, fi, mo, cl, tval, tobs, xe, tcu = -1, tci = -1, tin = -1, rp = 0, rg = 0, g = -1, va = 0, oi = 0, uo = -1, tul = -1]) => {
+    // bk, bs y ba vienen del backlog del SIG (script 73): por qué no se instaló y de quién es la pelota
+    const pre = (B.pre || []).map(([v, tr, ev, ec, sc, fi, mo, cl, tval, tobs, xe, tcu = -1, tci = -1, tin = -1, rp = 0, rg = 0, g = -1, va = 0, oi = 0, uo = -1, tul = -1, bk = -1, bs = -1, ba = -1]) => {
       const a = fh(tr);
-      return { dim: dims[v], z: zona(g), tr, ev, ec, sc, fi, tcu, tci, tin, rp, rg, va, oi, tul, uo: (B.tipos_obs || [])[uo] || "", gu: (B.grupos_uo || [])[uo] || "", mo: (B.motivos_pre || [])[mo] || "", gm: (B.grupos_mo || [])[mo] || "", xe: (B.excepciones_pre || [])[xe] || "", gx: (B.grupos_ex || [])[xe] || "", cl, tval, tobs, vm: mk(a.y, a.m), vd: a.d, vh: a.h, vmin: a.h * 60 + a.mi, vw: dow(mk(a.y, a.m), a.d) };
+      return { dim: dims[v], z: zona(g), tr, ev, ec, sc, fi, tcu, tci, tin, rp, rg, va, oi, tul,
+               bk: (B.motivos_bk || [])[bk] || "", bs: (B.submotivos_bk || [])[bs] || "", ba: (B.areas_bk || [])[ba] || "",
+               uo: (B.tipos_obs || [])[uo] || "", gu: (B.grupos_uo || [])[uo] || "", mo: (B.motivos_pre || [])[mo] || "", gm: (B.grupos_mo || [])[mo] || "", xe: (B.excepciones_pre || [])[xe] || "", gx: (B.grupos_ex || [])[xe] || "", cl, tval, tobs, vm: mk(a.y, a.m), vd: a.d, vh: a.h, vmin: a.h * 60 + a.mi, vw: dow(mk(a.y, a.m), a.d) };
     });
     const mesesPre = [...new Set(pre.map(f => f.vm))].sort();
     return { B, dims, filas, pre, mesesPre, ci: fh(B.corte_inst), cv: fh(B.corte_venta), cp: B.corte_pre !== undefined ? fh(B.corte_pre) : null };
@@ -119,6 +122,14 @@
       b.setAttribute("aria-label", (pt.ab ? "Cerrar " : "Abrir los días de ") + v);
       x.append(b, c("span", null, String(v)));
       b.addEventListener("click", e => { e.stopPropagation(); S.perAb = { ...(S.perAb || {}), [pt.id]: !pt.ab }; pintar(); });
+    }
+    if (extra && extra.filTg) {  // fila que abre y cierra su propio desglose, igual que un mes abre sus días
+      const ft = extra.filTg;
+      x.replaceChildren(); x.dataset.txt = String(v); x.classList.add("pn-mes-tg");
+      const b = c("button", "pn-tg pn-tg-mes", ft.ab ? "−" : "+"); b.type = "button"; b.setAttribute("aria-expanded", String(ft.ab));
+      b.setAttribute("aria-label", (ft.ab ? "Cerrar el desglose de " : "Abrir el desglose de ") + v);
+      x.append(b, c("span", null, String(v)));
+      b.addEventListener("click", e => { e.stopPropagation(); S.filAb = { ...(S.filAb || {}), [ft.id]: !ft.ab }; pintar(); });
     }
     if (extra && extra.clic) {  // etiqueta que abre su propio detalle debajo de la tabla
       x.classList.add("pn-sel"); x.title = extra.tip || "Ver el detalle de esta fila";
@@ -1009,19 +1020,24 @@
     if (nf > 2) cab.push(r3);
     // cada fila: la cantidad y, debajo, el % sobre su propia base (preventas, validadas o ventas)
     const filas = [], OPC = new Map();
-    const linea = (rot, fn, baseFn, rotBase, nivel, cls, soloPct, etq) => {
+    // gr = { abre: "id" } en la fila madre y { de: "id" } en cada fila del desglose: así el desglose se abre con un + y,
+    // mientras está cerrado, la tabla muestra solo las líneas gruesas (pedido de Luis, 19.12.2026).
+    const grAb = id => !!(S.filAb || {})[id];
+    const linea = (rot, fn, baseFn, rotBase, nivel, cls, soloPct, etq, gr) => {
       OPC.set(rot, { fn, baseFn: baseFn || todo, rotBase: rotBase || "las preventas" });
+      if (gr && gr.de && !grAb(gr.de)) return;
       const act = S.detEmb === rot;
+      const tg = gr && gr.abre ? { id: gr.abre, ab: grAb(gr.abre) } : undefined;
       if (soloPct) {   // la apertura de validadas y rechazadas va directo en % de las preventas, sin la cantidad (Luis, 14.12.2026)
         const bf = baseFn || todo;
         filas.push(fila([{ t: etq || rot + " (% de " + rotBase + ")", cls: "izq" + (act ? " pn-elegida" : ""), clic: () => { S.detEmb = act ? null : rot; pintar(); },
-            tip: act ? "Cerrar el detalle" : "Ver el detalle de " + rot.toLowerCase() },
+            tip: act ? "Cerrar el detalle" : "Ver el detalle de " + rot.toLowerCase(), filTg: tg },
           ...cols.map(cl => { const b = cnt(cl.l, bf); return { t: b && cnt(cl.l, fn) ? pc(cnt(cl.l, fn) / b) : "·", cls: cl.cls || "" }; }),
           { t: pc(cnt(base, bf) ? cnt(base, fn) / cnt(base, bf) : null), cls: "st" }], "sub n" + nivel + (nivel === 2 ? " sinneg" : "")));
         return;
       }
       filas.push(fila([{ t: rot, cls: "izq" + (act ? " pn-elegida" : ""), clic: () => { S.detEmb = act ? null : rot; pintar(); },
-          tip: act ? "Cerrar el detalle" : "Ver el detalle de " + rot.toLowerCase() },
+          tip: act ? "Cerrar el detalle" : "Ver el detalle de " + rot.toLowerCase(), filTg: tg },
         ...cols.map(cl => { const v = cnt(cl.l, fn); return { t: v ? n0(v) : "·", cls: cl.cls || "" }; }),
         { t: n0(cnt(base, fn)), cls: "st" }], cls || (nivel ? "sub n" + nivel : "n0")));
       if (!rotBase) return;
@@ -1033,24 +1049,24 @@
     linea("Preventas", todo, todo, null, 0);
     // el total de lo resuelto (validadas + rechazadas) con la misma apertura por días, en % de las preventas
     const resuelta = f => esVal(f) || rech(f);
-    linea("Resueltas: validadas + rechazadas", resuelta, todo, "las preventas", 1, undefined, true, "Validadas + rechazadas (% de las preventas)");
-    linea("Resueltas, mismo día", f => (val0(f) || rec0(f)), todo, "las preventas", 2, undefined, true, "Mismo día");
-    linea("Resueltas, D+1", f => (val1(f) || rec1(f)), todo, "las preventas", 2, undefined, true, "D+1");
-    linea("Resueltas, D+2 o más", f => (val2(f) || rec2(f)), todo, "las preventas", 2, undefined, true, "D+2 o más");
-    if (cnt(base, recAuto)) linea("Resueltas, sin fecha: cierre automático", recAuto, todo, "las preventas", 2, undefined, true, "Sin fecha: cierre automático (no firmó)");
-    linea("Resueltas, sin fecha", f => (valSF(f) || recSF(f)), todo, "las preventas", 2, undefined, true, "Sin fecha");
-    linea("Validadas", esVal, todo, "las preventas", 1, undefined, true);
+    linea("Resueltas: validadas + rechazadas", resuelta, todo, "las preventas", 1, undefined, true, "Validadas + rechazadas (% de las preventas)", { abre: "res" });
+    linea("Resueltas, mismo día", f => (val0(f) || rec0(f)), todo, "las preventas", 2, undefined, true, "Mismo día", { de: "res" });
+    linea("Resueltas, D+1", f => (val1(f) || rec1(f)), todo, "las preventas", 2, undefined, true, "D+1", { de: "res" });
+    linea("Resueltas, D+2 o más", f => (val2(f) || rec2(f)), todo, "las preventas", 2, undefined, true, "D+2 o más", { de: "res" });
+    if (cnt(base, recAuto)) linea("Resueltas, sin fecha: cierre automático", recAuto, todo, "las preventas", 2, undefined, true, "Sin fecha: cierre automático (no firmó)", { de: "res" });
+    linea("Resueltas, sin fecha", f => (valSF(f) || recSF(f)), todo, "las preventas", 2, undefined, true, "Sin fecha", { de: "res" });
+    linea("Validadas", esVal, todo, "las preventas", 1, undefined, true, undefined, { abre: "val" });
     // cuánto demoró en validarse: así se sabe si un día todavía puede mejorar
-    linea("Validada el mismo día", val0, todo, "las preventas", 2, undefined, true, "Mismo día");
-    linea("Validada al día siguiente", val1, todo, "las preventas", 2, undefined, true, "D+1");
-    linea("Validada a los 2 días o más", val2, todo, "las preventas", 2, undefined, true, "D+2 o más");
-    if (cnt(base, valSF)) linea("Validada sin fecha anotada", valSF, todo, "las preventas", 2, undefined, true, "Sin fecha");
-    linea("Rechazadas", rech, todo, "las preventas", 1, undefined, true);
-    linea("Rechazada el mismo día", rec0, todo, "las preventas", 2, undefined, true, "Mismo día");
-    linea("Rechazada al día siguiente", rec1, todo, "las preventas", 2, undefined, true, "D+1");
-    linea("Rechazada a los 2 días o más", rec2, todo, "las preventas", 2, undefined, true, "D+2 o más");
-    if (cnt(base, recAuto)) linea("Rechazo automático: el cliente no firmó", recAuto, todo, "las preventas", 2, undefined, true, "Sin fecha: cierre automático (no firmó)");
-    if (cnt(base, recSF)) linea("Rechazada sin fecha anotada", recSF, todo, "las preventas", 2, undefined, true, "Sin fecha");
+    linea("Validada el mismo día", val0, todo, "las preventas", 2, undefined, true, "Mismo día", { de: "val" });
+    linea("Validada al día siguiente", val1, todo, "las preventas", 2, undefined, true, "D+1", { de: "val" });
+    linea("Validada a los 2 días o más", val2, todo, "las preventas", 2, undefined, true, "D+2 o más", { de: "val" });
+    if (cnt(base, valSF)) linea("Validada sin fecha anotada", valSF, todo, "las preventas", 2, undefined, true, "Sin fecha", { de: "val" });
+    linea("Rechazadas", rech, todo, "las preventas", 1, undefined, true, undefined, { abre: "rec" });
+    linea("Rechazada el mismo día", rec0, todo, "las preventas", 2, undefined, true, "Mismo día", { de: "rec" });
+    linea("Rechazada al día siguiente", rec1, todo, "las preventas", 2, undefined, true, "D+1", { de: "rec" });
+    linea("Rechazada a los 2 días o más", rec2, todo, "las preventas", 2, undefined, true, "D+2 o más", { de: "rec" });
+    if (cnt(base, recAuto)) linea("Rechazo automático: el cliente no firmó", recAuto, todo, "las preventas", 2, undefined, true, "Sin fecha: cierre automático (no firmó)", { de: "rec" });
+    if (cnt(base, recSF)) linea("Rechazada sin fecha anotada", recSF, todo, "las preventas", 2, undefined, true, "Sin fecha", { de: "rec" });
     linea("Aún en revisión", rev, todo, "las preventas", 1);
     linea("Ventas en Scord (con cupo y orden)", conOrd, null, null, 1);
     if (cnt(base, sinScord)) linea("Validadas que no llegaron a Scord", sinScord, null, null, 2);
@@ -1058,18 +1074,24 @@
     linea("Instaladas", inst, conOrd, "las ventas", 1);
     linea("No instaladas", noInst, conOrd, "las ventas", 1);
     linea("Anuladas: la venta se cayó", anu, conOrd, "las ventas", 2, undefined, true, "Anuladas: la venta se cayó");
-    linea("En espera (stand by): parada", sby, conOrd, "las ventas", 2, undefined, true, "En espera (stand by): parada");
-    // por qué se quedó parada, con la última observación de la mesa (pedido de Luis, 15.12.2026). El SIG no guarda un motivo
-    // propio del cupo: en la mayoría no hay nada anotado, y eso también se muestra.
+    linea("En espera (stand by): parada", sby, conOrd, "las ventas", 2, undefined, true, "En espera (stand by): parada", { abre: "sby" });
+    // Por qué se quedó parada. Manda el motivo del backlog del SIG (Estado Histórico de OS, script 73), que es el único
+    // catálogo del porqué; si la orden no está en el backlog se usa la última observación de la mesa, y recién al final
+    // queda "sin motivo anotado" (corrección del 19.12.2026: antes todo salía de la observación y el grueso quedaba vacío).
     const grSby = new Map();
-    const moSby = f => f.uo || "Sin motivo anotado";   // el texto tal cual lo anota la mesa ("Cliente no responde llamadas de validación")
+    const moSby = f => f.bk || f.uo || "Sin motivo anotado";
     for (const f of base) if (sby(f)) { const g = moSby(f); grSby.set(g, (grSby.get(g) || 0) + 1); }
     // los 8 motivos más frecuentes, uno por fila; la cola junta queda en "Otros motivos" para no llenar la tabla
     const ordSby = [...grSby].sort((a, b) => b[1] - a[1]), topSby = new Set(ordSby.slice(0, 8).map(x => x[0]));
     for (const [g] of ordSby.slice(0, 8))
-      linea("Stand by · " + g, f => sby(f) && moSby(f) === g, conOrd, "las ventas", 3, undefined, true, g);
+      linea("Stand by · " + g, f => sby(f) && moSby(f) === g, conOrd, "las ventas", 3, undefined, true, g, { de: "sby" });
     if (ordSby.length > 8)
-      linea("Stand by · Otros motivos", f => sby(f) && !topSby.has(moSby(f)), conOrd, "las ventas", 3, undefined, true, "Otros motivos");
+      linea("Stand by · Otros motivos", f => sby(f) && !topSby.has(moSby(f)), conOrd, "las ventas", 3, undefined, true, "Otros motivos", { de: "sby" });
+    // de quién es la pelota: lo dice el backlog del SIG (Comercial, RDC o PEXT)
+    const areas = new Map();
+    for (const f of base) if (sby(f) && f.ba) areas.set(f.ba, (areas.get(f.ba) || 0) + 1);
+    for (const [ar] of [...areas].sort((a, b) => b[1] - a[1]))
+      linea("Stand by · área " + ar, f => sby(f) && f.ba === ar, conOrd, "las ventas", 3, undefined, true, "Área responsable: " + ar, { de: "sby" });
     linea("Programadas: con fecha para instalar", prog, conOrd, "las ventas", 2, undefined, true, "Programadas: con fecha para instalar");
     if (cnt(base, sinF)) linea("Otro estado", sinF, conOrd, "las ventas", 2, undefined, true, "Otro estado");
     // detalle de la fila elegida: se abre debajo, con las mismas columnas
