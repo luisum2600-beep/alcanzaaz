@@ -1246,6 +1246,8 @@
       tarjeta(titV + porP + perP, [ctrl, TD.graf], ""),
       ...(TD.grafPartes ? [tarjeta("Cada paso del embudo" + porP, TD.grafPartes, "Cada línea: el % que pasa ese paso sobre el anterior. El tramo punteado del final todavía tiene preventas en camino: su % va a subir.")] : []),
       tarjeta(titV + porP + " · " + nomCol().toLowerCase(), [TD.botP, TD.tabla], ""));
+    const topSB = topStandBy(base, perP);
+    if (topSB) cuerpo.append(topSB);
   }
 
   // ---------------------------------------------------------------- página: por zona (departamento ▸ provincia ▸ distrito)
@@ -2194,6 +2196,73 @@
   // canal por canal: empezó en Verticales (agosto), siguió Call center y CCI (octubre) y entró a Campo el 15.12.2026.
   const canalesIA = () => X.B.orden_canales.filter(ca => X.pre.some(f => f.va === 1 && f.dim.canal === ca));
   const lista = xs => xs.length < 2 ? xs.join("") : xs.slice(0, -1).join(", ") + " y " + xs[xs.length - 1];
+
+  // ---------------------------------------------------------------- quién deja más preventas en stand by (Luis, 19.12.2026)
+  // Va al pie del Funnel y de Rechazos, con las mismas columnas de mes y día de esas vistas, pero ordenado de mayor a menor:
+  // así se ve de una quién concentra el stand by. El motivo y el área responsable salen del backlog del SIG (script 73).
+  const NIV_SB = [["canal", "Canal", f => f.dim.canal], ["jefe", "Jefe", f => f.dim.jefe],
+                  ["sup", "Supervisor", f => f.dim.sup], ["vend", "Vendedor", f => f.dim.n]];
+  const TOPE_SB = 20;
+  const SIN_VEND = "Sin vendedor: la registró el supervisor";
+  function topStandBy(base, per) {
+    const sby = f => conOrden(f) && !instPre(f) && f.sc !== 2 && f.ec === 2;
+    if (!base.some(sby)) return null;
+    const nv = NIV_SB.find(x => x[0] === S.nivSB) || NIV_SB[0], de = nv[2], clave = f => de(f) || SIN_VEND;
+    // columnas: los mismos meses y días del resto de la página (el mes se abre y se cierra con el mismo botón)
+    const porDia = new Map(), porMes = new Map();
+    for (const f of base) {
+      const k = f.vm + "-" + pad(f.vd);
+      if (!porDia.has(k)) porDia.set(k, []);
+      porDia.get(k).push(f);
+      if (!porMes.has(f.vm)) porMes.set(f.vm, []);
+      porMes.get(f.vm).push(f);
+    }
+    const ms = [...porMes.keys()].sort();
+    const pv = columnasMes(ms, m => [...porDia.keys()].filter(k => k.startsWith(m)).map(k => +k.slice(8, 10)).sort((a, b) => a - b));
+    const cols = pv.cols.map(cl => ({ ...cl, l: (cl.d ? porDia.get(cl.m + "-" + pad(cl.d)) : porMes.get(cl.m)) || [] }));
+    const porCol = cols.map(cl => { const m = new Map(); for (const f of cl.l) if (sby(f)) m.set(clave(f), (m.get(clave(f)) || 0) + 1); return m; });
+    const grupos = new Map();
+    for (const f of base) { const k = clave(f); if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(f); }
+    const items = [...grupos].map(([k, l]) => ({ k, sb: l.filter(sby), ord: l.filter(conOrden).length }))
+      .filter(it => it.sb.length).sort((a, b) => b.sb.length - a.sb.length || String(a.k).localeCompare(String(b.k)));
+    const top = items.slice(0, TOPE_SB), resto = items.slice(TOPE_SB);
+    const valsDe = k => porCol.map(m => m.get(k) || 0);
+    const suma = vs => vs.length ? vs.reduce((a, b) => a.map((x, i) => x + b[i])) : cols.map(() => 0);
+    // color solo en las columnas de día: el máximo manda, para que un día suelto no pinte toda la tabla
+    const maxDia = Math.max(1, ...cols.map((cl, i) => cl.d ? Math.max(0, ...top.map(it => porCol[i].get(it.k) || 0)) : 0));
+    const princ = (l, campo) => {
+      const m = new Map();
+      for (const f of l) if (f[campo]) m.set(f[campo], (m.get(f[campo]) || 0) + 1);
+      const x = [...m].sort((a, b) => b[1] - a[1])[0];
+      return x ? x[0] + " · " + n0(x[1]) : "Sin dato en el backlog";
+    };
+    const linea = (nom, vals, sb, ord, cls) => {
+      const tasa = ord ? sb.length / ord : null;
+      return fila([{ t: nom, cls: "izq" },
+        ...vals.map((v, i) => ({ t: v ? n0(v) : "·", cls: cols[i].cls || "", bg: v && cols[i].d ? calor(Math.min(v, maxDia), maxDia, "192, 57, 43") : null })),
+        { t: n0(sb.length), cls: "st" }, { t: ord ? n0(ord) : "·" },
+        { t: pc(tasa), cls: "pill " + (tasa === null ? "" : tasa >= 0.15 ? "mal" : tasa >= 0.08 ? "medio" : "ok") },
+        { t: princ(sb, "bk"), cls: "izq tenue" }, { t: princ(sb, "ba"), cls: "izq tenue" }], cls);
+    };
+    const filas = top.map(it => linea(it.k, valsDe(it.k), it.sb, it.ord));
+    if (resto.length) filas.push(linea("Los demás (" + resto.length + ")", suma(resto.map(it => valsDe(it.k))),
+      resto.flatMap(it => it.sb), resto.reduce((a, it) => a + it.ord, 0), "tenue"));
+    filas.push(linea("Total", cols.map(cl => cl.l.filter(sby).length), base.filter(sby), base.filter(conOrden).length, "total"));
+    const cab = cabMes(nv[1], pv), rows2 = pv.r2.length ? 2 : 0;
+    cab[0].push({ t: "Ventas con orden", rows: rows2 }, { t: "% en stand by", rows: rows2 },
+      { t: "Motivo principal", cls: "izq", rows: rows2 }, { t: "Área responsable", cls: "izq", rows: rows2 });
+    const sel = c("div", "pn-chips pn-vistas");
+    for (const [k, txt] of NIV_SB) {
+      const b = c("button", nv[0] === k ? "on" : "", txt); b.type = "button";
+      b.addEventListener("click", () => { S.nivSB = k; pintar(); });
+      sel.append(b);
+    }
+    const ctrl = c("div", "pn-ctrl"); ctrl.append(sel, botonesMeses(ms));
+    return tarjeta("Quién deja más preventas en stand by · por " + nv[1].toLowerCase() + (per || ""), [ctrl, tabla("n", cab, filas)],
+      "Stand by: la preventa ya tiene su orden, no está instalada ni anulada, y el SIG la dejó en espera. Cada columna es el día en que entró la preventa. "
+      + "El % va sobre las ventas con orden de esa misma fila. Motivo y área salen del backlog del SIG. Se listan los " + TOPE_SB + " primeros y el resto va junto.");
+  }
+
   function selectorEmb(vista) {
     const sel = c("div", "pn-chips pn-vistas");
     for (const [k, txt] of [["rech", "Por qué se rechaza"], ["obs", "Por qué se observa"], ["exc", "Excepciones"], ["ia", "Validación con IA"]]) {
@@ -2528,6 +2597,8 @@
       tarjeta(cap(nomV) + porP + " · " + nomCol().toLowerCase(), [TD.botP, TD.tabla], TD.notaT + " Haz clic en un nombre para ver abajo sus motivos."),
       tarjeta(TD.titDet, [TD.selQ(), TD.tbDet], TD.notaDet));
     cuerpo.append(tarjeta("Por qué se rechaza y por qué se observa" + perP, motivosCaja, "Motivos de la mesa agrupados por cercanía. Rechazadas sin motivo anotado: si el cliente no firmó, el motivo es la firma (el sistema las rechaza solo); si firmó, quedan como sin motivo anotado. Debajo de cada barra, sus dos motivos principales."));
+    const topSB = topStandBy(base, perP);
+    if (topSB) cuerpo.append(topSB);
   }
 
   // ---------------------------------------------------------------- página: tiempo de instalación
@@ -3073,7 +3144,7 @@
     try { B = await cargar(); } catch (e) { B = null; }
     if (!B) { app.replaceChildren(c("div", "vacio", "No pudimos cargar el tablero. Intenta otra vez en un momento.")); return; }
     X = preparar(B);
-    S = { pag: "pulso", mes: B.mes, meses: [...new Set([...B.meses_venta, ...X.mesesPre])].sort(), hora: 24, dows: [0, 1, 2, 3, 4, 5, 6], d1: 1, d2: 31, diasSel: [], fechaPulso: null, canal: [], jefe: [], sup: [], vend: [], multiAb: null, mesAb: {}, seg: "canal", modo: "dia", mirada: "vent", vistaEmb: "rech", grT: null, vistaDia: "agrupado", abiertos: new Set(), cerrados: new Set(), todo: false };
+    S = { pag: "pulso", mes: B.mes, meses: [...new Set([...B.meses_venta, ...X.mesesPre])].sort(), hora: 24, dows: [0, 1, 2, 3, 4, 5, 6], d1: 1, d2: 31, diasSel: [], fechaPulso: null, canal: [], jefe: [], sup: [], vend: [], multiAb: null, mesAb: {}, seg: "canal", modo: "dia", mirada: "vent", vistaEmb: "rech", nivSB: "canal", grT: null, vistaDia: "agrupado", abiertos: new Set(), cerrados: new Set(), todo: false };
     raiz = c("div", "pn");
     if (!window.__pnMultiCerrar) {  // un clic fuera de la lista o Esc la cierra
       window.__pnMultiCerrar = true;
