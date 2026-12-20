@@ -423,7 +423,7 @@
     const svg = sv("svg", { viewBox: `0 0 ${W} ${H}`, class: "pn-linea", role: "img" });
     if (W > 1500) { svg.style.width = W + "px"; svg.style.maxWidth = "none"; }  // ancho real: se desplaza de lado en vez de encogerse
     svg.append(sv("line", { x1: P.l, x2: W - P.r, y1: H - P.b, y2: H - P.b, stroke: "#DAD9E8" }));
-    if (mn) { const t = sv("text", { x: 4, y: H - P.b - 3, class: "pn-lx" }); t.setAttribute("text-anchor", "start"); t.textContent = "desde " + (op.fmt ? op.fmt(mn) : mn); svg.append(t); }
+    if (mn) { const t = sv("text", { x: P.l + 2, y: H - P.b - 4, class: "pn-lx" }); t.setAttribute("text-anchor", "start"); t.textContent = "desde " + (op.fmt ? op.fmt(mn) : mn); svg.append(t); }
     const fmt = v => op.fmt ? op.fmt(v) : n0(Math.round(v));
     // curva monótona (Steffen): pasa por cada punto sin pasarse por arriba ni por abajo
     const suave = pts => {
@@ -493,6 +493,209 @@
     return sc;
   }
 
+  // ---------------------------------------------------------------- por dónde viene el gap (Luis, 20.12.2026)
+  // Cinco cuadros en Meta para leer rápido de dónde sale la diferencia contra la cuota: cómo venimos mes a mes, cuántos
+  // códigos están en cero, cómo responden los deciles del mes anterior, cuánto del gap es gente sin instalar y cuánto es
+  // productividad, y en qué distritos se mueve. Todo sigue los filtros de arriba.
+
+  // ventana igual para todos los meses: del día 1 del filtro al mismo día calendario, y en el último día hasta la misma
+  // hora del corte (regla de Luis del 09.12: se compara por día calendario, sin excluir domingos ni feriados)
+  function ventanaMes(esV, esP) {
+    const A = altura(esV, esP);
+    const tope = Math.min(S.d2, A.dia), lim = S.d2 < A.dia ? 1440 : A.lim;
+    return { tope, lim, dentro: (d, min) => d >= S.d1 && d <= tope && (d < tope || min <= lim) };
+  }
+  const mesesPanel = lista => lista.filter(m => S.meses.includes(m));
+  const nomMes = m => MESL[parte(m)[1]];
+  // los cuadros nuevos siempre abren por canal › jefe › supervisor, aunque arriba se esté viendo por distrito o plan
+  function conJerarquia(listas, linea, peso) {
+    const seg = S.seg;
+    if (!esJer()) S.seg = "canal";
+    try { return jerarquia(listas, linea, peso, []); } finally { S.seg = seg; }
+  }
+
+  // un registro por código (vendedor) con su cuota, su objetivo a la fecha, sus ventas y sus instaladas del periodo
+  function codigosPeriodo(mes, U, V, I, ult, conCuota) {
+    const m = new Map(), porCuota = {};
+    const de = d => { const k = [d.canal, d.jefe, d.sup, d.n || ""].join("|");
+      if (!m.has(k)) m.set(k, { dim: d, cuota: 0, obj: 0, v: 0, i: 0, conCuota: false }); return m.get(k); };
+    for (const u of U) {
+      const x = de({ n: u.n || "", canal: u.canal, jefe: u.jefe, sup: u.sup });
+      x.cuota += u.cuota; x.conCuota = true;
+      if (porCuota[u.canal] === undefined) porCuota[u.canal] = conCuota ? objHasta([{ canal: u.canal, cuota: 1 }], "inst", null, mes, S.d1, ult, X.ci, S.d2 < X.ci.d) : 0;
+    }
+    for (const f of V) de(f.dim).v++;
+    for (const f of I) de(f.dim).i++;
+    const agencias = new Set();   // supervisores con cuota sin nombre de vendedor: la unidad de cuota es la agencia entera
+    for (const u of U) if (!u.n) agencias.add([u.canal, u.jefe, u.sup].join("|"));
+    for (const x of m.values()) { x.obj = x.cuota * (porCuota[x.dim.canal] || 0); x.ag = agencias.has([x.dim.canal, x.dim.jefe, x.dim.sup].join("|")); }
+    return [...m.values()];
+  }
+
+  // 1 · cómo venimos mes a mes: la venta del mismo tramo de días en cada mes, y debajo qué parte ya se instaló y
+  // cuántas preventas se rechazan
+  function graficasMes(mes) {
+    const ms = mesesPanel(X.B.meses_venta).filter(m => m <= mes);
+    if (ms.length < 2) return null;
+    const wv = ventanaMes(true), wi = ventanaMes(false), wp = X.cp ? ventanaMes(false, true) : null;
+    const vMes = m => X.filas.filter(f => f.e !== 2 && f.vm === m && wv.dentro(f.vd, f.vmin) && okDia(f.vm, f.vd) && okHora(f.vmin) && okW(f.vw) && pasa(f.dim));
+    const iMes = m => !instOk(m) ? null : X.filas.filter(f => f.e === 0 && f.im === m && wi.dentro(f.idd, f.imin) && okDia(f.im, f.idd) && okHora(f.imin) && okW(f.iw) && pasa(f.dim)).length;
+    const pMes = m => !wp ? [] : X.pre.filter(f => f.vm === m && wp.dentro(f.vd, f.vmin) && okDia(f.vm, f.vd) && okHora(f.vmin) && okW(f.vw) && pasa(f.dim));
+    const vs = ms.map(vMes), ps = ms.map(pMes), is = ms.map(iMes);
+    const etq = ms.map(m => MESC[parte(m)[1]]);
+    const tasa = (l, fn) => l.length >= 20 ? Math.round(l.filter(fn).length / l.length * 100) : null;
+    const nv = vs.map(l => l.length), piso = Math.max(0, Math.floor(Math.min(...nv) * 0.85 / 50) * 50);   // la línea se ve plana si el eje arranca en cero
+    const g1 = lineas([{ nombre: "Ventas", color: "#443F8F", rotular: true, vals: nv }], etq, 180, { px: 88, min: piso });
+    const g2 = lineas([{ nombre: "Instaladas por cada 100 ventas", color: "#443F8F", vals: is.map((v, j) => v === null || !vs[j].length ? null : Math.round(v / vs[j].length * 100)) },
+                       { nombre: "Preventas rechazadas", color: "#C0392B", vals: ps.map(l => tasa(l, f => f.ev === 3)) }],
+                      etq, 180, { px: 88, fmt: v => v + "%" });
+    const caja = c("div");
+    caja.append(c("p", "pn-sub", "Ventas del " + S.d1 + " al " + wv.tope + " de cada mes"), g1,
+                c("p", "pn-sub", "Instaladas por cada 100 ventas del mismo tramo · y qué parte de las preventas se rechaza"), g2);
+    return tarjeta("Cómo venimos mes a mes", caja,
+      "El mismo tramo de días en todos los meses, hasta la misma hora del corte. Las instaladas son las del tramo, vengan de la venta de ese mes o de antes; "
+      + "las del mes en curso todavía están en camino, por eso el último punto sale más bajo. El rechazo se mide sobre las preventas registradas en el mismo tramo, con 20 preventas o más.");
+  }
+
+  // 2 · cuántos vendedores están en cero, en una y en dos ventas
+  function tablaCeros(cods0, mes) {
+    const cods = cods0.filter(x => x.dim.n && (x.conCuota || x.v > 0));   // quien solo tiene una instalada vieja no es un código en cero del mes
+    if (!cods.length) return null;
+    const res = l => { const c0 = l.filter(x => x.v === 0).length, c1 = l.filter(x => x.v === 1).length, c2 = l.filter(x => x.v === 2).length;
+      return { n: l.length, c0, c1, c2, h2: c0 + c1 + c2, m3: l.length - c0 - c1 - c2, ven: l.reduce((a, x) => a + x.v, 0) }; };
+    const linea = (nom, l, cls) => { const r = res(l), p = r.n ? r.h2 / r.n : null;
+      return fila([{ t: nom, cls: "izq" }, { t: n0(r.n) }, { t: n0(r.c0) }, { t: n0(r.c1) }, { t: n0(r.c2) },
+        { t: n0(r.h2), cls: "st" }, { t: pc(p), cls: "pill " + (p === null ? "" : p >= 0.4 ? "mal" : p >= 0.25 ? "medio" : "ok") },
+        { t: n0(r.m3) }, { t: n0(r.ven), cls: "st" }], cls); };
+    const filas = conJerarquia({ C: cods }, (k, sb) => linea(k, sb.C), sb => sb.C.filter(x => x.v <= 2).length)
+      .concat([linea("Total", cods, "total")]);
+    const cab = [[{ t: "Canal › jefe › supervisor", cls: "izq" }, { t: "Vendedores" }, { t: "Con 0" }, { t: "Con 1" }, { t: "Con 2" },
+      { t: "Hasta 2", cls: "st" }, { t: "% hasta 2" }, { t: "3 o más" }, { t: "Ventas", cls: "st" }]];
+    return tarjeta("Quién no arranca: vendedores en 0, 1 y 2 ventas", tabla("n", cab, filas),
+      "Ventas de " + nomMes(mes) + " en el tramo de días elegido. Entran los códigos con cuota y cualquiera que haya vendido en el mes. "
+      + "Se ordena por los que más gente tienen hasta 2 ventas; con clic en cualquier encabezado se reordena. "
+      + "La venta que un supervisor registra a su nombre no abre un código: por eso el total puede quedar unas pocas ventas por debajo de la ficha de arriba.");
+  }
+
+  // 3 · cómo responden hoy los deciles del mes anterior (por canal; los canales chicos van vendedor por vendedor)
+  const MIN_DECILES = 30;
+  function tablaDeciles(mes) {
+    const prevs = mesesPanel(X.B.meses_venta).filter(m => m < mes);
+    const base = prevs[prevs.length - 1];
+    if (!base) return null;
+    const cols = [...prevs.slice(-3), mes], w = ventanaMes(true);
+    const V = new Map();
+    const tocar = f => { const k = f.dim.canal + "|" + f.dim.n;
+      if (!V.has(k)) V.set(k, { canal: f.dim.canal, n: f.dim.n, base: 0, vals: cols.map(() => 0) });
+      return V.get(k); };
+    for (const f of X.filas) {
+      if (f.e === 2 || !f.dim.n || !pasa(f.dim)) continue;
+      if (f.vm === base) tocar(f).base++;
+      const j = cols.indexOf(f.vm);
+      if (j >= 0 && w.dentro(f.vd, f.vmin) && okDia(f.vm, f.vd) && okHora(f.vmin) && okW(f.vw)) tocar(f).vals[j]++;
+    }
+    if (!V.size) return null;
+    const iAct = cols.length - 1, iBase = cols.indexOf(base);
+    const suma = l => cols.map((_, j) => l.reduce((a, x) => a + x.vals[j], 0));
+    const linea = (nom, l, cls) => { const s = suma(l), d = s[iAct] - s[iBase], vr = varP(s[iAct], s[iBase]);
+      return fila([{ t: nom, cls: "izq" }, { t: n0(l.length) },
+        ...s.map((v, j) => ({ t: n0(v), cls: j === iAct ? "st" : "tenue" })),
+        { t: sg(d), cls: d > 0 ? "ok" : d < 0 ? "mal" : "" }, s[iBase] >= 5 ? vcel(vr) : { t: "—" }], cls); };
+    const trozos = (arr, k) => { const out = [], n = arr.length;
+      for (let i = 0; i < k; i++) out.push(arr.slice(Math.floor(i * n / k), Math.floor((i + 1) * n / k)));
+      return out; };
+    const porCanal = new Map();
+    for (const v of V.values()) { if (!porCanal.has(v.canal)) porCanal.set(v.canal, []); porCanal.get(v.canal).push(v); }
+    const filas = [];
+    for (const canal of [...porCanal.keys()].sort((a, b) => X.B.orden_canales.indexOf(a) - X.B.orden_canales.indexOf(b))) {
+      const todos = porCanal.get(canal);
+      filas.push(linea(canal, todos, "n0 abierta"));
+      const conBase = todos.filter(x => x.base > 0).sort((a, b) => b.base - a.base || String(a.n).localeCompare(String(b.n)));
+      if (conBase.length >= MIN_DECILES) {
+        trozos(conBase, 10).forEach((g, i) => { if (!g.length) return;
+          filas.push(linea("D" + (i + 1) + (i === 0 ? " · los que más vendieron" : i === 9 ? " · los que menos vendieron" : ""), g, "sub n1")); });
+      } else for (const v of conBase) filas.push(linea(v.n, [v], "sub n1"));
+      const sin = todos.filter(x => x.base === 0);
+      if (sin.length) filas.push(linea("Sin venta en " + nomMes(base), sin, "sub n1 tenue"));
+    }
+    filas.push(linea("Total", [...V.values()], "total"));
+    const cab = [[{ t: "Canal y decil de " + nomMes(base), cls: "izq" }, { t: "Vendedores" },
+      ...cols.map(m => ({ t: MESC[parte(m)[1]] })), { t: "Dif. vs " + MESC[parte(base)[1]].toLowerCase() }, { t: "Var." }]];
+    return tarjeta("Cómo responden hoy los deciles de " + nomMes(base), tabla("n", cab, filas),
+      "El decil sale de las ventas de " + nomMes(base) + " completo dentro de cada canal. Las columnas son el mismo tramo de días en cada mes. "
+      + "Los canales con menos de " + MIN_DECILES + " vendedores se abren vendedor por vendedor. Sin variación cuando el mes base tiene menos de 5 ventas.");
+  }
+
+  // 4 · cuánto del gap es gente que no instaló y cuánto es productividad de los que sí instalaron
+  function tablaGap(cods, mes) {
+    if (!cods.some(x => x.cuota > 0)) return null;
+    const unir = l => {   // la agencia se mide entera: su cuota contra todo lo que instalaron sus vendedores
+      const out = [], sup = new Map();
+      for (const x of l) {
+        if (!x.ag) { out.push(x); continue; }
+        const k = [x.dim.canal, x.dim.jefe, x.dim.sup].join("|");
+        if (!sup.has(k)) { const u = { cuota: 0, obj: 0, i: 0 }; sup.set(k, u); out.push(u); }
+        const u = sup.get(k); u.cuota += x.cuota; u.obj += x.obj; u.i += x.i;
+      }
+      return out;
+    };
+    const res = l0 => { const l = unir(l0), conQ = l.filter(x => x.cuota > 0), sinI = conQ.filter(x => x.i === 0);
+      const obj = l.reduce((a, x) => a + x.obj, 0), inst = l.reduce((a, x) => a + x.i, 0);
+      return { n: conQ.length, sin: sinI.length, inst, obj, gap: inst - obj,
+               gSin: -sinI.reduce((a, x) => a + x.obj, 0),
+               gPro: conQ.filter(x => x.i > 0).reduce((a, x) => a + x.i - x.obj, 0),
+               gSQ: l.filter(x => !(x.cuota > 0)).reduce((a, x) => a + x.i, 0) }; };
+    const sgz = v => Math.round(v) === 0 ? "·" : sg(Math.round(v));
+    const linea = (nom, l, cls) => { const r = res(l);
+      // enteros que suman exacto: el de productividad sale por diferencia, para que las tres columnas den el gap
+      const gap = Math.round(r.gap), gS = Math.round(r.gSin), gQ = Math.round(r.gSQ), gP = gap - gS - gQ;
+      return fila([{ t: nom, cls: "izq" }, { t: n0(r.n) }, { t: r.sin ? n0(r.sin) : "·", cls: r.sin ? "mal" : "" },
+        { t: n0(r.inst), cls: "st" }, { t: n0r(r.obj) },
+        { t: sgz(gap), cls: gap >= 0 ? "ok" : "mal" },
+        { t: sgz(gS), cls: gS < 0 ? "mal" : "" },
+        { t: sgz(gP), cls: gP >= 0 ? "ok" : "mal" },
+        { t: sgz(gQ), cls: "tenue" }], cls); };
+    const filas = conJerarquia({ C: cods }, (k, sb) => linea(k, sb.C), sb => -res(sb.C).gap)
+      .concat([linea("Total", cods, "total")]);
+    const cab = [[{ t: "Canal › jefe › supervisor", cls: "izq" }, { t: "Unidades con cuota" }, { t: "Sin instalar" },
+      { t: "Instaladas", cls: "st" }, { t: "Objetivo a la fecha" }, { t: "Gap" }, { t: "Por unidades sin instalar" }, { t: "Por productividad" }, { t: "De códigos sin cuota" }]];
+    return tarjeta("De dónde viene el gap: gente sin instalar o productividad", tabla("n", cab, filas),
+      "Una unidad es un vendedor con cuota; en CCI y Dealer la cuota es de la agencia, así que la unidad es la agencia entera. Su objetivo es la cuota repartida en los "
+      + "días de venta hasta el corte. Si una unidad no instaló nada, todo su objetivo va a «sin instalar»; en el resto, el gap es lo que instalaron menos su objetivo. "
+      + "Lo que instala gente sin cuota va en su propia columna. Las tres columnas suman el gap y el total cuadra con la ficha de arriba. Se ordena por el gap más grande.");
+  }
+
+  // 5 · en qué distritos se mueve la instalación contra el mes anterior
+  const TOPE_DIST = 15;
+  function tablaDistritos(mes) {
+    if (!instOk(mes)) return null;
+    const prev = mesesPanel(X.B.meses_inst).filter(m => m < mes).pop();
+    if (!prev) return null;
+    const w = ventanaMes(false);
+    const cuenta = m => { const map = new Map();
+      for (const f of X.filas) if (f.e === 0 && f.im === m && w.dentro(f.idd, f.imin) && okDia(f.im, f.idd) && okHora(f.imin) && okW(f.iw) && pasa(f.dim))
+        map.set(f.d, (map.get(f.d) || 0) + 1);
+      return map; };
+    const a = cuenta(mes), b = cuenta(prev);
+    if (!a.size && !b.size) return null;
+    const items = [...new Set([...a.keys(), ...b.keys()])].map(d => ({ d, a: a.get(d) || 0, b: b.get(d) || 0 }))
+      .map(x => ({ ...x, dif: x.a - x.b })).sort((p, q) => p.dif - q.dif || q.a - p.a);
+    const top = items.filter(x => x.dif < 0).slice(0, TOPE_DIST);
+    const suben = items.filter(x => x.dif > 0).slice(-5).reverse();
+    const resto = items.filter(x => !top.includes(x) && !suben.includes(x));
+    const linea = (nom, l, cls) => { const sa = l.reduce((t, x) => t + x.a, 0), sb = l.reduce((t, x) => t + x.b, 0);
+      return fila([{ t: nom, cls: "izq" }, { t: n0(sa), cls: "st" }, { t: n0(sb), cls: "tenue" },
+        { t: sg(sa - sb), cls: sa > sb ? "ok" : sa < sb ? "mal" : "" }, sb >= 5 ? vcel(varP(sa, sb)) : { t: "—" }], cls); };
+    const filas = top.map(x => linea(x.d, [x]))
+      .concat(resto.length ? [linea("Los demás (" + resto.length + ")", resto, "tenue")] : [])
+      .concat(suben.map(x => linea(x.d, [x])))
+      .concat([linea("Total", items, "total")]);
+    const cab = [[{ t: "Distrito", cls: "izq" }, { t: MESC[parte(mes)[1]] }, { t: MESC[parte(prev)[1]] }, { t: "Dif." }, { t: "Var." }]];
+    return tarjeta("Dónde se cae y dónde crece la instalación", tabla("n", cab, filas),
+      "Instaladas en el mismo tramo de días de " + nomMes(mes) + " y de " + nomMes(prev) + ". Primero los " + TOPE_DIST + " distritos que más caen y al final los 5 que más suben. "
+      + "Sin variación cuando el mes anterior tiene menos de 5 instaladas.");
+  }
+
   // ---------------------------------------------------------------- página: meta y avance
   function ultimoDia(mes, esV) {  // no mostrar días futuros del mes en curso
     const corte = esV ? X.cv : X.ci;
@@ -540,11 +743,12 @@
     // indicadores
     const kp = c("div", "pn-kpis");
     if (conCuota && ok) {
-      kp.append(kpi("Instaladas", n0(tot.inst), "Objetivo a la fecha " + n0(Math.round(tot.obj)) + prevI.map((m, i) => " · vs " + MESC[parte(m)[1]].toLowerCase() + " " + flecha(varP(tot.inst, tot.pI[i]))).join(""), ""),
+      kp.append(kpi("Instaladas", n0(tot.inst), "Objetivo a la fecha " + n0(Math.round(tot.obj)) + prevI.slice(0, 1).map((m, i) => " · vs " + MESC[parte(m)[1]].toLowerCase() + " " + flecha(varP(tot.inst, tot.pI[i]))).join(""), ""),
         kpi("Avance vs objetivo", pc(tot.obj ? tot.inst / tot.obj : null), (tot.inst - Math.round(tot.obj) >= 0 ? "+" : "") + n0(tot.inst - Math.round(tot.obj)) + " instaladas", tono(tot.obj ? tot.inst / tot.obj : null)),
         kpi("Proyección de cierre", n0(tot.proy), pc(cuotaMes ? tot.proy / cuotaMes : null) + " de la cuota del mes (" + n0(Math.round(cuotaMes)) + ")", tono(cuotaMes ? tot.proy / cuotaMes : null)));
     } else kp.append(kpi("Instaladas", ok ? n0(tot.inst) : "—", ok ? "" : "Sin instalaciones completas de este mes", ""));
-    kp.append(kpi("Ventas", n0(tot.vent), prevV.length ? prevV.map((m, i) => "vs " + MESC[parte(m)[1]].toLowerCase() + " " + flecha(varP(tot.vent, tot.pV[i]))).join(" · ") : "Sin anuladas", ""), kpi("Por instalar hoy", n0(tot.pend), "Pendientes al corte", ""));
+    kp.append(kpi("Ventas", n0(tot.vent), prevV.length ? "vs " + MESC[parte(prevV[0])[1]].toLowerCase() + " " + flecha(varP(tot.vent, tot.pV[0])) : "Sin anuladas", ""),
+      kpi("Cartera por instalar", n0(tot.pend), "Ventas de cualquier mes que siguen sin instalar", ""));
     cuerpo.append(kp);
 
     // tabla de cumplimiento
@@ -568,10 +772,17 @@
         (prevI.length || prevV.length ? " Meses anteriores a la misma altura: del 1 al " + aI.dia + " de cada mes, hasta la misma hora del corte. Octubre no tiene instaladas completas en la base." : "") :
       "La cuota cargada es la de " + MESL[parte(X.B.mes)[1]] + "; en otros meses se muestran solo los resultados.";
     // una sola tabla (pedido de Luis, 07.12): la de proyección contra meses cerrados; sin cuota, la de resultados
+    const gr = graficasMes(mes);
+    if (gr) cuerpo.append(gr);
+
     const diaCaja = c("div");
     if (conCuota) cuerpo.append(proyeccionCerrados(mes, U, cuotaDe, segOk, ult >= 1 ? nVenta(mes, 1, ult) / nMes : 0, ult, et => diaADia(diaCaja, mes, U, et)));
     else cuerpo.append(tarjeta("Resultados por " + nomSeg().toLowerCase(), tabla("n", cab, filasT), notaSeg));
     if (conCuota) cuerpo.append(diaCaja);
+
+    // por dónde viene el gap (Luis, 20.12.2026): quién no arranca, cómo responden los deciles, gente o productividad, y dónde
+    const cods = codigosPeriodo(mes, U, V, I, ult, conCuota);
+    for (const t of [tablaCeros(cods, mes), tablaDeciles(mes), conCuota ? tablaGap(cods, mes) : null, tablaDistritos(mes)]) if (t) cuerpo.append(t);
   }
 
   // ---------------------------------------------------------------- cuota por etapa
