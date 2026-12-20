@@ -570,13 +570,15 @@
     const cods = cods0.filter(x => x.dim.n && (x.conCuota || x.v > 0));   // quien solo tiene una instalada vieja no es un código en cero del mes
     if (!cods.length) return null;
     const hasta = (l, k) => l.filter(x => x.v <= k).length;
-    // el color se mide contra lo esperable de cada tramo: llegar solo a 3 es más grave que llegar solo a 5
+    // el color solo avisa de un problema: no hay verde, porque no llegar a 3 ventas nunca es un logro. Con menos de
+    // 5 vendedores el porcentaje es casi azar (un solo código manda), así que va sin color.
     const TOPES = { 3: [0.4, 0.25], 4: [0.5, 0.35], 5: [0.6, 0.45] };
-    const pill = (p, k) => "pill " + (p === null ? "" : p >= TOPES[k][0] ? "mal" : p >= TOPES[k][1] ? "medio" : "ok");
+    const MIN_PILL = 5;
+    const pill = (p, k, n) => p === null || n < MIN_PILL ? "" : p >= TOPES[k][0] ? "pill mal" : p >= TOPES[k][1] ? "pill medio" : "";
     const linea = (nom, l, cls) => { const n = l.length, r = k => n ? hasta(l, k) / n : null;
       return fila([{ t: nom, cls: "izq" }, { t: n0(n) },
         ...TRAMOS_V.map(k => { const q = l.filter(x => x.v === k).length; return { t: n0(q), cls: k === 0 && q ? "mal" : "" }; }),
-        { t: pc(r(3)), cls: pill(r(3), 3) }, { t: pc(r(4)), cls: pill(r(4), 4) }, { t: pc(r(5)), cls: pill(r(5), 5) },
+        { t: pc(r(3)), cls: pill(r(3), 3, n) }, { t: pc(r(4)), cls: pill(r(4), 4, n) }, { t: pc(r(5)), cls: pill(r(5), 5, n) },
         { t: n0(n - hasta(l, 5)), cls: "st" }, { t: n0(l.reduce((a, x) => a + x.v, 0)), cls: "st" }], cls); };
     const filas = conJerarquia({ C: cods }, (k, sb) => linea(k, sb.C), sb => hasta(sb.C, 5))
       .concat([linea("Total", cods, "total")]);
@@ -585,7 +587,8 @@
       [...TRAMOS_V.map(k => ({ t: String(k) })), { t: "Hasta 3" }, { t: "Hasta 4" }, { t: "Hasta 5" }, { t: "6 o más", cls: "st" }]];
     return tarjeta("Quién no arranca: hasta cuántas ventas llega cada vendedor", tabla("n", cab, filas),
       "Ventas de " + nomMes(mes) + " en el tramo de días elegido. Entran los códigos con cuota y cualquiera que haya vendido en el mes. "
-      + "«Hasta 3» es el porcentaje de los vendedores del equipo que llegó a 3 ventas o menos. Se ordena por los que más gente tienen hasta 5; con clic en cualquier encabezado se reordena. "
+      + "«Hasta 3» es el porcentaje de los vendedores del equipo que llegó a 3 ventas o menos; se pinta en rojo o ámbar solo cuando hay para preocuparse, y queda sin color en equipos de menos de "
+      + MIN_PILL + " vendedores, donde el porcentaje lo mueve una sola persona. Se ordena por los que más gente tienen hasta 5; con clic en cualquier encabezado se reordena. "
       + "La venta que un supervisor registra a su nombre no abre un código: por eso el total puede quedar unas pocas ventas por debajo de la ficha de arriba.");
   }
 
