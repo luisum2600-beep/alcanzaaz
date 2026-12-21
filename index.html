@@ -1140,6 +1140,30 @@
   .mr-chip.mal { background: rgba(255, 107, 90, .15); } .mr-chip.mal b { color: var(--rojo); } .mr-chip.tenue { background: none; color: var(--tenue); }
   .mr-aviso { font-size: 13px; color: var(--lavanda-cl); margin-top: 10px; } .mr-aviso:empty { display: none; }
   .mr-aviso a { color: var(--amarillo); font-weight: 800; }
+  /* ventana "Tu ubicación no está llegando" (ruta.js) */
+  body.con-ventana { overflow: hidden; }
+  .vg-velo { position: fixed; inset: 0; z-index: 50; background: rgba(15, 13, 40, .78); display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .vg-caja { width: 100%; max-width: 440px; max-height: 92vh; overflow-y: auto; background: var(--indigo-osc); border: 2px solid var(--amarillo); border-radius: 20px; padding: 20px 20px 16px; color: var(--blanco); box-shadow: 0 20px 50px rgba(0, 0, 0, .5); }
+  .vg-titulo { margin: 0 0 6px; font-size: 22px; color: var(--amarillo); }
+  .vg-texto { margin: 0 0 14px; font-size: 15px; color: var(--lavanda-cl); }
+  .vg-pasos { margin: 0; padding: 0; list-style: none; counter-reset: vg; display: grid; gap: 10px; }
+  .vg-paso { counter-increment: vg; position: relative; padding: 10px 12px 12px 46px; border-radius: 14px; background: rgba(255, 255, 255, .06); border: 1px solid var(--borde); display: grid; gap: 4px; font-size: 14px; }
+  .vg-paso::before { content: counter(vg); position: absolute; left: 12px; top: 10px; width: 24px; height: 24px; border-radius: 50%; background: var(--amarillo); color: var(--noche); font-weight: 900; display: grid; place-items: center; font-size: 13px; }
+  .vg-paso span { color: var(--lavanda-cl); }
+  .vg-accion { justify-self: start; margin-top: 4px; padding: 9px 14px; border-radius: 10px; background: var(--amarillo); color: var(--noche); font-weight: 900; text-decoration: none; }
+  .vg-estado { min-height: 1.2em; margin: 12px 0 0; font-size: 14px; font-weight: 700; color: var(--lavanda-cl); }
+  .vg-estado.ok { color: var(--verde); } .vg-estado.mal { color: var(--rojo); }
+  .vg-botones { display: flex; gap: 8px; margin-top: 12px; }
+  .vg-listo, .vg-luego { font: inherit; font-weight: 900; font-size: 15px; padding: 12px; border-radius: 12px; cursor: pointer; }
+  .vg-listo { flex: 2; background: var(--verde); color: var(--noche); border: 0; } .vg-listo:disabled { opacity: .7; cursor: wait; }
+  .vg-luego { flex: 1; background: none; color: var(--lavanda-cl); border: 1px solid var(--borde); }
+  .vg-listo:focus-visible, .vg-luego:focus-visible, .vg-accion:focus-visible { outline: 2px solid var(--blanco); outline-offset: 2px; }
+  .vg-nota { margin: 10px 0 0; font-size: 12px; color: var(--tenue); }
+  /* lista "Sin señal ahora" del supervisor (app.js, pestaña Traccar) */
+  .sin-senal { margin: 14px 0 6px; padding: 12px 14px; border-radius: 14px; border: 1px solid rgba(255, 107, 90, .45); background: rgba(255, 107, 90, .07); }
+  .sin-senal h3 { margin: 0 0 4px; font-size: 16px; color: var(--rojo); }
+  .sin-senal p { margin: 0 0 8px; font-size: 13px; color: var(--tenue); }
+  .sin-senal.ok { border-color: rgba(61, 220, 132, .45); background: rgba(61, 220, 132, .07); } .sin-senal.ok h3 { color: var(--verde); }
   .mr-sin-mapa { padding: 40px 16px; text-align: center; color: var(--noche); font-weight: 700; }
   @media (min-width: 1200px) {
     .marco:has(.mi-ruta) { height: auto !important; }
@@ -1154,8 +1178,8 @@
   <div class="der"><button id="salir" class="salir-top" hidden>Salir</button></div>
 </header>
 <div class="marco"><main id="app"><div class="vacio">Cargando tu partida…</div></main><aside id="lado"></aside></div>
-<script src="app.js?v=fafcefefbe" defer></script>
-<script src="ruta.js?v=087acf52ab" defer></script>
+<script src="app.js?v=541eeb52bf" defer></script>
+<script src="ruta.js?v=a232b6a649" defer></script>
 <script src="panel.js?v=8fd713970f" defer></script>
 </body>
 </html>

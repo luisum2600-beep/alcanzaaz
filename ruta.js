@@ -135,10 +135,131 @@ const MiRuta = (() => {
     };
   }
 
-  async function armar(d) {
-    if (d.tipo !== "vendedor" || !d.yo || !d.buzon) return null;
-    const r = await llamarBuzon(d, "gps_mi_ruta", { p_usuario: d.yo.usuario, p_firma: d.yo.firma });
-    if (!r || !r.ruta || !r.planos || !r.planos.length) return null;
+  // Ventana "Tu ubicación no está llegando" (21.12.2026). Sale al entrar, en la jornada, solo a quien aceptó compartir,
+  // cuando Traccar lleva más de 15 minutos sin reportar o sigue con la configuración vieja (más de 2 min entre puntos).
+  // Siempre tiene salida ("Ahora no"); lo que toca se registra en gps.avisos para que el supervisor sepa a quién llamar.
+  const Ventana = (() => {
+    const SIN_SENAL_MIN = 15, LENTO_MIN = 2, ESPERA_SEG = 15, INTENTOS = 8;   // "Ya lo activé" espera hasta 2 minutos
+    const PAUSA_MS = 2 * 3600 * 1000;                                         // tras "Ahora no", no vuelve a salir en 2 horas
+    const CLAVE = "alcanzaaz-ventana-gps";
+    let velo = null, sondeo = null;
+
+    function enJornada() {
+      const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/Lima", weekday: "short", hour: "2-digit",
+        minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date()).map((x) => [x.type, x.value]));
+      const hm = p.hour + ":" + p.minute;
+      return p.weekday !== "Sun" && hm >= "08:00" && hm <= "19:30";
+    }
+    const pausado = () => { try { return Date.now() - Number(localStorage.getItem(CLAVE) || 0) < PAUSA_MS; } catch (e) { return false; } };
+    const pausar = () => { try { localStorage.setItem(CLAVE, String(Date.now())); } catch (e) { /* nada */ } };
+    const registrar = (d, accion) => llamarBuzon(d, "gps_aviso", { p_usuario: d.yo.usuario, p_firma: d.yo.firma, p_accion: accion }).catch(() => null);
+
+    // qué falla: sin señal (no llega nada hace rato) o lento (llega, pero con la configuración de 5 minutos)
+    function motivo(r) {
+      if (!r.yo || r.yo.hace_min === null || r.yo.hace_min > SIN_SENAL_MIN) return "sin_senal";
+      if (r.cada_min !== null && r.cada_min !== undefined && r.cada_min > LENTO_MIN) return "lento";
+      return null;
+    }
+
+    // el camino a la batería cambia según la marca; los nombres pueden variar un poco según el modelo
+    function pasoBateria() {
+      const ua = navigator.userAgent;
+      if (/iPhone|iPad|iPod/i.test(ua)) return ["En tu iPhone", "Ajustes › Traccar › Ubicación: Siempre, con Ubicación exacta encendida. No cierres Traccar deslizándola hacia arriba."];
+      if (/SM-|Samsung/i.test(ua)) return ["En tu Samsung", "Ajustes › Aplicaciones › Traccar Client › Batería › Sin restricciones. Y en Batería › Límites de uso en segundo plano, saca a Traccar de las apps en suspensión."];
+      if (/Xiaomi|Redmi|POCO|\bMi \d|M2\d{3}/i.test(ua)) return ["En tu Xiaomi o Redmi", "Ajustes › Aplicaciones › Administrar aplicaciones › Traccar Client › Ahorro de batería › Sin restricciones. Activa también Inicio automático."];
+      if (/moto|XT\d{4}/i.test(ua)) return ["En tu Motorola", "Ajustes › Apps › Traccar Client › Batería › Sin restricciones."];
+      if (/Huawei|Honor|HUAWEI/i.test(ua)) return ["En tu Huawei o Honor", "Ajustes › Batería › Inicio de aplicaciones › Traccar Client: ponlo en manual y deja encendidas las tres opciones."];
+      if (/CPH\d|RMX\d|OPPO|realme/i.test(ua)) return ["En tu Oppo o Realme", "Ajustes › Batería › Traccar Client › Permitir actividad en segundo plano."];
+      return ["En tu celular", "Ajustes › Aplicaciones › Traccar Client › Batería › Sin restricciones. En Permisos › Ubicación: Permitir todo el tiempo."];
+    }
+
+    function enlaceInicio(d) {
+      const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+      const tienda = "https://play.google.com/store/apps/details?id=org.traccar.client";
+      return ios ? "org.traccar.client://action/start"
+        : "intent://action/start#Intent;scheme=org.traccar.client;package=org.traccar.client;S.browser_fallback_url=" + encodeURIComponent(tienda) + ";end";
+    }
+
+    function cerrar() {
+      clearInterval(sondeo); sondeo = null;
+      if (velo) { velo.remove(); velo = null; document.body.classList.remove("con-ventana"); }
+    }
+
+    function abrir(d, r, que) {
+      cerrar();
+      velo = el("div", "vg-velo");
+      const caja = el("div", "vg-caja"); caja.setAttribute("role", "dialog"); caja.setAttribute("aria-modal", "true");
+      const titulo = el("h2", "vg-titulo", que === "lento" ? "Pon tu Traccar a 1 minuto" : "Tu ubicación no está llegando");
+      titulo.id = "vg-titulo"; caja.setAttribute("aria-labelledby", "vg-titulo");
+      const texto = que === "lento"
+        ? "Tu Traccar manda tu ubicación cada " + Math.round(r.cada_min) + " minutos. A 1 minuto tu día se mide completo y te guiamos mejor a tu plano."
+        : r.yo && r.yo.hora ? "No vemos tu ubicación desde las " + r.yo.hora + ". Sin ella tu día no se mide y no te podemos guiar a tu plano."
+          : "Hoy todavía no vemos tu ubicación. Sin ella tu día no se mide y no te podemos guiar a tu plano.";
+      caja.append(titulo, el("p", "vg-texto", texto));
+
+      const pasos = el("ol", "vg-pasos");
+      const paso = (t, det, boton, href) => {
+        const li = el("li", "vg-paso"); li.append(el("b", null, t));
+        if (det) li.append(el("span", null, det));
+        if (boton) { const a = el("a", "vg-accion", boton); a.href = href; li.append(a); }
+        pasos.append(li);
+      };
+      const config = enlaceTraccar(d);
+      if (que === "lento") paso("Actualiza la configuración", "Se abre Traccar y te pregunta si la aplicas: toca Aceptar.", "Poner Traccar a 1 minuto", config);
+      else paso("Prende Traccar", "Se abre la app y se enciende el envío.", "Activar Traccar", enlaceInicio(d));
+      const [marca, camino] = pasoBateria();
+      paso("Que el celular no la apague", marca + ": " + camino, null, null);
+      if (que !== "lento") paso("Si sigue sin llegar", "Pon la configuración de nuevo y toca Aceptar.", "Poner Traccar a 1 minuto", config);
+      caja.append(pasos);
+
+      const estado = el("p", "vg-estado"); estado.setAttribute("aria-live", "polite");
+      const botones = el("div", "vg-botones");
+      const rotuloListo = que === "lento" ? "Ya lo actualicé" : "Ya lo activé";
+      const listo = el("button", "vg-listo", rotuloListo); listo.type = "button";
+      const luego = el("button", "vg-luego", "Ahora no"); luego.type = "button";
+      botones.append(listo, luego);
+      caja.append(estado, botones, el("p", "vg-nota", "Solo se registra tu ubicación en tu jornada, de lunes a sábado de 08:00 a 19:30."));
+      velo.append(caja);
+      document.body.append(velo); document.body.classList.add("con-ventana");
+      listo.focus();
+
+      luego.addEventListener("click", () => { pausar(); registrar(d, "ahora_no"); cerrar(); });
+      velo.addEventListener("keydown", (e) => { if (e.key === "Escape") luego.click(); });
+      listo.addEventListener("click", () => {
+        if (listo.dataset.fin === "1") { cerrar(); return; }
+        registrar(d, "ya_activo");
+        listo.disabled = true; listo.textContent = "Revisando…";
+        estado.className = "vg-estado"; estado.textContent = "Estamos esperando tu ubicación. Puede tardar hasta 2 minutos.";
+        let n = 0;
+        clearInterval(sondeo);
+        sondeo = setInterval(async () => {
+          n += 1;
+          const nuevo = await llamarBuzon(d, "gps_mi_ruta", { p_usuario: d.yo.usuario, p_firma: d.yo.firma }).catch(() => null);
+          const llego = nuevo && nuevo.yo && nuevo.yo.hace_min !== null && nuevo.yo.hace_min <= 1 && (que !== "lento" || motivo(nuevo) === null);
+          if (llego) {
+            clearInterval(sondeo); sondeo = null; registrar(d, "llego");
+            estado.className = "vg-estado ok"; estado.textContent = "Listo, ya te vemos en el mapa. ¡A vender!";
+            listo.textContent = "Cerrar"; listo.disabled = false; listo.dataset.fin = "1"; luego.hidden = true;
+          } else if (n >= INTENTOS) {
+            clearInterval(sondeo); sondeo = null; registrar(d, "no_llego");
+            estado.className = "vg-estado mal"; estado.textContent = "Todavía no llega. Revisa el paso de la batería y vuelve a tocar Activar Traccar.";
+            listo.disabled = false; listo.textContent = rotuloListo;
+          }
+        }, ESPERA_SEG * 1000);
+      });
+      registrar(d, "mostrado");
+    }
+
+    function revisar(d, r) {
+      if (!d.gps || !r || !r.consiente || !enJornada() || pausado()) return;
+      const que = motivo(r);
+      if (que) abrir(d, r, que);
+    }
+    return { revisar, cerrar, _abrir: abrir };
+  })();
+
+  function armar(d, r) {
+    if (!r.ruta || !r.planos || !r.planos.length) return null;
     const b = bloque("ancha mi-ruta", "¡Aquí hay que ir a vender!", "diana");
     const pr = r.planos.find((p) => p.rol === "principal") || r.planos[0];
     const al = r.planos.find((p) => p.rol === "alterno");
@@ -205,12 +326,17 @@ const MiRuta = (() => {
   }
 
   async function montar(d) {
-    const b = await armar(d).catch(() => null);
+    if (d.tipo !== "vendedor" || !d.yo || !d.buzon) return;
+    const r = await llamarBuzon(d, "gps_mi_ruta", { p_usuario: d.yo.usuario, p_firma: d.yo.firma }).catch(() => null);
+    if (!r) return;
+    try { Ventana.revisar(d, r); } catch (e) { /* la ventana nunca debe tumbar la página */ }
+    let b = null;
+    try { b = armar(d, r); } catch (e) { b = null; }
     if (!b) return;
     const viejo = document.querySelector(".mi-ruta"); if (viejo) viejo.remove();
     const jug = app.querySelector(".jugador");
     app.insertBefore(b, jug ? jug.nextSibling : app.firstChild);
   }
-  function salir() { clearInterval(reloj); if (vigia !== null && navigator.geolocation) navigator.geolocation.clearWatch(vigia); vigia = null; }
+  function salir() { Ventana.cerrar(); clearInterval(reloj); if (vigia !== null && navigator.geolocation) navigator.geolocation.clearWatch(vigia); vigia = null; }
   return { montar, salir };
 })();

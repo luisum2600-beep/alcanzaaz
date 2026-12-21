@@ -1316,6 +1316,40 @@ function vistaConvocatoria(d, p, alActualizar) {
   return caja;
 }
 
+// "Sin señal ahora" (21.12.2026): en la jornada, los vendedores que aceptaron y tienen Traccar listo pero llevan más de
+// 15 minutos sin mandar su ubicación, con lo que hicieron hoy con la ventana de aviso. Para que el supervisor sepa a quién llamar.
+const AVISO_TXT = { mostrado: "Vio el aviso", ahora_no: "Tocó Ahora no", ya_activo: "Dijo que la activó", llego: "La activó", no_llego: "Lo intentó, no llegó" };
+function bloqueSinSenal(p, vend, ing, acepto, configuro, soloEquipo) {
+  const ahora = p.ahora ? new Date(p.ahora) : new Date();
+  const partes = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/Lima", weekday: "short", hour: "2-digit",
+    minute: "2-digit", hourCycle: "h23" }).formatToParts(ahora).map(x => [x.type, x.value]));
+  const hm = partes.hour + ":" + partes.minute;
+  if (partes.weekday === "Sun" || hm < "08:00" || hm > "19:30") return null;
+  const hoy = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima" }).format(ahora);
+  const horaLima = t => new Intl.DateTimeFormat("es-PE", { timeZone: "America/Lima", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(t);
+  const lista = vend.filter(v => acepto(v) && configuro(v)).map(v => {
+    const info = ing.get(v.usuario) || {}, t = info.ultimo ? new Date(info.ultimo) : null;
+    return { v, t, aviso: info.aviso, min: t ? (ahora - t) / 60000 : Infinity };
+  }).filter(x => x.min > 15).sort((a, b) => (a.v.supervisor || "").localeCompare(b.v.supervisor || "") || b.min - a.min);
+  const caja = el("div", "sin-senal" + (lista.length ? "" : " ok"));
+  const listos = vend.filter(v => acepto(v) && configuro(v)).length;
+  if (!lista.length) {
+    caja.append(el("h3", null, "Sin señal ahora: nadie"), el("p", null, "Los " + listos + " vendedores con Traccar listo están mandando su ubicación."));
+    return caja;
+  }
+  caja.append(el("h3", null, "Sin señal ahora: " + lista.length + " de " + listos),
+    el("p", null, "Tienen Traccar listo pero llevan más de 15 minutos sin mandar su ubicación. El sistema ya intentó prenderlo solo; una llamada ayuda."));
+  const filas = lista.map(x => {
+    const f = el("tr");
+    const desde = !x.t ? "Nunca la mandó" : new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima" }).format(x.t) === hoy ? "Desde las " + horaLima(x.t) : "Hoy no la mandó";
+    f.append(td(x.v.nombre), ...(soloEquipo ? [] : [td(x.v.supervisor, "tenue")]), td(desde, "c mal"),
+      td(x.aviso ? AVISO_TXT[x.aviso.accion] + " · " + x.aviso.hora : "Sin aviso hoy", "c"));
+    return f;
+  });
+  caja.append(tablaSimple([["Vendedor"], ...(soloEquipo ? [] : [["Supervisor"]]), ["Última ubicación", "c"], ["Aviso en la web", "c"]], filas));
+  return caja;
+}
+
 function vistaAdherencia(d, p, alActualizar, traccar) {
   // traccar = true: la misma vista, pero ✓ es "mandó su ubicación ese día" (gps_adherencia) y solo cuenta a los vendedores
   const ing = new Map((p.ingresos || []).map(x => [x.usuario, x]));
@@ -1352,6 +1386,7 @@ function vistaAdherencia(d, p, alActualizar, traccar) {
   const act = el("button", "orden refrescar", "Actualizar"); act.type = "button"; act.addEventListener("click", alActualizar);
   top.append(kpis, act);
   caja.append(top);
+  if (traccar) { const ss = bloqueSinSenal(p, vend, ing, acepto, configuro, soloEquipo); if (ss) caja.append(ss); }
 
   // una sola tabla: jefe ▸ supervisor ▸ vendedor, con el día por día (✓ entró · ✗ no entró); de menor a mayor adherencia
   const fechaLima = t => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima" }).format(t);
