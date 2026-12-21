@@ -340,8 +340,12 @@
     if (_vig) return _vig;
     const sups = new Set(), vends = new Set();
     for (const u of X.B.unidades) if (u.sup) { sups.add(u.canal + "|" + u.sup); if (u.n) vends.add(u.canal + "|" + u.n); }
-    for (const f of X.filas) if (f.vm === X.B.mes || f.im === X.B.mes) { sups.add(f.dim.canal + "|" + f.dim.sup); vends.add(f.dim.canal + "|" + f.dim.n); }
-    for (const f of X.pre) if (f.vm === X.B.mes) { sups.add(f.dim.canal + "|" + f.dim.sup); vends.add(f.dim.canal + "|" + f.dim.n); }
+    // Campo y Verticales: supervisor vigente solo si está en el Excel de cuotas (Luis, 21.12.2026). La venta del mes de un ex
+    // vendedor llega con el supervisor de su historia (Joseluis Quispe) y no debe revivir esa línea; suma en su jefe y su canal.
+    const soloPadron = c => c === "Campo" || c === "Verticales";
+    const suma = f => { if (!soloPadron(f.dim.canal)) sups.add(f.dim.canal + "|" + f.dim.sup); vends.add(f.dim.canal + "|" + f.dim.n); };
+    for (const f of X.filas) if (f.vm === X.B.mes || f.im === X.B.mes) suma(f);
+    for (const f of X.pre) if (f.vm === X.B.mes) suma(f);
     _vig = { sups, vends };
     return _vig;
   }
