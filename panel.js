@@ -564,55 +564,6 @@
       + "las del mes en curso todavía están en camino, por eso el último punto sale más bajo. El rechazo se mide sobre las preventas registradas en el mismo tramo, con 20 preventas o más.");
   }
 
-  // cómo se ha movido la proyección de cierre, semana a semana (Luis, 21.12.2026). Es la misma cuenta de la ficha
-  // "Proyección de cierre" (instaladas hasta el día ÷ la parte del mes que la curva del objetivo esperaba a ese día), rehecha
-  // al cierre de cada semana (lunes a domingo) y del último día cerrado. Respeta los filtros de canal a vendedor; no el de días.
-  function proyeccionSemanas(mes, U) {
-    if (mes !== X.B.mes || !X.ci || mk(X.ci.y, X.ci.m) !== mes) return null;
-    const Uc = U.length ? U : X.B.unidades;   // sin cuota en el filtro, la forma del mes es la misma: instala Operaciones para todos
-    const cu = cuotaEtapa(Uc, "inst", null);
-    const { dia, parcial } = corteMes(mes);
-    const ultC = parcial && dia > 1 ? dia - 1 : dia;   // solo días cerrados, como la ficha
-    if (!cu || ultC < 2) return null;
-    const curva = d => d < 1 ? 0 : objEtapa(Uc, "inst", null, mes, 1, d) / cu;
-    const porDia = new Array(diasMes(mes) + 1).fill(0);
-    for (const f of X.filas) if (f.e === 0 && f.im === mes && f.idd <= ultC && pasa(f.dim)) porDia[f.idd]++;
-    const acum = [0];
-    for (let d = 1; d <= ultC; d++) acum.push(acum[d - 1] + porDia[d]);
-    const proy = d => curva(d) > 0 ? acum[d] / curva(d) : null;
-    const cuotaMes = U.reduce((a, u) => a + u.cuota, 0);
-    // cortes: cada domingo y el último día cerrado
-    const cortes = [];
-    for (let d = 1; d <= ultC; d++) if (dow(mes, d) === 0 || d === ultC) cortes.push(d);
-    let ini = 1, antes = null;
-    const filas = cortes.map((fin, i) => {
-      const p = proy(fin), sem = acum[fin] - acum[ini - 1], parteSem = curva(fin) - curva(ini - 1);
-      const ritmo = parteSem > 0 ? sem / parteSem : null;
-      const completa = dow(mes, fin) === 0;
-      const r = fila([{ t: "S" + (i + 1) + (completa ? "" : " (va)"), cls: "izq" }, { t: ini + " al " + fin + " " + MESC[parte(mes)[1]].toLowerCase(), cls: "tenue" },
-        { t: n0(sem) }, { t: n0(acum[fin]) }, { t: ritmo === null ? "—" : n0(Math.round(ritmo)) },
-        { t: p === null ? "—" : n0(Math.round(p)), cls: "st" },
-        antes === null || p === null ? { t: "—" } : { t: sg(Math.round(p) - Math.round(antes)), cls: Math.round(p) >= Math.round(antes) ? "ok" : "mal" },
-        { t: cuotaMes && p !== null ? pc(p / cuotaMes) : "—", cls: cuotaMes && p !== null ? "pill " + tono(p / cuotaMes) : "" }]);
-      ini = fin + 1; antes = p;
-      return r;
-    });
-    const cab = [[{ t: "Semana", cls: "izq" }, { t: "Días" }, { t: "Instaladas de la semana" }, { t: "Acumuladas" },
-      { t: "Al ritmo de esa semana" }, { t: "Proyección al cierre", cls: "st" }, { t: "Cambio vs semana anterior" }, { t: "% de la cuota" }]];
-    const vals = [], etq = [];
-    for (let d = 1; d <= ultC; d++) { const p = proy(d); vals.push(p === null ? null : Math.round(p)); etq.push(DS[dow(mes, d)] + " " + d); }
-    const conDato = vals.filter(v => v !== null), piso = Math.max(0, Math.floor(Math.min(...conDato) * 0.9 / 100) * 100);
-    const g = lineas([{ nombre: "Proyección de cierre al terminar cada día", color: "#443F8F", rotular: true, vals }], etq, 180,
-      { px: 52, min: piso, ...(cuotaMes ? { ref: { v: Math.round(cuotaMes), txt: "Cuota" } } : {}) });
-    const caja = c("div");
-    caja.append(tabla("n sin-orden", cab, filas), c("p", "pn-sub", "Proyección de cierre al terminar cada día"), g);
-    return tarjeta("Cómo se ha movido la proyección de cierre, semana a semana", caja,
-      "La misma cuenta de la ficha «Proyección de cierre»: las instaladas del mes hasta ese día, divididas entre la parte del mes que la curva del objetivo "
-      + "esperaba a esa fecha (la curva ya sabe que el domingo y los feriados casi no se instala). Solo días cerrados, por eso la última fila llega hasta ayer. "
-      + "«Al ritmo de esa semana» es cómo cerraría el mes si todo él fuera como esa semana: si queda por encima de la proyección anterior, la proyección sube. "
-      + "Las semanas van de lunes a domingo; la primera empieza el día 1.");
-  }
-
   // 2 · hasta cuántas ventas llega cada equipo: el detalle de 0 a 5 y el acumulado
   const TRAMOS_V = [0, 1, 2, 3, 4, 5];
   function tablaCeros(cods0, mes) {
@@ -881,8 +832,6 @@
     // una sola tabla (pedido de Luis, 07.12): la de proyección contra meses cerrados; sin cuota, la de resultados
     const gr = graficasMes(mes);
     if (gr) cuerpo.append(gr);
-    const ps = conCuota && ok ? proyeccionSemanas(mes, U) : null;
-    if (ps) cuerpo.append(ps);
 
     const diaCaja = c("div");
     if (conCuota) cuerpo.append(proyeccionCerrados(mes, U, cuotaDe, segOk, ult >= 1 ? nVenta(mes, 1, ult) / nMes : 0, ult, et => diaADia(diaCaja, mes, U, et)));
@@ -1175,17 +1124,28 @@
         A.repartir(e, f, listas);
       }
       const parteTot = parteEsperada(U, et, null, mes, ct, A);
-      const bloque = (sb, cuota, parte) => ({ act: sb.A.length, proy: A.proyectar(sb, parte === undefined ? parteTot : parte), cuota, obj: 0,
-        cer: cerrados.map(m => sb["C" + m].length), alt: cerrados.map(m => sb["H" + m].length) });
+      // proyección como estaba al cierre de cada semana ya cerrada (lunes a domingo; Luis, 21.12.2026): la misma cuenta de
+      // "Proy.", cortada en ese domingo: lo que iba del mes hasta ese día ÷ la parte de la cuota que la curva esperaba ese día
+      const finesS = enMes ? Array.from({ length: A.diaP }, (_, i) => i + 1).filter(d => dow(mes, d) === 0) : [];
+      const nS = finesS.length;
+      const parteEn = (path, d) => { const cu = path ? cuotaEtapa(U, et, path) : 0;
+        if (cu > 0) return objEtapa(U, et, path, mes, 1, d) / cu;
+        const ct0 = cuotaEtapa(U, et, null); return ct0 > 0 ? objEtapa(U, et, null, mes, 1, d) / ct0 : null; };
+      const proySem = (sb, path) => finesS.map(d => { const n = sb.P.filter(f => ev(f).d <= d).length, pt = parteEn(path, d);
+        return pt ? Math.max(n, Math.round(n / pt)) : null; });
+      const bloque = (sb, cuota, parte, path) => ({ act: sb.A.length, proy: A.proyectar(sb, parte === undefined ? parteTot : parte), cuota, obj: 0,
+        cer: cerrados.map(m => sb["C" + m].length), alt: cerrados.map(m => sb["H" + m].length), sem: proySem(sb, path || null) });
       A.fijarTotal(listas);
       const conCuotaE = true;  // misma forma en las tres etapas: la cuota es la de instaladas y en ventas y preventas sirve de referencia
       // primero todo el avance a la fecha (misma altura), luego todo el mes completo (meses cerrados, proyección y sus variaciones)
       const nC = cerrados.length, rec = cerrados.slice().reverse(), mc = m => MESC[parte(m)[1]], mcl = m => mc(m).toLowerCase();
       const cab = [[{ t: nomCol(), cls: "izq", rows: 2 }, { t: "Avance a la fecha" + (enMes ? " · " + (d1 > 1 ? "del " + ddmm(mes, d1) + " al " : "") + ddmm(mes, dia) + (A.recorte ? "" : " " + hhmm(ct)) : ""), span: 2 * nC + 5, cls: "st" },
-        { t: "Mes completo (meses cerrados y proyección)", span: 2 * nC + 3, cls: "corte" }],
+        { t: "Mes completo (meses cerrados y proyección)", span: 2 * nC + 3 + nS + (nS >= 2 ? 1 : 0), cls: "corte" }],
         [...cerrados.map(m => ({ t: mc(m) })), { t: mc(mes), cls: "st" },
         { t: "Objetivo" }, { t: "Dif." }, { t: "% cumpl." }, { t: "Var. vs obj." }, ...rec.map(m => ({ t: "vs " + mcl(m) })),
-        ...cerrados.map((m, i) => ({ t: mc(m), cls: i ? "" : "corte" })), { t: "Proy. " + mcl(mes), cls: nC ? "st" : "st corte" },
+        ...cerrados.map((m, i) => ({ t: mc(m), cls: i ? "" : "corte" })),
+        ...finesS.map((d, i) => ({ t: "Proy. S" + (i + 1) })), ...(nS >= 2 ? [{ t: "S" + nS + " vs S" + (nS - 1) }] : []),
+        { t: "Proy. " + mcl(mes), cls: nC ? "st" : "st corte" },
         { t: "Cuota" }, { t: "% proy." }, ...rec.map(m => ({ t: "vs " + mcl(m) }))]];
       const varC = (a, v, cls) => v >= 3 || cls === "total" ? vcel(varP(a, v)) : { t: "—" };
       const linea = (nombre, b, cls) => {
@@ -1198,12 +1158,14 @@
           b.cuota && o ? vcel(b.act / o - 1) : { t: "—" },
           ...b.alt.slice().reverse().map(v => varC(b.act, v, cls)),
           ...b.cer.map((v, i) => ({ t: n0(v), cls: i ? "tenue" : "tenue corte" })),
+          ...b.sem.map(v => ({ t: v === null ? "—" : n0(v) })),
+          ...(nS >= 2 ? [b.sem[nS - 1] !== null && b.sem[nS - 2] >= 3 ? vcel(varP(b.sem[nS - 1], b.sem[nS - 2])) : { t: "—" }] : []),
           { t: n0(b.proy), cls: nC ? "st" : "st corte" },
           { t: b.cuota ? n0(Math.round(b.cuota)) : "—" }, { t: b.cuota ? pc(b.proy / b.cuota) : "—", cls: "pill " + tono(b.cuota ? b.proy / b.cuota : null) },
           ...b.cer.slice().reverse().map(v => varC(b.proy, v, cls))], cls);
       };
       const total = { ...bloque(listas, cuotaEtapa(U, et, null)), obj: objHasta(U, et, null, mes, d1, dia, ct, A.recorte) };
-      const filas = jerarquia(listas, (k, sb, p) => linea(k, { ...bloque(sb, segOk ? cuotaEtapa(U, et, p) : 0, segOk ? (parteEsperada(U, et, p, mes, ct, A) ?? parteTot) : parteTot), obj: segOk ? objHasta(U, et, p, mes, d1, dia, ct, A.recorte) : 0 }),
+      const filas = jerarquia(listas, (k, sb, p) => linea(k, { ...bloque(sb, segOk ? cuotaEtapa(U, et, p) : 0, segOk ? (parteEsperada(U, et, p, mes, ct, A) ?? parteTot) : parteTot, segOk ? p : null), obj: segOk ? objHasta(U, et, p, mes, d1, dia, ct, A.recorte) : 0 }),
         (sb) => sb.A.length, segOk && conCuotaE ? U : []).concat([linea("Total", total, "total")]);
       cuerpoT.replaceChildren(tabla("n ajusta", cab, filas));
       nota.textContent = (enMes ? (A.recorte ? "Avance hasta el fin del " + ddmm(mes, dia) + " (filtro de días). " : "Corte de " + { inst: "instaladas", vent: "ventas", pre: "preventas del SIG" }[et] + ": " + ddmm(mes, dia) + " " + hhmm(ct) + ". ") : "") +
@@ -1212,6 +1174,7 @@
         "Proyección: lo que va del mes" + (enMes ? " (del día 1 al " + ddmm(mes, A.diaP) + ", el último día cerrado; el día en curso no entra)" : "") + " ÷ la parte de la cuota que la curva del objetivo esperaba hasta ese día, fila por fila (la misma curva del cumplimiento, que conoce los feriados y domingos de este mes); sin cuota, por cuánto creció el mes desde esa altura en " + cerrados.map(mcl).join(", ") + ". " +
         (enMes ? "Avance: los meses anteriores a la misma altura (del " + d1 + " al " + dia + " de cada mes, días calendario" + (!A.recorte ? ", hasta la misma hora" : ", días completos") + "). " : "") +
         "Los ratios del embudo (% rechazadas, % que llega a venta, % instaladas) están en el mismo selector de etapa. " +
+        (nS ? "Proy. S1, S2…: la proyección como estaba al cierre de cada semana (de lunes a domingo; la primera empieza el día 1), con la misma cuenta; la última columna dice cuánto cambió la de la semana más reciente contra la anterior. " : "") +
         "Mes completo: la proyección contra cada mes cerrado completo" + (esI ? "; septiembre usa las ventas desde agosto para tener sus instaladas completas" : "") + ". Respeta los filtros de canal, jefe, supervisor y vendedor y el de días (del … al …); no el de hora.";
     };
     const nota = c("div", "pn-nota-in");
