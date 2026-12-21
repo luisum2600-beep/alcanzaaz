@@ -598,6 +598,54 @@
 
   // 3 · cómo responde cada equipo según cómo le fue el mes pasado (el grupo sale de las ventas del mes anterior dentro de su canal)
   const GRUPOS_N = [["Los que más vendieron", "ok"], ["Los del medio", ""], ["Los que menos vendieron", "medio"], ["Sin venta", "tenue"]];
+  const MIN_DECILES = 30;
+  function tablaDeciles(mes) {
+    const prevs = mesesPanel(X.B.meses_venta).filter(m => m < mes);
+    const base = prevs[prevs.length - 1];
+    if (!base) return null;
+    const cols = [...prevs.slice(-3), mes], w = ventanaMes(true);
+    const V = new Map();
+    const tocar = f => { const k = f.dim.canal + "|" + f.dim.n;
+      if (!V.has(k)) V.set(k, { canal: f.dim.canal, n: f.dim.n, base: 0, vals: cols.map(() => 0) });
+      return V.get(k); };
+    for (const f of X.filas) {
+      if (f.e === 2 || !f.dim.n || !pasa(f.dim)) continue;
+      if (f.vm === base) tocar(f).base++;
+      const j = cols.indexOf(f.vm);
+      if (j >= 0 && w.dentro(f.vd, f.vmin) && okDia(f.vm, f.vd) && okHora(f.vmin) && okW(f.vw)) tocar(f).vals[j]++;
+    }
+    if (!V.size) return null;
+    const iAct = cols.length - 1, iBase = cols.indexOf(base);
+    const suma = l => cols.map((_, j) => l.reduce((a, x) => a + x.vals[j], 0));
+    const linea = (nom, l, cls) => { const s = suma(l), d = s[iAct] - s[iBase], vr = varP(s[iAct], s[iBase]);
+      return fila([{ t: nom, cls: "izq" }, { t: n0(l.length) },
+        ...s.map((v, j) => ({ t: n0(v), cls: j === iAct ? "st" : "tenue" })),
+        { t: sg(d), cls: d > 0 ? "ok" : d < 0 ? "mal" : "" }, s[iBase] >= 5 ? vcel(vr) : { t: "—" }], cls); };
+    const trozos = (arr, k) => { const out = [], n = arr.length;
+      for (let i = 0; i < k; i++) out.push(arr.slice(Math.floor(i * n / k), Math.floor((i + 1) * n / k)));
+      return out; };
+    const porCanal = new Map();
+    for (const v of V.values()) { if (!porCanal.has(v.canal)) porCanal.set(v.canal, []); porCanal.get(v.canal).push(v); }
+    const filas = [];
+    for (const canal of [...porCanal.keys()].sort((a, b) => X.B.orden_canales.indexOf(a) - X.B.orden_canales.indexOf(b))) {
+      const todos = porCanal.get(canal);
+      filas.push(linea(canal, todos, "n0 abierta"));
+      const conBase = todos.filter(x => x.base > 0).sort((a, b) => b.base - a.base || String(a.n).localeCompare(String(b.n)));
+      if (conBase.length >= MIN_DECILES) {
+        trozos(conBase, 10).forEach((g, i) => { if (!g.length) return;
+          filas.push(linea("D" + (i + 1) + (i === 0 ? " · los que más vendieron" : i === 9 ? " · los que menos vendieron" : ""), g, "sub n1")); });
+      } else for (const v of conBase) filas.push(linea(v.n, [v], "sub n1"));
+      const sin = todos.filter(x => x.base === 0);
+      if (sin.length) filas.push(linea("Sin venta en " + nomMes(base), sin, "sub n1 tenue"));
+    }
+    filas.push(linea("Total", [...V.values()], "total"));
+    const cab = [[{ t: "Canal y decil de " + nomMes(base), cls: "izq" }, { t: "Vendedores" },
+      ...cols.map(m => ({ t: MESC[parte(m)[1]] })), { t: "Dif. vs " + MESC[parte(base)[1]].toLowerCase() }, { t: "Var." }]];
+    return tarjeta("Cómo responden hoy los deciles de " + nomMes(base), tabla("n", cab, filas),
+      "El decil sale de las ventas de " + nomMes(base) + " completo dentro de cada canal. Las columnas son el mismo tramo de días en cada mes. "
+      + "Los canales con menos de " + MIN_DECILES + " vendedores se abren vendedor por vendedor. Sin variación cuando el mes base tiene menos de 5 ventas.");
+  }
+
   function tablaGrupos(mes) {
     const prevs = mesesPanel(X.B.meses_venta).filter(m => m < mes);
     const base = prevs[prevs.length - 1];
@@ -844,7 +892,7 @@
     // por dónde viene el gap (Luis, 20.12.2026): quién no arranca, cómo responden los deciles, gente o productividad, y dónde
     const msRef = mesesPanel(X.B.meses_inst).filter(m => m <= mes).slice(-4);
     const cods = codigosPeriodo(mes, U, V, I, ult, conCuota, msRef);
-    for (const t of [tablaCeros(cods, mes), tablaGrupos(mes), conCuota ? tablaGap(cods, mes, msRef) : null, tablaZonas(mes, msRef)]) if (t) cuerpo.append(t);
+    for (const t of [tablaCeros(cods, mes), tablaDeciles(mes), tablaGrupos(mes), conCuota ? tablaGap(cods, mes, msRef) : null, tablaZonas(mes, msRef)]) if (t) cuerpo.append(t);
   }
 
   // ---------------------------------------------------------------- cuota por etapa
