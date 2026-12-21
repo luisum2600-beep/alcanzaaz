@@ -7,6 +7,8 @@ const MiRuta = (() => {
   const FRESCO_MIN = 20;                                  // una posición de Traccar más vieja que esto no se dibuja como "ahora"
   const COLOR = { principal: "#F8C32C", alterno: "#8F8BC9" };
   const ROTULO = { principal: "1 · Arrancas aquí", alterno: "2 · Si ya lo recorriste" };
+  const TRAZO = "#1F3A93";                                // recorrido de hoy (21.12.2026, Luis: "que se muestre el movimiento")
+  const HUECO_MIN = 15, SALTO_M = 1000;                   // la línea se corta si no hubo señal 15 min o saltó más de 1 km
   const TESELAS = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}";
   let reloj = null, vigia = null;
 
@@ -95,6 +97,22 @@ const MiRuta = (() => {
     return { lat, lng, en, a_principal_m: pr ? (en === "principal" ? 0 : dist(pr.geom)) : null };
   }
 
+  // recorrido de hoy: [lng, lat, minuto] en orden -> tramos, cortados donde se perdió la señal
+  function tramos(rec) {
+    const out = []; let cur = [];
+    const lejos = (a, b) => {
+      const k = 111320, dx = (b[0] - a[0]) * k * Math.cos(a[1] * Math.PI / 180), dy = (b[1] - a[1]) * k;
+      return Math.hypot(dx, dy) > SALTO_M;
+    };
+    for (const p of rec || []) {
+      const q = cur[cur.length - 1];
+      if (q && (p[2] - q[2] > HUECO_MIN || lejos(q, p))) { if (cur.length > 1) out.push(cur.map((c) => [c[0], c[1]])); cur = []; }
+      cur.push(p);
+    }
+    if (cur.length > 1) out.push(cur.map((c) => [c[0], c[1]]));
+    return out;
+  }
+
   function pintarMapa(caja, r) {
     const mapa = new maplibregl.Map({
       container: caja, attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false,
@@ -114,11 +132,20 @@ const MiRuta = (() => {
         const polys = p.geom.type === "MultiPolygon" ? p.geom.coordinates : [p.geom.coordinates];
         for (const q of polys) for (const c of q[0]) caja2.extend(c);
       }
+      mapa.addSource("recorrido", { type: "geojson", data: geoTrazo(pendiente) });
+      mapa.addLayer({ id: "recorrido-borde", type: "line", source: "recorrido", layout: { "line-join": "round", "line-cap": "round" },
+                      paint: { "line-color": "#FFFFFF", "line-width": 6, "line-opacity": 0.9 } });
+      mapa.addLayer({ id: "recorrido", type: "line", source: "recorrido", layout: { "line-join": "round", "line-cap": "round" },
+                      paint: { "line-color": TRAZO, "line-width": 3.5 } });
       // si principal y alterno están muy lejos, el mapa arranca en el principal
       const pr = r.planos.find((p) => p.rol === "principal");
       const ancho = caja2.getNorthEast().lng - caja2.getSouthWest().lng;
       if (ancho > 0.05 && pr) mapa.jumpTo({ center: pr.centro, zoom: 14.5 }); else mapa.fitBounds(caja2, { padding: 40, duration: 0, maxZoom: 16 });
     });
+    let pendiente = r.recorrido || [];
+    const inicio = el("div", "mr-inicio", "Inicio");
+    const marcaInicio = new maplibregl.Marker({ element: inicio });
+    function geoTrazo(rec) { return { type: "Feature", properties: {}, geometry: { type: "MultiLineString", coordinates: tramos(rec) } }; }
     const punto = el("div", "mr-yo"); punto.append(el("span", null, "Tú"));
     const marca = new maplibregl.Marker({ element: punto });
     return {
@@ -126,6 +153,13 @@ const MiRuta = (() => {
       mover(lng, lat, viejo) {
         punto.classList.toggle("viejo", !!viejo);
         marca.setLngLat([lng, lat]); if (!marca._map) marca.addTo(mapa);
+      },
+      trazo(rec) {
+        pendiente = rec || [];
+        const src = mapa.getSource && mapa.getSource("recorrido");
+        if (src) src.setData(geoTrazo(pendiente));
+        if (pendiente.length) { marcaInicio.setLngLat([pendiente[0][0], pendiente[0][1]]); if (!marcaInicio._map) marcaInicio.addTo(mapa); }
+        else marcaInicio.remove();
       },
       encuadrar(lng, lat) {
         const pr = r.planos.find((p) => p.rol === "principal");
@@ -275,7 +309,9 @@ const MiRuta = (() => {
     if (al) { const a2 = el("a", "mr-btn", "Cómo llegar al alterno"); a2.href = rumbo(al.centro); a2.target = "_blank"; a2.rel = "noopener"; acciones.append(a2); }
     const hoy = el("div");
     const aviso = el("div", "mr-aviso");
-    b.append(marco, acciones, hoy, aviso);
+    const leyenda = el("div", "mr-leyenda");
+    leyenda.append(el("span", "mr-leyenda-linea"), el("span", null, "Tu recorrido de hoy (se corta donde no llegó tu ubicación)"));
+    b.append(marco, leyenda, acciones, hoy, aviso);
 
     let vista = null, nav = null;
     const pintar = (res) => {
@@ -289,6 +325,8 @@ const MiRuta = (() => {
         const a = el("a", null, "Actualizar mi Traccar"); a.href = link; aviso.append(a);
       }
       if (vista && !nav && res.yo && res.yo.lat) vista.mover(res.yo.lng, res.yo.lat, res.yo.hace_min > FRESCO_MIN);
+      if (vista) vista.trazo(res.recorrido);
+      leyenda.hidden = !(res.recorrido && res.recorrido.length > 1);
     };
     pintar(r);
     let ultimo = r;
