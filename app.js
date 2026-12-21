@@ -490,13 +490,14 @@ function vistaEquipo(d) {
         const lista = ordenarGrupos(d.supervisores.filter(s => !filtro || s.jefe === filtro), orden.value);
         vista = tarjetasGrupo(d, lista, s => s.supervisor, s => (conJefes && !filtro ? "Jefatura de " + s.jefe + " · " : "") + s.vendedores + " vendedores",
           "Ver su equipo", nombre => pintar("vendedor", nombre));
-      } else if (clave === "adherencia" || clave === "consultas" || clave === "traccar" || clave === "convocatoria") {
+      } else if (clave === "adherencia" || clave === "consultas" || clave === "traccar" || clave === "convocatoria" || clave === "senal") {
         vista = el("div", "vacio", "Cargando…");
-        const leer = clave === "traccar" ? leerTraccar : clave === "convocatoria" ? leerConvocatoria : leerPanel;
+        const leer = clave === "traccar" || clave === "senal" ? leerTraccar : clave === "convocatoria" ? leerConvocatoria : leerPanel;
         const pedir = forzar => leer(d, forzar).then(p => {
           if (actual !== clave) return;
           caja.replaceChildren(!p ? el("div", "vacio", "No pudimos cargar la información. Intenta en un momento.")
             : clave === "convocatoria" ? vistaConvocatoria(d, p, () => pedir(true))
+            : clave === "senal" ? vistaSenal(d, p, () => pedir(true))
             : clave === "adherencia" ? vistaAdherencia(d, p, () => pedir(true))
             : clave === "traccar" ? vistaAdherencia(d, p, () => pedir(true), true) : vistaConsultas(d, p, () => pedir(true)));
         });
@@ -513,7 +514,7 @@ function vistaEquipo(d) {
     filtroChip.addEventListener("click", () => pintar(actual));
     orden.addEventListener("change", () => pintar(actual, filtroActual));
     const opciones = (conJefes ? [["jefe", "Por jefe"]] : []).concat([["supervisor", "Por supervisor"], ["vendedor", "Por vendedor"]])
-      .concat(d.lector || d.equipo ? [["adherencia", "Adherencia"], ["traccar", "Traccar"], ["consultas", "Consultas"]] : [])
+      .concat(d.lector || d.equipo ? [["senal", "Ubicación ahora"], ["adherencia", "Adherencia"], ["traccar", "Traccar"], ["consultas", "Consultas"]] : [])
       .concat(d.convocatoria ? [["convocatoria", "Convocatoria"]] : []);
     for (const [k, txt] of opciones) {
       const b = el("button", null, txt);
@@ -532,14 +533,15 @@ function vistaEquipo(d) {
       for (const b of pest.children) b.classList.toggle("activa", b.dataset.k === clave);
       if (clave === "vendedor") { caja.replaceChildren(listaJugadores(d)); return; }
       caja.replaceChildren(el("div", "vacio", "Cargando…"));
-      const traccar = clave === "traccar";
-      const pedir = forzar => (traccar ? leerTraccar(d, forzar) : leerPanel(d, forzar)).then(p => {
+      const traccar = clave === "traccar", senal = clave === "senal";
+      const pedir = forzar => (traccar || senal ? leerTraccar(d, forzar) : leerPanel(d, forzar)).then(p => {
         if (!pest.querySelector(".activa") || pest.querySelector(".activa").dataset.k !== clave) return;
-        caja.replaceChildren(p ? vistaAdherencia(d, p, () => pedir(true), traccar) : el("div", "vacio", "No pudimos cargar la información. Intenta en un momento."));
+        caja.replaceChildren(!p ? el("div", "vacio", "No pudimos cargar la información. Intenta en un momento.")
+          : senal ? vistaSenal(d, p, () => pedir(true)) : vistaAdherencia(d, p, () => pedir(true), traccar));
       });
       pedir(false);
     };
-    for (const [k, txt] of [["vendedor", "Por vendedor"], ["adherencia", "Adherencia"], ["traccar", "Traccar"]]) {
+    for (const [k, txt] of [["vendedor", "Por vendedor"], ["senal", "Ubicación ahora"], ["adherencia", "Adherencia"], ["traccar", "Traccar"]]) {
       const b = el("button", null, txt); b.type = "button"; b.dataset.k = k;
       b.addEventListener("click", () => pintarSup(k));
       pest.append(b);
@@ -1347,6 +1349,111 @@ function bloqueSinSenal(p, vend, ing, acepto, configuro, soloEquipo) {
     return f;
   });
   caja.append(tablaSimple([["Vendedor"], ...(soloEquipo ? [] : [["Supervisor"]]), ["Última ubicación", "c"], ["Aviso en la web", "c"]], filas));
+  return caja;
+}
+
+// "Ubicación ahora" (21.12.2026, Luis): pestaña propia para jefes y supervisores con quién NO está mandando su ubicación
+// en este momento, jefe › supervisor › vendedor como en Adherencia, y qué tiene que hacer cada uno. Quien no aceptó
+// no se cuenta ni se le pide nada: el GPS es con su permiso.
+const SENAL = {
+  corto:  { orden: 0, txt: "Se cortó a las ", que: "Batería de Traccar en Sin restricciones y dejar Traccar encendido" },
+  hoyno:  { orden: 1, txt: "Hoy no la mandó", que: "Abrir Traccar y encender el botón" },
+  nunca:  { orden: 2, txt: "Nunca la mandó", que: "Ubicación Todo el tiempo, batería Sin restricciones y encender Traccar" },
+  config: { orden: 3, txt: "Falta configurar", que: "Instalar Traccar Client y tocar Configurar mi Traccar en AlcanZAAZ" },
+  ok:     { orden: 4, txt: "Mandando", que: "" },
+  hoy:    { orden: 4, txt: "Mandó hoy", que: "" }
+};
+function enJornadaLima(ahora) {
+  const pt = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/Lima", weekday: "short", hour: "2-digit",
+    minute: "2-digit", hourCycle: "h23" }).formatToParts(ahora).map(x => [x.type, x.value]));
+  const hm = pt.hour + ":" + pt.minute;
+  return pt.weekday !== "Sun" && hm >= "08:00" && hm <= "19:30";
+}
+function vistaSenal(d, p, alActualizar) {
+  const ahora = p.ahora ? new Date(p.ahora) : new Date(), jornada = enJornadaLima(ahora);
+  const diaLima = t => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima" }).format(t);
+  const horaLima = t => new Intl.DateTimeFormat("es-PE", { timeZone: "America/Lima", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(t);
+  const hoy = diaLima(ahora);
+  const ing = new Map((p.ingresos || []).map(x => [x.usuario, x]));
+  const dir = d.directorio || [];
+  const vend = dir.filter(x => x.tipo === "Vendedor"), sups = dir.filter(x => x.tipo === "Supervisor"), jefes = dir.filter(x => x.tipo === "Jefe");
+  const soloEquipo = !jefes.length && sups.length <= 1;
+  const estado = v => {
+    const info = ing.get(v.usuario) || {}, t = info.ultimo ? new Date(info.ultimo) : null;
+    if (!info.acepto) return null;
+    if (!t) return { k: info.configurado || (info.dias || []).length ? "nunca" : "config", info };
+    const min = (ahora - t) / 60000;
+    if (!jornada) return { k: diaLima(t) === hoy ? "hoy" : "hoyno", t, info };
+    if (min <= 15) return { k: "ok", t, min, info };
+    return { k: diaLima(t) === hoy ? "corto" : "hoyno", t, info };
+  };
+  const lista = vend.map(v => ({ v, e: estado(v) })).filter(x => x.e);
+  const mal = x => SENAL[x.e.k].orden < 4;
+  const noAcepto = vend.length - lista.length;
+  const caja = el("div", "adherencia senal");
+  const top = el("div", "adh-top"), kpis = el("div", "kpis");
+  const sinSenal = lista.filter(mal).length, okN = lista.length - sinSenal;
+  const tarjetas = [["rayo", okN + " de " + lista.length, jornada ? "mandando su ubicación ahora" : "la mandaron hoy"],
+    ["ubicacion", String(sinSenal), jornada ? "sin señal ahora" : "no la mandaron hoy"],
+    ["sube", lista.filter(x => x.e.t && diaLima(x.e.t) === hoy).length + " de " + lista.length, "la mandaron hoy en algún momento"]];
+  for (const [ico, num, lbl] of tarjetas) {
+    const k = el("div", "kpi"), ic = el("div", "kpi-ico"), tx = el("div");
+    ic.append(icono(ico)); tx.append(el("b", null, num), el("span", null, lbl)); k.append(ic, tx); kpis.append(k);
+  }
+  const act = el("button", "orden refrescar", "Actualizar"); act.type = "button"; act.addEventListener("click", alActualizar);
+  top.append(kpis, act);
+  caja.append(top);
+
+  const verTodos = el("label", "senal-todos"), chk = el("input");
+  chk.type = "checkbox"; verTodos.append(chk, document.createTextNode(" Ver también a los que sí están mandando"));
+  const estadoTxt = e => e.k === "corto" ? SENAL.corto.txt + horaLima(e.t)
+    : e.k === "ok" ? "Mandando · hace " + Math.max(0, Math.round(e.min)) + " min"
+    : e.k === "hoy" ? "Mandó hoy hasta las " + horaLima(e.t)
+    : SENAL[e.k].txt;
+  const avisoTxt = e => e.info.aviso ? AVISO_TXT[e.info.aviso.accion] + " · " + e.info.aviso.hora : "";
+  const sangria = (celda, nivel) => { celda.style.paddingLeft = (10 + nivel * 20) + "px"; return celda; };
+  const barra = (k, n) => { const b = el("div", "avance"); b.append(el("span", null, k + " de " + n), barraXP(k, n, k === n ? "lleno fino" : "fino")); return b; };
+  const filaVend = (x, nivel) => {
+    const f = el("tr", "vend-fila" + (mal(x) ? "" : " senal-ok"));
+    const nom = sangria(td(x.v.nombre), nivel);
+    if (!soloEquipo) nom.colSpan = 2;
+    const est = td(estadoTxt(x.e), "c " + (mal(x) ? "mal" : "ok"));
+    if (x.e.k === "hoyno" && x.e.t) est.title = "Última ubicación: " + fmtFecha(x.e.t.toISOString());
+    f.append(nom, est,
+      td(SENAL[x.e.k].que, "tenue"), td(avisoTxt(x.e), "c tenue"));
+    return f;
+  };
+  const filaGrupo = (nombre, xs, nivel, cls) => {
+    const k = xs.filter(x => !mal(x)).length, f = el("tr", cls);
+    f.append(sangria(td(el("b", null, nombre)), nivel), td(barra(k, xs.length)), td(xs.length - k ? (xs.length - k) + " sin señal" : "Todos mandando",
+      "c " + (xs.length - k ? "mal" : "ok")), td(""), td(""));
+    return f;
+  };
+  const porOrden = (a, b) => SENAL[a.e.k].orden - SENAL[b.e.k].orden || a.v.nombre.localeCompare(b.v.nombre);
+  const sinS = xs => xs.filter(mal).length;
+  const agrupar = (xs, clave) => { const m = new Map(); for (const x of xs) { const c = x.v[clave] || "Sin asignar"; if (!m.has(c)) m.set(c, []); m.get(c).push(x); } return [...m.entries()].sort((a, b) => sinS(b[1]) - sinS(a[1]) || a[0].localeCompare(b[0])); };
+  const filas = [];
+  if (soloEquipo) {
+    for (const x of [...lista].sort(porOrden)) filas.push(filaVend(x, 0));
+  } else {
+    for (const [jefe, xj] of agrupar(lista, "jefe")) {
+      filas.push(filaGrupo(jefe, xj, 0, "jefe-fila"));
+      for (const [sup, xs] of agrupar(xj, "supervisor")) {
+        filas.push(filaGrupo(sup, xs, 1, "sup-fila"));
+        for (const x of [...xs].sort(porOrden)) filas.push(filaVend(x, 2));
+      }
+    }
+  }
+  const aplicar = () => { for (const f of filas) if (f.classList.contains("senal-ok")) f.hidden = !chk.checked; };
+  chk.addEventListener("change", aplicar);
+  aplicar();
+  const titulo = jornada ? (sinSenal ? sinSenal + " vendedores sin señal ahora · llamar primero a los de arriba" : "Todos los vendedores están mandando su ubicación")
+    : "Fuera del horario de trabajo · lo que mandaron hoy";
+  caja.append(el("h3", "adh-sub", (soloEquipo ? "Tu equipo · " : "Jefe › supervisor › vendedor · ") + titulo), verTodos,
+    (() => { const w = el("div", "tab-scroll"); w.append(tablaSimple([[soloEquipo ? "Vendedor" : "Equipo"], ...(soloEquipo ? [] : [["Mandando ahora", "c"]]),
+      ["Ubicación", "c"], ["Qué hacer"], ["Aviso en la web", "c"]], filas)); return w; })());
+  caja.append(el("div", "nota", "Sin señal = más de 15 minutos sin mandar su ubicación. Se cuenta a los vendedores que aceptaron compartirla"
+    + (noAcepto ? "; " + noAcepto + " no aceptaron y no se les pide nada" : "") + ". El sistema intenta prender Traccar cada 15 minutos; si se vuelve a cortar, casi siempre es la batería del celular. Lunes a sábado de 08:00 a 19:30, hora de Lima."));
   return caja;
 }
 
