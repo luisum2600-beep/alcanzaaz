@@ -3,7 +3,8 @@
 //  · Arriba del mapa, una franja con las cifras de hoy (venta de 30 días, base y vendedores conectados).
 //  · El panel lateral en cuatro pestañas: En campo, Venta y base, Oportunidad y Capas. Arriba quedan solo el buscador y "Ir a".
 //  · La leyenda, corta y plegable; las explicaciones largas quedan en "Cómo leer este mapa" (pestaña Capas).
-//  · Al abrir, el mapa muestra la red y lo de hoy: sin distritos pintados ni alertas que laten (se prenden en Capas).
+//  · Al abrir, el mapa muestra la red y los vendedores conectados; distritos, alertas, base de clientes y venta reciente
+//    quedan apagados y se prenden en su pestaña.
 (function () {
   "use strict";
   const APAGAR_AL_ABRIR = ["alerta_pangea", "alerta_fiber", "alerta_rezagados", "distritos"];
@@ -129,6 +130,10 @@
   // al abrir: sin distritos pintados ni alertas que laten (siguen en Capas), y sin los vendedores desconectados, que son
   // la última posición de alguien que no está trabajando (se ven con el chip "Desconectado")
   function capasAlAbrir() {
+    // la base de clientes (miles de puntos) y la venta reciente se prenden en "Venta y base"
+    for (const sw of document.querySelectorAll(".cm-panel:not(.gps-panel) > .cm-sw input")) {
+      if (sw.checked) { sw.checked = false; sw.dispatchEvent(new Event("change")); }
+    }
     const off = [...document.querySelectorAll(".gps-panel .cm-chip")].find((c) => /^Desconectado/.test(c.textContent.trim()));
     if (off && off.getAttribute("aria-pressed") === "true") off.click();
     for (const id of APAGAR_AL_ABRIR) {
