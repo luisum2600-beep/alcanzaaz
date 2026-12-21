@@ -809,8 +809,7 @@
         kpi("Avance vs objetivo", pc(tot.obj ? tot.inst / tot.obj : null), (tot.inst - Math.round(tot.obj) >= 0 ? "+" : "") + n0(tot.inst - Math.round(tot.obj)) + " instaladas", tono(tot.obj ? tot.inst / tot.obj : null)),
         kpi("Proyección de cierre", n0(tot.proy), pc(cuotaMes ? tot.proy / cuotaMes : null) + " de la cuota del mes (" + n0(Math.round(cuotaMes)) + ")", tono(cuotaMes ? tot.proy / cuotaMes : null)));
     } else kp.append(kpi("Instaladas", ok ? n0(tot.inst) : "—", ok ? "" : "Sin instalaciones completas de este mes", ""));
-    kp.append(kpi("Ventas", n0(tot.vent), prevV.length ? "vs " + MESC[parte(prevV[0])[1]].toLowerCase() + " " + flecha(varP(tot.vent, tot.pV[0])) : "Sin anuladas", ""),
-      kpi("Cartera por instalar", n0(tot.pend), "Ventas de cualquier mes que siguen sin instalar", ""));
+    kp.append(kpi("Ventas", n0(tot.vent), prevV.length ? "vs " + MESC[parte(prevV[0])[1]].toLowerCase() + " " + flecha(varP(tot.vent, tot.pV[0])) : "Sin anuladas", ""));  // sin "Cartera por instalar" (Luis, 21.12.2026: ya no dice nada)
     cuerpo.append(kp);
 
     // tabla de cumplimiento
