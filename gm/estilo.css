@@ -285,3 +285,71 @@ details.mas summary:hover { color: #e8e7f5; }
 .gps-rec:hover { background: #443F8F; }
 .gps-rec[aria-pressed="true"] { border-color: #F8C32C; background: #443F8F; }
 .gps-rec .gps-sub { color: #C9C6EC; }
+
+/* vista limpia del mapa de gerencia (limpio.js, 21.12.2026) */
+body.gl { --ancho-lateral: clamp(300px, 25vw, 360px); }
+body.gl.sin-lateral { --ancho-lateral: 0px; }
+body.gl #lateral { padding: 16px 16px 12px; gap: 10px; }
+body.gl #lateral header .sub { margin-top: 2px; }
+body.gl #barra-fuentes { display: none; }
+
+/* buscador e "Ir a" */
+body.gl .gl-ir { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+body.gl .gl-ir .campo { margin: 0; font-size: 11.5px; }
+body.gl .gl-ir select { width: 100%; }
+
+/* pestañas */
+.gl-tabs { position: sticky; top: -16px; z-index: 3; display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; padding: 3px;
+  margin: 2px -4px 0; border-radius: 12px; background: #15143a; border: 1px solid rgba(143, 139, 201, .25); }
+.gl-tab { padding: 8px 2px; border: 0; border-radius: 9px; background: transparent; color: #b9b7dc; font: 600 12.5px "Barlow", system-ui, sans-serif;
+  cursor: pointer; white-space: nowrap; }
+.gl-tab:hover { color: #fff; }
+.gl-tab[aria-selected="true"] { background: #443F8F; color: #fff; box-shadow: inset 0 -2px 0 #F8C32C; }
+.gl-tab:focus-visible { outline: 2px solid #F8C32C; outline-offset: 1px; }
+.gl-cuerpo { display: flex; flex-direction: column; }
+.gl-panel { display: flex; flex-direction: column; gap: 12px; }
+.gl-panel[hidden] { display: none; }
+.gl-panel > .cm-panel, .gl-panel > .hoy-gerencia { margin: 0; }
+.gl-fuentes { font-size: 11px; line-height: 1.5; color: #9a98c3; padding: 0 2px; }
+.gl-fuentes b { color: #b9b7dc; font-weight: 600; }
+.gl-fuentes .sep { margin: 0 5px; color: #4b4598; }
+
+/* franja de cifras de hoy, arriba del mapa */
+.gl-franja { position: absolute; z-index: 4; top: 14px; left: calc(var(--ancho-lateral) + 62px); right: 64px; display: flex; flex-wrap: wrap;
+  gap: 4px 22px; align-items: center; padding: 9px 16px; border-radius: 14px; background: rgba(21, 20, 58, .92);
+  border: 1px solid rgba(143, 139, 201, .28); box-shadow: 0 8px 24px rgba(0, 0, 0, .35); backdrop-filter: blur(6px); font-family: "Barlow", system-ui, sans-serif; }
+.gl-fecha { display: flex; flex-direction: column; padding-right: 18px; border-right: 1px solid rgba(143, 139, 201, .3); }
+.gl-fecha b { font-size: 15px; color: #F8C32C; line-height: 1.1; }
+.gl-fecha span { font-size: 11px; color: #9a98c3; line-height: 1.25; white-space: nowrap; }
+.gl-cifra { display: flex; flex-direction: column; }
+.gl-cifra b { font-size: 18px; color: #fff; line-height: 1.15; white-space: nowrap; }
+.gl-cifra span { font-size: 11px; color: #b9b7dc; white-space: nowrap; }
+.gl-cifra .g-cambio { font-size: 11px; vertical-align: middle; }
+body.gl #ficha { top: 86px; max-height: calc(100% - 100px); }
+body.gl #ver-todo { top: 86px; }
+
+/* leyenda corta y plegable */
+body.gl #leyenda { max-width: 250px; padding: 10px 12px 8px; bottom: 54px !important; max-height: calc(100vh - 220px); }
+body.gl #leyenda .fila[style*="9a98c3"] { display: none; }
+body.gl #leyenda h3 { font-size: 12px; margin-top: 6px; }
+body.gl #leyenda h3:first-child { margin-top: 0; }
+body.gl.gl-ley-cerrada #leyenda { display: none; }
+.gl-ley-btn { position: absolute; z-index: 4; left: calc(var(--ancho-lateral) + 16px); bottom: 14px; padding: 7px 14px; border-radius: 999px;
+  border: 1px solid rgba(143, 139, 201, .4); background: rgba(21, 20, 58, .92); color: #e9e8f4; font: 600 12.5px "Barlow", system-ui, sans-serif; cursor: pointer; }
+.gl-ley-btn::after { content: " ▾"; color: #F8C32C; }
+.gl-ley-btn[aria-expanded="false"]::after { content: " ▸"; }
+.gl-ley-btn:hover, .gl-ley-btn:focus-visible { border-color: #F8C32C; outline: none; }
+
+.gl-franja { flex-wrap: nowrap; overflow: hidden; }
+@media (max-width: 1380px) {
+  .gl-franja { gap: 4px 16px; padding: 8px 14px; }
+  .gl-fecha { padding-right: 14px; }
+  .gl-cifra b { font-size: 16px; }
+  .gl-cifra span { font-size: 10.5px; }
+}
+@media (max-width: 1180px) {
+  .gl-cifra:nth-of-type(6), .gl-cifra:nth-of-type(5) { display: none; }
+}
+@media (max-width: 760px) {
+  .gl-franja { left: 60px; right: 10px; overflow-x: auto; flex-wrap: nowrap; }
+}
