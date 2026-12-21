@@ -58,7 +58,7 @@ function aB64(u8) { return btoa(String.fromCharCode(...u8)); }
 const GUARDADO = "alcanzaaz_sesion";
 function leerSesion() { try { return JSON.parse(localStorage.getItem(GUARDADO)); } catch (e) { return null; } }
 function guardarSesion(s) { try { localStorage.setItem(GUARDADO, JSON.stringify(s)); } catch (e) { /* sin almacenamiento: se pide cada vez */ } }
-function salir() { try { localStorage.removeItem(GUARDADO); } catch (e) { /* nada que borrar */ } lado.replaceChildren(); document.getElementById("salir").hidden = true; llaveActual = null; document.body.classList.remove("en-tablero"); const bt = document.getElementById("btn-tablero"); if (bt) bt.remove(); const bm = document.getElementById("btn-mapa"); if (bm) bm.remove(); document.body.classList.remove("en-mapa"); const ac = document.getElementById("actualizado"); if (ac) ac.remove(); const bz = document.getElementById("buzon-btn"); if (bz) bz.remove(); panelCache = null; convocatoriaCache = null; const im = document.getElementById("inv-modal"); if (im) im.remove(); login(); }
+function salir() { if (typeof MiRuta !== "undefined") MiRuta.salir(); try { localStorage.removeItem(GUARDADO); } catch (e) { /* nada que borrar */ } lado.replaceChildren(); document.getElementById("salir").hidden = true; llaveActual = null; document.body.classList.remove("en-tablero"); const bt = document.getElementById("btn-tablero"); if (bt) bt.remove(); const bm = document.getElementById("btn-mapa"); if (bm) bm.remove(); document.body.classList.remove("en-mapa"); const ac = document.getElementById("actualizado"); if (ac) ac.remove(); const bz = document.getElementById("buzon-btn"); if (bz) bz.remove(); panelCache = null; convocatoriaCache = null; const im = document.getElementById("inv-modal"); if (im) im.remove(); login(); }
 
 // la llave sale del usuario y la clave; el archivo se llama con su SHA-256 (igual que el script que publica)
 async function llaveDe(usuario, clave) {
@@ -753,6 +753,7 @@ function mostrar(d, ops) {
   botonBuzon(d);
   botonTablero(d);
   if (d.tipo === "vendedor") vistaVendedor(d); else vistaEquipo(d);
+  if (d.tipo === "vendedor" && typeof MiRuta !== "undefined") MiRuta.montar(d);
   const nivel = d.tipo === "vendedor" ? d.vendedor.nivel : null;
   // en el celular: dos botones que abren la oferta y los niveles; en la computadora van en la columna derecha
   const botones = el("div", "botones-info ancha");
@@ -1621,8 +1622,8 @@ function bloqueUbicacion(d) {
     // configuración con un toque (enlace oficial de Traccar Client: org.traccar.client://config); en Android va como intent,
     // que abre la app aunque el navegador no conozca el esquema y, si no está instalada, lleva a Play Store
     const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent);
-    const ajustes = new URLSearchParams({ id: d.gps.codigo, url: d.gps.url, accuracy: "medium", interval: "180", distance: "100",
-                                          heartbeat: "300", stop_detection: "false", buffer: "true" }).toString();
+    const ajustes = new URLSearchParams({ id: d.gps.codigo, url: d.gps.url, accuracy: "high", interval: "60", distance: "30",
+                                          heartbeat: "60", stop_detection: "false", buffer: "true" }).toString();
     const tienda = ios ? "https://apps.apple.com/app/traccar-client/id843156974"
                        : "https://play.google.com/store/apps/details?id=org.traccar.client";
     const enlace = (ruta) => ios ? `org.traccar.client://${ruta}`
@@ -1642,7 +1643,7 @@ function bloqueUbicacion(d) {
     const lnk = el("div", "ub-url");
     const enlaceWsp = location.origin + location.pathname.replace(/[^/]*$/, "") + "configurar.html?id=" + d.gps.codigo;
     lnk.append(el("span", null, "Enlace para abrirlo desde otro celular o WhatsApp: "), copiar(enlaceWsp, "Copiar enlace de configuración"));
-    manual.append(cod, url, lnk, el("p", null, "Precisión media · Intervalo 180 · Distancia 100 · Heartbeat (latido) 300 · Detección de parada (Stop detection) apagada."));
+    manual.append(cod, url, lnk, el("p", null, "Precisión alta · Intervalo 60 · Distancia 30 · Heartbeat (latido) 60 · Detección de parada (Stop detection) apagada."));
     pasos.append(
       paso(1, "Instala Traccar Client", "Es gratis. Si ya la tienes, pasa al paso 2.", ios ? "Abrir App Store" : "Abrir Play Store", tienda),
       paso(2, "Configúrala con un toque", "Se abre Traccar y te pregunta si aplicas la configuración: toca Aceptar (OK).", "Configurar mi Traccar", enlace(`config?${ajustes}`)),

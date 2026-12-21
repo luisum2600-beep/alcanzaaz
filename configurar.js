@@ -11,8 +11,8 @@ if (id.length < 6 || id.length > 9) {
   document.getElementById("pasos").hidden = true;
 } else {
   const dni = id.padStart(8, "0");   // en el servidor el identificador es el DNI de 8 dígitos
-  const ajustes = new URLSearchParams({ id: dni, url: SERVIDOR, accuracy: "medium", interval: "180", distance: "100",
-                                        heartbeat: "300", stop_detection: "false", buffer: "true" }).toString();
+  const ajustes = new URLSearchParams({ id: dni, url: SERVIDOR, accuracy: "high", interval: "60", distance: "30",
+                                        heartbeat: "60", stop_detection: "false", buffer: "true" }).toString();
   document.getElementById("config").href = ios ? "org.traccar.client://config?" + ajustes
     : "intent://config?" + ajustes + "#Intent;scheme=org.traccar.client;package=org.traccar.client;S.browser_fallback_url=" + encodeURIComponent(tienda) + ";end";
 }
