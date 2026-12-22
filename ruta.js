@@ -41,7 +41,7 @@ const MiRuta = (() => {
     if (!d.gps) return null;
     const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent);
     const ajustes = new URLSearchParams({ id: d.gps.codigo, url: d.gps.url, accuracy: "high", interval: "60", distance: "30",
-                                          heartbeat: "60", stop_detection: "false", buffer: "true" }).toString();
+                                          heartbeat: "60", stop_detection: "false", buffer: "true", wakelock: "true" }).toString();
     const tienda = "https://play.google.com/store/apps/details?id=org.traccar.client";
     return ios ? "org.traccar.client://config?" + ajustes
       : "intent://config?" + ajustes + "#Intent;scheme=org.traccar.client;package=org.traccar.client;S.browser_fallback_url=" + encodeURIComponent(tienda) + ";end";
@@ -192,6 +192,7 @@ const MiRuta = (() => {
     function motivo(r) {
       if (!r.yo || r.yo.hace_min === null || r.yo.hace_min > SIN_SENAL_MIN) return "sin_senal";
       if (r.cada_min !== null && r.cada_min !== undefined && r.cada_min > LENTO_MIN) return "lento";
+      if (r.actualizo === false) return "actualizar";   // 22.12.2026: falta aplicar la configuración con wake lock
       return null;
     }
 
@@ -223,9 +224,11 @@ const MiRuta = (() => {
       cerrar();
       velo = el("div", "vg-velo");
       const caja = el("div", "vg-caja"); caja.setAttribute("role", "dialog"); caja.setAttribute("aria-modal", "true");
-      const titulo = el("h2", "vg-titulo", que === "lento" ? "Pon tu Traccar a 1 minuto" : "Tu ubicación no está llegando");
+      const titulo = el("h2", "vg-titulo", que === "actualizar" ? "Actualiza tu Traccar" : que === "lento" ? "Pon tu Traccar a 1 minuto" : "Tu ubicación no está llegando");
       titulo.id = "vg-titulo"; caja.setAttribute("aria-labelledby", "vg-titulo");
-      const texto = que === "lento"
+      const texto = que === "actualizar"
+        ? "Con un solo toque tu Traccar ya no se apaga solo y tu día se mide completo. No tienes que entrar a ningún ajuste."
+        : que === "lento"
         ? "Tu Traccar manda tu ubicación cada " + Math.round(r.cada_min) + " minutos. A 1 minuto tu día se mide completo y te guiamos mejor a tu plano."
         : r.yo && r.yo.hora ? "No vemos tu ubicación desde las " + r.yo.hora + ". Sin ella tu día no se mide y no te podemos guiar a tu plano."
           : "Hoy todavía no vemos tu ubicación. Sin ella tu día no se mide y no te podemos guiar a tu plano.";
@@ -235,20 +238,28 @@ const MiRuta = (() => {
       const paso = (t, det, boton, href) => {
         const li = el("li", "vg-paso"); li.append(el("b", null, t));
         if (det) li.append(el("span", null, det));
-        if (boton) { const a = el("a", "vg-accion", boton); a.href = href; li.append(a); }
+        if (boton) {
+          const a = el("a", "vg-accion", boton); a.href = href;
+          if (href === config) a.addEventListener("click", () => { registrar(d, "config_v2"); r.actualizo = true; });
+          li.append(a);
+        }
         pasos.append(li);
       };
       const config = enlaceTraccar(d);
-      if (que === "lento") paso("Actualiza la configuración", "Se abre Traccar y te pregunta si la aplicas: toca Aceptar.", "Poner Traccar a 1 minuto", config);
-      else paso("Prende Traccar", "Se abre la app y se enciende el envío.", "Activar Traccar", enlaceInicio(d));
+      const falta = r.actualizo === false;
+      if (que === "actualizar") paso("Actualiza tu Traccar", "Se abre Traccar y te pregunta si aplicas la configuración: toca Aceptar.", "Actualizar mi Traccar", config);
+      else if (falta) paso("Actualiza tu Traccar", "Se abre Traccar y te pregunta si aplicas la configuración: toca Aceptar.", "Actualizar mi Traccar", config);
+      if (que === "actualizar") { /* solo ese paso y la batería */ }
+      else if (que === "lento" && !falta) paso("Actualiza la configuración", "Se abre Traccar y te pregunta si la aplicas: toca Aceptar.", "Poner Traccar a 1 minuto", config);
+      else if (que === "sin_senal") paso("Prende Traccar", "Se abre la app y se enciende el envío.", "Activar Traccar", enlaceInicio(d));
       const [marca, camino] = pasoBateria();
       paso("Que el celular no la apague", marca + ": " + camino, null, null);
-      if (que !== "lento") paso("Si sigue sin llegar", "Pon la configuración de nuevo y toca Aceptar.", "Poner Traccar a 1 minuto", config);
+      if (que === "sin_senal" && !falta) paso("Si sigue sin llegar", "Pon la configuración de nuevo y toca Aceptar.", "Poner Traccar a 1 minuto", config);
       caja.append(pasos);
 
       const estado = el("p", "vg-estado"); estado.setAttribute("aria-live", "polite");
       const botones = el("div", "vg-botones");
-      const rotuloListo = que === "lento" ? "Ya lo actualicé" : "Ya lo activé";
+      const rotuloListo = que === "lento" || que === "actualizar" ? "Ya lo actualicé" : "Ya lo activé";
       const listo = el("button", "vg-listo", rotuloListo); listo.type = "button";
       const luego = el("button", "vg-luego", "Ahora no"); luego.type = "button";
       botones.append(listo, luego);
@@ -261,6 +272,7 @@ const MiRuta = (() => {
       velo.addEventListener("keydown", (e) => { if (e.key === "Escape") luego.click(); });
       listo.addEventListener("click", () => {
         if (listo.dataset.fin === "1") { cerrar(); return; }
+        if (que === "actualizar") { cerrar(); return; }   // se registra al tocar el enlace, no aquí
         registrar(d, "ya_activo");
         listo.disabled = true; listo.textContent = "Revisando…";
         estado.className = "vg-estado"; estado.textContent = "Estamos esperando tu ubicación. Puede tardar hasta 2 minutos.";

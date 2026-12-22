@@ -1320,7 +1320,7 @@ function vistaConvocatoria(d, p, alActualizar) {
 
 // "Sin señal ahora" (21.12.2026): en la jornada, los vendedores que aceptaron y tienen Traccar listo pero llevan más de
 // 15 minutos sin mandar su ubicación, con lo que hicieron hoy con la ventana de aviso. Para que el supervisor sepa a quién llamar.
-const AVISO_TXT = { mostrado: "Vio el aviso", ahora_no: "Tocó Ahora no", ya_activo: "Dijo que la activó", llego: "La activó", no_llego: "Lo intentó, no llegó" };
+const AVISO_TXT = { config_v2: "Actualizó Traccar", mostrado: "Vio el aviso", ahora_no: "Tocó Ahora no", ya_activo: "Dijo que la activó", llego: "La activó", no_llego: "Lo intentó, no llegó" };
 function bloqueSinSenal(p, vend, ing, acepto, configuro, soloEquipo) {
   const ahora = p.ahora ? new Date(p.ahora) : new Date();
   const partes = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/Lima", weekday: "short", hour: "2-digit",
@@ -1395,7 +1395,8 @@ function vistaSenal(d, p, alActualizar) {
   const sinSenal = lista.filter(mal).length, okN = lista.length - sinSenal;
   const tarjetas = [["rayo", okN + " de " + lista.length, jornada ? "mandando su ubicación ahora" : "la mandaron hoy"],
     ["ubicacion", String(sinSenal), jornada ? "sin señal ahora" : "no la mandaron hoy"],
-    ["sube", lista.filter(x => x.e.t && diaLima(x.e.t) === hoy).length + " de " + lista.length, "la mandaron hoy en algún momento"]];
+    ["sube", lista.filter(x => x.e.t && diaLima(x.e.t) === hoy).length + " de " + lista.length, "la mandaron hoy en algún momento"],
+    ["escudo", lista.filter(x => x.e.info.actualizo).length + " de " + lista.length, "ya actualizaron su Traccar"]];
   for (const [ico, num, lbl] of tarjetas) {
     const k = el("div", "kpi"), ic = el("div", "kpi-ico"), tx = el("div");
     ic.append(icono(ico)); tx.append(el("b", null, num), el("span", null, lbl)); k.append(ic, tx); kpis.append(k);
@@ -1411,6 +1412,12 @@ function vistaSenal(d, p, alActualizar) {
     : e.k === "hoy" ? "Mandó hoy hasta las " + horaLima(e.t)
     : SENAL[e.k].txt;
   const avisoTxt = e => e.info.aviso ? AVISO_TXT[e.info.aviso.accion] + " · " + e.info.aviso.hora : "";
+  // 22.12.2026: quien aún no tocó "Actualizar mi Traccar" (wake lock) tiene ese paso primero
+  const queHacer = x => {
+    const base = SENAL[x.e.k].que, falta = !x.e.info.actualizo && x.e.k !== "config";
+    if (!falta) return base;
+    return "Tocar Actualizar mi Traccar en AlcanZAAZ" + (base ? ". " + base : "");
+  };
   const sangria = (celda, nivel) => { celda.style.paddingLeft = (10 + nivel * 20) + "px"; return celda; };
   const barra = (k, n) => { const b = el("div", "avance"); b.append(el("span", null, k + " de " + n), barraXP(k, n, k === n ? "lleno fino" : "fino")); return b; };
   const filaVend = (x, nivel) => {
@@ -1420,7 +1427,7 @@ function vistaSenal(d, p, alActualizar) {
     const est = td(estadoTxt(x.e), "c " + (mal(x) ? "mal" : "ok"));
     if (x.e.k === "hoyno" && x.e.t) est.title = "Última ubicación: " + fmtFecha(x.e.t.toISOString());
     f.append(nom, est,
-      td(SENAL[x.e.k].que, "tenue"), td(avisoTxt(x.e), "c tenue"));
+      td(queHacer(x), "tenue"), td(avisoTxt(x.e), "c tenue"));
     return f;
   };
   const filaGrupo = (nombre, xs, nivel, cls) => {
@@ -1765,7 +1772,7 @@ function bloqueUbicacion(d) {
     // que abre la app aunque el navegador no conozca el esquema y, si no está instalada, lleva a Play Store
     const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent);
     const ajustes = new URLSearchParams({ id: d.gps.codigo, url: d.gps.url, accuracy: "high", interval: "60", distance: "30",
-                                          heartbeat: "60", stop_detection: "false", buffer: "true" }).toString();
+                                          heartbeat: "60", stop_detection: "false", buffer: "true", wakelock: "true" }).toString();
     const tienda = ios ? "https://apps.apple.com/app/traccar-client/id843156974"
                        : "https://play.google.com/store/apps/details?id=org.traccar.client";
     const enlace = (ruta) => ios ? `org.traccar.client://${ruta}`
@@ -1785,10 +1792,12 @@ function bloqueUbicacion(d) {
     const lnk = el("div", "ub-url");
     const enlaceWsp = location.origin + location.pathname.replace(/[^/]*$/, "") + "configurar.html?id=" + d.gps.codigo;
     lnk.append(el("span", null, "Enlace para abrirlo desde otro celular o WhatsApp: "), copiar(enlaceWsp, "Copiar enlace de configuración"));
-    manual.append(cod, url, lnk, el("p", null, "Precisión alta · Intervalo 60 · Distancia 30 · Heartbeat (latido) 60 · Detección de parada (Stop detection) apagada."));
+    manual.append(cod, url, lnk, el("p", null, "Precisión alta · Intervalo 60 · Distancia 30 · Heartbeat (latido) 60 · Detección de parada (Stop detection) apagada · Wake lock encendido."));
     pasos.append(
       paso(1, "Instala Traccar Client", "Es gratis. Si ya la tienes, pasa al paso 2.", ios ? "Abrir App Store" : "Abrir Play Store", tienda),
-      paso(2, "Configúrala con un toque", "Se abre Traccar y te pregunta si aplicas la configuración: toca Aceptar (OK).", "Configurar mi Traccar", enlace(`config?${ajustes}`)),
+      (() => { const p2 = paso(2, "Configúrala con un toque", "Se abre Traccar y te pregunta si aplicas la configuración: toca Aceptar (OK).", "Configurar mi Traccar", enlace(`config?${ajustes}`));
+        p2.querySelector("a").addEventListener("click", () => { llamarBuzon(d, "gps_aviso", { p_usuario: d.yo.usuario, p_firma: d.yo.firma, p_accion: "config_v2" }).catch(() => null); });
+        return p2; })(),
       paso(3, "Da los permisos", ios ? "Ubicación: Siempre, con Ubicación exacta. Notificaciones: Permitir."
         : "Ubicación: Permitir todo el tiempo, con ubicación precisa. Notificaciones: Permitir. Batería de Traccar: Sin restricciones.", null, null),
       paso(4, "Actívala", "Después se prende y se apaga sola en tu jornada.", "Activar Traccar", enlace("action/start")),
