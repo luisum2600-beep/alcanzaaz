@@ -6,7 +6,7 @@ const MiRuta = (() => {
   const CADA = 60000;                                    // se refresca cada minuto con la página abierta
   const FRESCO_MIN = 20;                                  // una posición de Traccar más vieja que esto no se dibuja como "ahora"
   const COLOR = { principal: "#F8C32C", alterno: "#8F8BC9" };
-  const ROTULO = { principal: "1 · Arrancas aquí", alterno: "2 · Si ya lo recorriste" };
+  const ROTULO = { principal: "1", alterno: "2" };
   const TRAZO = "#1F3A93";                                // recorrido de hoy (21.12.2026, Luis: "que se muestre el movimiento")
   const HUECO_MIN = 15, SALTO_M = 1000;                   // la línea se corta si no hubo señal 15 min o saltó más de 1 km
   const TESELAS = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}";
@@ -50,8 +50,8 @@ const MiRuta = (() => {
   // qué le decimos arriba del mapa
   function estadoTexto(r, nav) {
     const yo = nav || (r.yo && r.yo.hace_min <= FRESCO_MIN ? r.yo : null);
-    if (yo && yo.en === "principal") return ["ok", "Estás dentro de tu plano. ¡A tocar puertas!"];
-    if (yo && yo.en === "alterno") return ["ok", "Estás en tu plano alterno."];
+    if (yo && yo.en === "principal") return ["ok", "Estás en tu plano 1. ¡A tocar puertas!"];
+    if (yo && yo.en === "alterno") return ["ok", "Estás en tu plano 2."];
     if (yo && yo.a_principal_m !== undefined && yo.a_principal_m !== null) return ["lejos", "Estás a " + metros(yo.a_principal_m) + " de tu plano."];
     if (r.yo && r.yo.hora) return ["mal", "Tu ubicación no llega desde las " + r.yo.hora + ". Abre Traccar y actívala."];
     return ["mal", "Todavía no vemos tu ubicación. Activa Traccar o toca \"Mostrarme en el mapa\"."];
@@ -315,10 +315,10 @@ const MiRuta = (() => {
     const caja = el("div", "mr-mapa");
     marco.append(caja, estado);
     const acciones = el("div", "mr-acciones");
-    const ir = el("a", "mr-ir", "Cómo llegar a mi plano"); ir.href = rumbo(pr.centro); ir.target = "_blank"; ir.rel = "noopener";
+    const ir = el("a", "mr-ir", "Cómo llegar al plano 1"); ir.href = rumbo(pr.centro); ir.target = "_blank"; ir.rel = "noopener";
     const yoBtn = el("button", "mr-btn", "Mostrarme en el mapa"); yoBtn.type = "button";
     acciones.append(ir, yoBtn);
-    if (al) { const a2 = el("a", "mr-btn", "Cómo llegar al alterno"); a2.href = rumbo(al.centro); a2.target = "_blank"; a2.rel = "noopener"; acciones.append(a2); }
+    if (al) { const a2 = el("a", "mr-btn", "Cómo llegar al plano 2"); a2.href = rumbo(al.centro); a2.target = "_blank"; a2.rel = "noopener"; acciones.append(a2); }
     const hoy = el("div");
     const aviso = el("div", "mr-aviso");
     const leyenda = el("div", "mr-leyenda");
