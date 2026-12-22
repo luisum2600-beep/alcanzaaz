@@ -58,7 +58,7 @@ function aB64(u8) { return btoa(String.fromCharCode(...u8)); }
 const GUARDADO = "alcanzaaz_sesion";
 function leerSesion() { try { return JSON.parse(localStorage.getItem(GUARDADO)); } catch (e) { return null; } }
 function guardarSesion(s) { try { localStorage.setItem(GUARDADO, JSON.stringify(s)); } catch (e) { /* sin almacenamiento: se pide cada vez */ } }
-function salir() { if (typeof MiRuta !== "undefined") MiRuta.salir(); try { localStorage.removeItem(GUARDADO); } catch (e) { /* nada que borrar */ } lado.replaceChildren(); document.getElementById("salir").hidden = true; llaveActual = null; document.body.classList.remove("en-tablero"); const bt = document.getElementById("btn-tablero"); if (bt) bt.remove(); const bm = document.getElementById("btn-mapa"); if (bm) bm.remove(); document.body.classList.remove("en-mapa"); const ac = document.getElementById("actualizado"); if (ac) ac.remove(); const bz = document.getElementById("buzon-btn"); if (bz) bz.remove(); panelCache = null; convocatoriaCache = null; const im = document.getElementById("inv-modal"); if (im) im.remove(); login(); }
+function salir() { if (typeof MiRuta !== "undefined") MiRuta.salir(); if (typeof Acelerador !== "undefined") Acelerador.salir(); try { localStorage.removeItem(GUARDADO); } catch (e) { /* nada que borrar */ } lado.replaceChildren(); document.getElementById("salir").hidden = true; llaveActual = null; document.body.classList.remove("en-tablero"); const bt = document.getElementById("btn-tablero"); if (bt) bt.remove(); const bm = document.getElementById("btn-mapa"); if (bm) bm.remove(); document.body.classList.remove("en-mapa"); const ac = document.getElementById("actualizado"); if (ac) ac.remove(); const bz = document.getElementById("buzon-btn"); if (bz) bz.remove(); panelCache = null; convocatoriaCache = null; const im = document.getElementById("inv-modal"); if (im) im.remove(); login(); }
 
 // la llave sale del usuario y la clave; el archivo se llama con su SHA-256 (igual que el script que publica)
 async function llaveDe(usuario, clave) {
@@ -755,7 +755,11 @@ function mostrar(d, ops) {
   botonBuzon(d);
   botonTablero(d);
   if (d.tipo === "vendedor") vistaVendedor(d); else vistaEquipo(d);
-  if (d.tipo === "vendedor" && typeof MiRuta !== "undefined") MiRuta.montar(d);
+  if (d.tipo === "vendedor" && typeof MiRuta !== "undefined") {
+    // los 30 del acelerador (22.12.2026) ven sus 3 planos del acelerador en lugar de la ruta de la semana
+    const conAcelerador = typeof Acelerador !== "undefined" ? Acelerador.montar(d).catch(() => false) : Promise.resolve(false);
+    conAcelerador.then((ok) => { if (ok) MiRuta.ventana(d); else MiRuta.montar(d); });
+  }
   const nivel = d.tipo === "vendedor" ? d.vendedor.nivel : null;
   // en el celular: dos botones que abren la oferta y los niveles; en la computadora van en la columna derecha
   const botones = el("div", "botones-info ancha");

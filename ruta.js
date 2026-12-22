@@ -388,5 +388,10 @@ const MiRuta = (() => {
     app.insertBefore(b, jug ? jug.nextSibling : app.firstChild);
   }
   function salir() { Ventana.cerrar(); clearInterval(reloj); if (vigia !== null && navigator.geolocation) navigator.geolocation.clearWatch(vigia); vigia = null; }
-  return { montar, salir };
+  // a los del acelerador no se les dibuja la ruta de la semana, pero igual se les avisa si su Traccar no está llegando
+  async function ventana(d) {
+    const r = await llamarBuzon(d, "gps_mi_ruta", { p_usuario: d.yo.usuario, p_firma: d.yo.firma }).catch(() => null);
+    if (r) try { Ventana.revisar(d, r); } catch (e) { /* la ventana nunca debe tumbar la página */ }
+  }
+  return { montar, salir, ventana, cargarMapa };
 })();
