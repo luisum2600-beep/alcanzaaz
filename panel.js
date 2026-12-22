@@ -15,6 +15,8 @@
                    ["planes", "Planes", "personas", "Planes"],
                    // el seguimiento del acelerador solo aparece si el paquete lo trae: hoy, solo las cuentas de gerencia
                    ["bono", "Acelerador de los mejores", "rayo", "Acelerador"]];  // "Por instalar" sale del menú (09.12): ya está en Meta y en el Pulso
+  // ocultas del menú por ahora (Luis, 22.12.2026: "no me dicen nada"); el código sigue
+  const PAG_OCULTAS = new Set(["tiempo", "planes", "bono"]);
   const SEGS = [["canal", "Canal"], ["jefe", "Jefe"], ["sup", "Supervisor"], ["vend", "Vendedor"], ["distrito", "Distrito"], ["plan", "Plan"], ["origen", "Origen"], ["red", "Red"]];
   const SIN_SEG = new Set(["tiempo", "zona", "bono"]);
 
@@ -474,6 +476,7 @@
       const w = r.txt.length * (r.fuerte ? 7.2 : 6.4) + 4, cx0 = x(r.i);
       let elegido = null;
       for (const [dx, dy] of INTENTOS) {
+        if (Math.abs(dy) > (r.fuerte ? 30 : 17) || (!r.fuerte && dx)) continue;  // lejos del punto parece un número suelto (Luis, 22.12)
         const tx = cx0 + dx, ty = Math.max(P.t - 14, r.py + dy);
         if (ty > H - P.b - 4) continue;   // nunca por debajo del eje: ahí chocaría con los días
         const q = { x1: tx - w / 2, x2: tx + w / 2, y1: ty - 10, y2: ty + 3, tx, ty };
@@ -606,8 +609,9 @@
     const cols = [...prevs.slice(-3), mes], w = ventanaMes(true);
     const V = new Map();
     const tocar = f => { const k = f.dim.canal + "|" + f.dim.n;
-      if (!V.has(k)) V.set(k, { canal: f.dim.canal, n: f.dim.n, base: 0, vals: cols.map(() => 0) });
-      return V.get(k); };
+      if (!V.has(k)) V.set(k, { canal: f.dim.canal, n: f.dim.n, dim: f.dim, vm: f.vm, base: 0, vals: cols.map(() => 0) });
+      const v = V.get(k); if (f.vm > v.vm) { v.dim = f.dim; v.vm = f.vm; }
+      return v; };
     for (const f of X.filas) {
       if (f.e === 2 || !f.dim.n || !pasa(f.dim)) continue;
       if (f.vm === base) tocar(f).base++;
@@ -621,29 +625,44 @@
       return fila([{ t: nom, cls: "izq" }, { t: n0(l.length) },
         ...s.map((v, j) => ({ t: n0(v), cls: j === iAct ? "st" : "tenue" })),
         { t: sg(d), cls: d > 0 ? "ok" : d < 0 ? "mal" : "" }, s[iBase] >= 5 ? vcel(vr) : { t: "—" }], cls); };
+    const filas = [];
+    // cada fila se abre como las demás tablas (▸); Luis, 22.12.2026: "de ese decil 1 cuántos son por jefe, por super y vendedor"
+    const nodo = (nom, l, id, nivel, hijos, extra) => {
+      const ab = hijos && abierto(id), r = linea(nom, l, "");
+      r.celdas[0] = { ...r.celdas[0], nodo: { id, nivel, hijos, ab } };
+      r.cls = ((nivel ? "sub n" + nivel : "n0") + (ab ? " abierta" : "") + (extra ? " " + extra : "")).trim();
+      filas.push(r); return ab; };
+    const NIV = [x => x.dim.jefe || "Sin jefe", x => x.dim.sup || "Sin supervisor", x => x.n];
+    const abrir = (l, id, nivel, k) => {
+      const g = new Map();
+      for (const x of l) { const key = NIV[k](x); if (!g.has(key)) g.set(key, []); g.get(key).push(x); }
+      const items = [...g].sort((p, q) => suma(q[1])[iAct] - suma(p[1])[iAct] || String(p[0]).localeCompare(String(q[0])));
+      for (const [key, sub] of items) { const id2 = id + " › " + key, hijos = k < NIV.length - 1;
+        if (nodo(key, sub, id2, nivel, hijos)) abrir(sub, id2, nivel + 1, k + 1); }
+    };
     const trozos = (arr, k) => { const out = [], n = arr.length;
       for (let i = 0; i < k; i++) out.push(arr.slice(Math.floor(i * n / k), Math.floor((i + 1) * n / k)));
       return out; };
     const porCanal = new Map();
     for (const v of V.values()) { if (!porCanal.has(v.canal)) porCanal.set(v.canal, []); porCanal.get(v.canal).push(v); }
-    const filas = [];
     for (const canal of [...porCanal.keys()].sort((a, b) => X.B.orden_canales.indexOf(a) - X.B.orden_canales.indexOf(b))) {
-      const todos = porCanal.get(canal);
-      filas.push(linea(canal, todos, "n0 abierta"));
+      const todos = porCanal.get(canal), idC = "dec › " + canal;
+      if (!nodo(canal, todos, idC, 0, true)) continue;
       const conBase = todos.filter(x => x.base > 0).sort((a, b) => b.base - a.base || String(a.n).localeCompare(String(b.n)));
       if (conBase.length >= MIN_DECILES) {
         trozos(conBase, 10).forEach((g, i) => { if (!g.length) return;
-          filas.push(linea("D" + (i + 1) + (i === 0 ? " · los que más vendieron" : i === 9 ? " · los que menos vendieron" : ""), g, "sub n1")); });
-      } else for (const v of conBase) filas.push(linea(v.n, [v], "sub n1"));
-      const sin = todos.filter(x => x.base === 0);
-      if (sin.length) filas.push(linea("Sin venta en " + nomMes(base), sin, "sub n1 tenue"));
+          const nom = "D" + (i + 1) + (i === 0 ? " · los que más vendieron" : i === 9 ? " · los que menos vendieron" : ""), id = idC + " › D" + (i + 1);
+          if (nodo(nom, g, id, 1, true)) abrir(g, id, 2, 0); });
+      } else if (conBase.length) abrir(conBase, idC, 1, 0);
+      const sin = todos.filter(x => x.base === 0), idS = idC + " › sin";
+      if (sin.length && nodo("Sin venta en " + nomMes(base), sin, idS, 1, true, "tenue")) abrir(sin, idS, 2, 0);
     }
     filas.push(linea("Total", [...V.values()], "total"));
-    const cab = [[{ t: "Canal y decil de " + nomMes(base), cls: "izq" }, { t: "Vendedores" },
+    const cab = [[{ t: "Canal › decil de " + nomMes(base) + " › jefe › supervisor › vendedor", cls: "izq" }, { t: "Vendedores" },
       ...cols.map(m => ({ t: MESC[parte(m)[1]] })), { t: "Dif. vs " + MESC[parte(base)[1]].toLowerCase() }, { t: "Var." }]];
     return tarjeta("Cómo responden hoy los deciles de " + nomMes(base), tabla("n", cab, filas),
       "El decil sale de las ventas de " + nomMes(base) + " completo dentro de cada canal. Las columnas son el mismo tramo de días en cada mes. "
-      + "Los canales con menos de " + MIN_DECILES + " vendedores se abren vendedor por vendedor. Sin variación cuando el mes base tiene menos de 5 ventas.");
+      + "Cada decil se abre por jefe, supervisor y vendedor (el de su venta más reciente). Los canales con menos de " + MIN_DECILES + " vendedores no se parten en deciles: se abren directo por jefe. Sin variación cuando el mes base tiene menos de 5 ventas.");
   }
 
   function tablaGrupos(mes) {
@@ -892,7 +911,7 @@
     // por dónde viene el gap (Luis, 20.12.2026): quién no arranca, cómo responden los deciles, gente o productividad, y dónde
     const msRef = mesesPanel(X.B.meses_inst).filter(m => m <= mes).slice(-4);
     const cods = codigosPeriodo(mes, U, V, I, ult, conCuota, msRef);
-    for (const t of [tablaCeros(cods, mes), tablaDeciles(mes), tablaGrupos(mes), conCuota ? tablaGap(cods, mes, msRef) : null, tablaZonas(mes, msRef)]) if (t) cuerpo.append(t);
+    for (const t of [tablaCeros(cods, mes), tablaDeciles(mes), conCuota ? tablaGap(cods, mes, msRef) : null, tablaZonas(mes, msRef)]) if (t) cuerpo.append(t);
   }
 
   // ---------------------------------------------------------------- cuota por etapa
@@ -1066,9 +1085,18 @@
     A.fijarTotal(L);
     return A.proyectar(L, parteEsperada(mes === X.B.mes ? unidades() : [], et, null, mes, ct, A));
   }
+  // rótulo del bloque de avance: "Avance al cierre del 21.12", "Avance del 05.12 al 21.12" o, el día 1, "Avance al 01.12, 07:00"
+  function rotAvance(A, mes, ct, pre) {
+    if (!A.enMes) return pre === "Avance" ? "Avance del mes" : pre;
+    if (A.d1 > 1) return pre + " del " + ddmm(mes, A.d1) + " al " + ddmm(mes, A.dia);
+    return pre + (A.recorte ? " al cierre del " + ddmm(mes, A.dia) : " al " + ddmm(mes, A.dia) + ", " + hhmm(ct));
+  }
   function alturaMes(mes, ct, enMes) {
-    const dCorte = enMes ? ct.d : 0, recorte = enMes && S.d2 < dCorte;
-    const dia = recorte ? S.d2 : dCorte, parcial = enMes && !recorte && ct.h < 20;
+    // el avance llega hasta el último día cerrado (Luis, 22.12.2026): el día en curso no se muestra mientras avanza.
+    // El día 1 todavía no tiene día cerrado: ahí se muestra él mismo hasta la hora del corte.
+    const hoy = enMes ? ct.d : 0, abierto = enMes && ct.h < 20 && hoy > 1;
+    const dCorte = abierto ? hoy - 1 : hoy, porDias = enMes && S.d2 < dCorte, recorte = porDias || abierto;
+    const dia = porDias ? S.d2 : dCorte, parcial = enMes && !recorte && ct.h < 20;
     const d1 = S.d1 > 1 && (!enMes || S.d1 <= dia) ? S.d1 : 1;
     const nA = enMes ? nVenta(mes, 1, dia) : 0, nIni = d1 > 1 ? nVenta(mes, 1, d1 - 1) : 0;
     // día calendario (Luis, 09.12): "del 1 al 9" es del 1 al 9 en todos los meses, sin excluir domingos ni feriados
@@ -1082,7 +1110,7 @@
     const ini = () => d1;
     const altC = {}, altPC = {}, iniC = {};
     let fTot = null;
-    const o = { dia, diaP, d1, enMes, recorte, parcial, nA,
+    const o = { dia, diaP, d1, enMes, recorte, porDias, parcial, nA,
       repartir(e, f, L) {
         if (e.m === mes) {
           if (e.d <= (enMes ? diaP : 31)) L.P.push(f);
@@ -1139,7 +1167,7 @@
       const cel = (v, cls) => v === null ? { t: "—", cls: ("tenue " + (cls || "")).trim() } : { t: pc(v), cls: (med.tono(v) ? "pill " + med.tono(v) : "") + (cls ? " " + cls : "") };
       const nC = cerrados.length, rec = cerrados.slice().reverse(), mc = m => MESC[parte(m)[1]], mcl = m => mc(m).toLowerCase();
       const cab = [[{ t: nomCol(), cls: "izq", rows: 2 },
-        { t: "A la misma altura" + (enMes ? " · " + (d1 > 1 ? "del " + ddmm(mes, d1) + " al " : "") + ddmm(mes, dia) + (A.recorte ? "" : " " + hhmm(ct)) : ""), span: 2 * nC + 1, cls: "st" },
+        { t: rotAvance(A, mes, ct, "A la misma altura"), span: 2 * nC + 1, cls: "st" },
         { t: "Mes completo (meses cerrados)", span: nC, cls: "corte" }],
         [...cerrados.map(m => ({ t: mc(m) })), { t: mc(mes), cls: "st" }, ...rec.map(m => ({ t: "vs " + mcl(m) })),
         ...cerrados.map((m, i) => ({ t: mc(m), cls: i ? "" : "corte" }))]];
@@ -1190,7 +1218,7 @@
       const conCuotaE = true;  // misma forma en las tres etapas: la cuota es la de instaladas y en ventas y preventas sirve de referencia
       // primero todo el avance a la fecha (misma altura), luego todo el mes completo (meses cerrados, proyección y sus variaciones)
       const nC = cerrados.length, rec = cerrados.slice().reverse(), mc = m => MESC[parte(m)[1]], mcl = m => mc(m).toLowerCase();
-      const cab = [[{ t: nomCol(), cls: "izq", rows: 2 }, { t: "Avance a la fecha" + (enMes ? " · " + (d1 > 1 ? "del " + ddmm(mes, d1) + " al " : "") + ddmm(mes, dia) + (A.recorte ? "" : " " + hhmm(ct)) : ""), span: 2 * nC + 5, cls: "st" },
+      const cab = [[{ t: nomCol(), cls: "izq", rows: 2 }, { t: rotAvance(A, mes, ct, "Avance"), span: 2 * nC + 5, cls: "st" },
         { t: "Mes completo (meses cerrados y proyección)", span: 2 * nC + 3 + nS + (nS >= 2 ? 1 : 0), cls: "corte" }],
         [...cerrados.map(m => ({ t: mc(m) })), { t: mc(mes), cls: "st" },
         { t: "Objetivo" }, { t: "Dif." }, { t: "% cumpl." }, { t: "Var. vs obj." }, ...rec.map(m => ({ t: "vs " + mcl(m) })),
@@ -1219,7 +1247,7 @@
       const filas = jerarquia(listas, (k, sb, p) => linea(k, { ...bloque(sb, segOk ? cuotaEtapa(U, et, p) : 0, segOk ? (parteEsperada(U, et, p, mes, ct, A) ?? parteTot) : parteTot, segOk ? p : null), obj: segOk ? objHasta(U, et, p, mes, d1, dia, ct, A.recorte) : 0 }),
         (sb) => sb.A.length, segOk && conCuotaE ? U : []).concat([linea("Total", total, "total")]);
       cuerpoT.replaceChildren(tabla("n ajusta", cab, filas));
-      nota.textContent = (enMes ? (A.recorte ? "Avance hasta el fin del " + ddmm(mes, dia) + " (filtro de días). " : "Corte de " + { inst: "instaladas", vent: "ventas", pre: "preventas del SIG" }[et] + ": " + ddmm(mes, dia) + " " + hhmm(ct) + ". ") : "") +
+      nota.textContent = (enMes ? (A.recorte ? "Avance hasta el fin del " + ddmm(mes, dia) + (A.porDias ? " (filtro de días). " : " (último día cerrado; el día en curso no entra hasta cerrar). ") : "Corte de " + { inst: "instaladas", vent: "ventas", pre: "preventas del SIG" }[et] + ": " + ddmm(mes, dia) + " " + hhmm(ct) + ". ") : "") +
         "Cuota de la etapa: instaladas, la cargada; ventas, instaladas ÷ 0.9; preventas, ventas ÷ la tasa de preventa a venta de cada canal en los 3 meses cerrados (" +
           Object.entries(tasaPreVenta()).map(([k, v]) => k + " " + pc(v)).join(", ") + "; sin SIG, sin cuota de preventas). Objetivo a la fecha: lo que toca de esa cuota " + (d1 > 1 ? "del " + ddmm(mes, d1) + " " : "") + "hasta el " + ddmm(mes, dia) + " según el reparto diario (ver día a día). " +
         "Proyección: lo que va del mes" + (enMes ? " (del día 1 al " + ddmm(mes, A.diaP) + ", el último día cerrado; el día en curso no entra)" : "") + " ÷ la parte de la cuota que la curva del objetivo esperaba hasta ese día, fila por fila (la misma curva del cumplimiento, que conoce los feriados y domingos de este mes); sin cuota, por cuánto creció el mes desde esa altura en " + cerrados.map(mcl).join(", ") + ". " +
@@ -1662,7 +1690,7 @@
     const nC = cerrados.length, rec = cerrados.slice().reverse(), mc = m => MESC[parte(m)[1]], mcl = m => mc(m).toLowerCase();
     const totP = proyDe(raizA) || 1, nomEt = ET_Z.find(x => x[0] === et)[1].toLowerCase();
     const cab = [[{ t: "Departamento › provincia › distrito", cls: "izq", rows: 2 },
-      { t: "Avance a la fecha" + (enMes ? " · " + (d1 > 1 ? "del " + ddmm(mes, d1) + " al " : "") + ddmm(mes, dia) + (AM.recorte ? "" : " " + hhmm(ct)) : ""), span: 2 * nC + 1, cls: "st" },
+      { t: rotAvance(AM, mes, ct, "Avance"), span: 2 * nC + 1, cls: "st" },
       { t: "Mes completo (meses cerrados y " + (enMes ? "proyección" : "el mes") + ")", span: 2 * nC + 2, cls: "corte" }],
       [...cerrados.map(m => ({ t: mc(m) })), { t: mc(mes), cls: "st" }, ...rec.map(m => ({ t: "vs " + mcl(m) })),
         ...cerrados.map((m, i) => ({ t: mc(m), cls: i ? "" : "corte" })), { t: (enMes ? "Proy. " : "") + mcl(mes), cls: nC ? "st" : "st corte" },
@@ -1680,7 +1708,7 @@
     };
     recorrerZona(raizA, proyDe, linea);
     linea("Total", raizA, 0, "z › total", false, "total");
-    const nota = (enMes ? (AM.recorte ? "Avance hasta el fin del " + ddmm(mes, dia) + " (filtro de días). " : "Corte de " + nomEt + ": " + ddmm(mes, dia) + " " + hhmm(ct) + ". ") : "") +
+    const nota = (enMes ? (AM.recorte ? "Avance hasta el fin del " + ddmm(mes, dia) + (AM.porDias ? " (filtro de días). " : " (último día cerrado; el día en curso no entra hasta cerrar). ") : "Corte de " + nomEt + ": " + ddmm(mes, dia) + " " + hhmm(ct) + ". ") : "") +
       (enMes ? "Avance: los meses anteriores a la misma altura (del " + d1 + " al " + dia + " de cada mes, días calendario" + (!AM.recorte ? ", hasta la misma hora" : ", días completos") + "). " +
         "Proyección: lo que va del mes hasta el " + ddmm(mes, AM.diaP) + " (el último día cerrado; el día en curso no entra) ÷ la parte de la cuota que la curva del objetivo del total esperaba hasta ese día (la misma de Meta)." : "") +
       "Variación con 3 o más en el mes de comparación. Haz clic en el encabezado de una columna para ordenar. Respeta canal, jefe, supervisor, vendedor y el filtro de días (del … al …); no el de hora.";
@@ -3452,6 +3480,7 @@
     if (S.d2 > Math.max(...S.meses.map(diasMes))) S.d2 = Math.max(...S.meses.map(diasMes));
     pintarFiltros();
     for (const b of raiz.querySelectorAll(".pn-pag")) b.classList.toggle("on", b.dataset.p === S.pag);
+    if (PAG_OCULTAS.has(S.pag)) S.pag = "meta";
     const pag = PAGINAS.find(p => p[0] === S.pag);
     subtitulo.textContent = pag[1];
     cuerpo.replaceChildren();
@@ -3497,7 +3526,7 @@
     const logo = c("img", "pn-logo"); logo.src = "logo-alcanzaaz.png"; logo.alt = "AlcanZAAZ";
     const menu = c("div", "pn-menu");
     for (const [id, txt, ico, corto] of PAGINAS) {
-      if (id === "bono" && !(X && X.B && X.B.bono_grupo)) continue;
+      if (PAG_OCULTAS.has(id) || (id === "bono" && !(X && X.B && X.B.bono_grupo))) continue;
       const b = c("button", "pn-pag"); b.type = "button"; b.dataset.p = id; b.title = txt; b.append(icono(ico), c("span", null, corto || txt));
       b.addEventListener("click", () => { S.pag = id; pintar(); window.scrollTo({ top: 0 }); });
       menu.append(b);
