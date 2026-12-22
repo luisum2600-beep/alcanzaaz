@@ -514,7 +514,7 @@ function vistaEquipo(d) {
     filtroChip.addEventListener("click", () => pintar(actual));
     orden.addEventListener("change", () => pintar(actual, filtroActual));
     const opciones = (conJefes ? [["jefe", "Por jefe"]] : []).concat([["supervisor", "Por supervisor"], ["vendedor", "Por vendedor"]])
-      .concat(d.lector || d.equipo ? [["senal", "Ubicación ahora"], ["adherencia", "Adherencia"], ["traccar", "Traccar"], ["consultas", "Consultas"]] : [])
+      .concat(d.lector || d.equipo ? [["senal", "Ubicación por día"], ["adherencia", "Adherencia"], ["traccar", "Traccar"], ["consultas", "Consultas"]] : [])
       .concat(d.convocatoria ? [["convocatoria", "Convocatoria"]] : []);
     for (const [k, txt] of opciones) {
       const b = el("button", null, txt);
@@ -541,7 +541,7 @@ function vistaEquipo(d) {
       });
       pedir(false);
     };
-    for (const [k, txt] of [["vendedor", "Por vendedor"], ["senal", "Ubicación ahora"], ["adherencia", "Adherencia"], ["traccar", "Traccar"]]) {
+    for (const [k, txt] of [["vendedor", "Por vendedor"], ["senal", "Ubicación por día"], ["adherencia", "Adherencia"], ["traccar", "Traccar"]]) {
       const b = el("button", null, txt); b.type = "button"; b.dataset.k = k;
       b.addEventListener("click", () => pintarSup(k));
       pest.append(b);
@@ -1393,10 +1393,44 @@ function vistaSenal(d, p, alActualizar) {
   const caja = el("div", "adherencia senal");
   const top = el("div", "adh-top"), kpis = el("div", "kpis");
   const sinSenal = lista.filter(mal).length, okN = lista.length - sinSenal;
+
+  // Por día (22.12.2026, Luis): qué parte de la jornada (lunes a sábado, 08:00 a 19:30 = 690 min) mandó su ubicación
+  // cada vendedor; hoy, contra lo que va de la jornada. "Todo el día" = 80% o más. Los minutos salen de gps_adherencia (cob).
+  const JORNADA = 690, TODO_DIA = 0.8;
+  const pt = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/Lima", hour: "2-digit", minute: "2-digit",
+    hourCycle: "h23" }).formatToParts(ahora).map(x => [x.type, x.value]));
+  const vaHoy = Math.max(0, Math.min(JORNADA, (+pt.hour * 60 + +pt.minute) - 480));
+  const dias = [];
+  for (let t = new Date(hoy + "T12:00:00Z"); dias.length < 6; t = new Date(t.getTime() - 86400000)) {
+    const f = t.toISOString().slice(0, 10);
+    if (t.getUTCDay() !== 0) dias.unshift(f);
+  }
+  const base = dia => dia === hoy ? vaHoy : JORNADA;
+  const minDe = (x, dia) => +(((x.e.info.cob || {})[dia]) || 0);
+  const parteDe = (x, dia) => base(dia) ? Math.min(1, minDe(x, dia) / base(dia)) : null;
+  const claseParte = r => r === null ? "tenue" : r >= TODO_DIA ? "ok" : r >= 0.5 ? "medio" : "mal";
+  const horas = m => (m / 60).toFixed(1).replace(".0", "") + " h";
+  const ayer = dias[dias.length - 1] === hoy ? dias[dias.length - 2] : dias[dias.length - 1];
+  const todoDia = (xs, dia) => xs.filter(x => (parteDe(x, dia) || 0) >= TODO_DIA).length;
+  const promedio = (xs, dia) => xs.length ? xs.reduce((s, x) => s + (parteDe(x, dia) || 0), 0) / xs.length : 0;
+  const fmtDia = f => ["Do", "Lu", "Ma", "Mi", "Ju", "Vi", "Sá"][new Date(f + "T12:00:00Z").getUTCDay()] + " " + f.slice(8, 10) + "." + f.slice(5, 7);
+  const celdaVend = (x, dia) => {
+    const r = parteDe(x, dia), m = minDe(x, dia);
+    const c = td(r === null ? "·" : m ? pct(r) : "✗", "c dia " + (m ? claseParte(r) : r === null ? "tenue" : "mal"));
+    if (r !== null) c.title = horas(m) + " con señal de " + horas(base(dia)) + (dia === hoy ? " que van de la jornada" : " de jornada");
+    return c;
+  };
+  const celdaGrupo = (xs, dia) => {
+    if (base(dia) === 0) return td("·", "c dia tenue");
+    const r = promedio(xs, dia), c = td(pct(r), "c dia " + claseParte(r));
+    c.title = todoDia(xs, dia) + " de " + xs.length + " mandaron todo " + (dia === hoy ? "lo que va del día" : "el día") + " (80% o más)";
+    return c;
+  };
+
   const tarjetas = [["rayo", okN + " de " + lista.length, jornada ? "mandando su ubicación ahora" : "la mandaron hoy"],
     ["ubicacion", String(sinSenal), jornada ? "sin señal ahora" : "no la mandaron hoy"],
-    ["sube", lista.filter(x => x.e.t && diaLima(x.e.t) === hoy).length + " de " + lista.length, "la mandaron hoy en algún momento"],
-    ["escudo", lista.filter(x => x.e.info.actualizo).length + " de " + lista.length, "ya actualizaron su Traccar"]];
+    ["sube", pct(promedio(lista, hoy)), "de la jornada con señal hoy, en promedio"],
+    ["escudo", todoDia(lista, ayer) + " de " + lista.length, "mandaron todo el día el " + fmtDia(ayer)]];
   for (const [ico, num, lbl] of tarjetas) {
     const k = el("div", "kpi"), ic = el("div", "kpi-ico"), tx = el("div");
     ic.append(icono(ico)); tx.append(el("b", null, num), el("span", null, lbl)); k.append(ic, tx); kpis.append(k);
@@ -1406,7 +1440,7 @@ function vistaSenal(d, p, alActualizar) {
   caja.append(top);
 
   const verTodos = el("label", "senal-todos"), chk = el("input");
-  chk.type = "checkbox"; verTodos.append(chk, document.createTextNode(" Ver también a los que sí están mandando"));
+  chk.type = "checkbox"; chk.checked = true; verTodos.append(chk, document.createTextNode(" Ver también a los que sí están mandando"));
   const estadoTxt = e => e.k === "corto" ? SENAL.corto.txt + horaLima(e.t)
     : e.k === "ok" ? "Mandando · hace " + Math.max(0, Math.round(e.min)) + " min"
     : e.k === "hoy" ? "Mandó hoy hasta las " + horaLima(e.t)
@@ -1426,14 +1460,14 @@ function vistaSenal(d, p, alActualizar) {
     if (!soloEquipo) nom.colSpan = 2;
     const est = td(estadoTxt(x.e), "c " + (mal(x) ? "mal" : "ok"));
     if (x.e.k === "hoyno" && x.e.t) est.title = "Última ubicación: " + fmtFecha(x.e.t.toISOString());
-    f.append(nom, est,
+    f.append(nom, est, ...dias.map(dia => celdaVend(x, dia)),
       td(queHacer(x), "tenue"), td(avisoTxt(x.e), "c tenue"));
     return f;
   };
   const filaGrupo = (nombre, xs, nivel, cls) => {
     const k = xs.filter(x => !mal(x)).length, f = el("tr", cls);
     f.append(sangria(td(el("b", null, nombre)), nivel), td(barra(k, xs.length)), td(xs.length - k ? (xs.length - k) + " sin señal" : "Todos mandando",
-      "c " + (xs.length - k ? "mal" : "ok")), td(""), td(""));
+      "c " + (xs.length - k ? "mal" : "ok")), ...dias.map(dia => celdaGrupo(xs, dia)), td(""), td(""));
     return f;
   };
   const porOrden = (a, b) => SENAL[a.e.k].orden - SENAL[b.e.k].orden || a.v.nombre.localeCompare(b.v.nombre);
@@ -1458,8 +1492,9 @@ function vistaSenal(d, p, alActualizar) {
     : "Fuera del horario de trabajo · lo que mandaron hoy";
   caja.append(el("h3", "adh-sub", (soloEquipo ? "Tu equipo · " : "Jefe › supervisor › vendedor · ") + titulo), verTodos,
     (() => { const w = el("div", "tab-scroll"); w.append(tablaSimple([[soloEquipo ? "Vendedor" : "Equipo"], ...(soloEquipo ? [] : [["Mandando ahora", "c"]]),
-      ["Ubicación", "c"], ["Qué hacer"], ["Aviso en la web", "c"]], filas)); return w; })());
-  caja.append(el("div", "nota", "Sin señal = más de 15 minutos sin mandar su ubicación. Se cuenta a los vendedores que aceptaron compartirla"
+      ["Ubicación ahora", "c"], ...dias.map(f => [fmtDia(f) + (f === hoy ? " (va)" : ""), "c"]), ["Qué hacer"], ["Aviso en la web", "c"]], filas)); return w; })());
+  caja.append(el("div", "nota", "Cada día: qué parte de la jornada (08:00 a 19:30) mandó su ubicación. Verde = todo el día (80% o más), amarillo = la mitad o más, rojo = menos de la mitad, ✗ = nada. Hoy se mide contra lo que va de la jornada. En jefes y supervisores, el promedio de su equipo (pasa el mouse para ver cuántos mandaron todo el día). "
+    + "Sin señal = más de 15 minutos sin mandar su ubicación. Se cuenta a los vendedores que aceptaron compartirla"
     + (noAcepto ? "; " + noAcepto + " no aceptaron y no se les pide nada" : "") + ". El sistema intenta prender Traccar cada 15 minutos; si se vuelve a cortar, casi siempre es la batería del celular. Lunes a sábado de 08:00 a 19:30, hora de Lima."));
   return caja;
 }
