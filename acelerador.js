@@ -122,6 +122,59 @@ const Acelerador = (() => {
     };
   }
 
+  const horaLima = (iso) => new Date(iso).toLocaleString("es-PE", { timeZone: "America/Lima", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).replace("/", ".").replace(",", " a las");
+
+  // Luis (23.12.2026): "una alerta que los mande a ver los planos, tipo esos botones flotantes". Encima del buzón; se esconde
+  // mientras el bloque está a la vista. Antes de aceptar invita a aceptar; después, lleva a los planos.
+  let flot = null, mirador = null, yaAcepto = false;
+  function quitarFlotante() {
+    if (mirador) { mirador.disconnect(); mirador = null; }
+    const viejo = document.getElementById("ac-flot"); if (viejo) viejo.remove();
+    flot = null;
+  }
+  function textoFlotante(ya) {
+    yaAcepto = ya;
+    if (!flot) return;
+    flot.classList.toggle("late", !ya);
+    flot.replaceChildren(icono("rayo"), el("span", null, ya ? "Ver mis 3 planos" : "¡Acepta tu acelerador!"));
+  }
+  function flotante(b) {
+    quitarFlotante();
+    flot = el("button", "ac-flot");
+    flot.id = "ac-flot"; flot.type = "button";
+    flot.setAttribute("aria-label", "Ir a mis 3 planos del acelerador");
+    flot.addEventListener("click", () => b.scrollIntoView({ behavior: "smooth", block: "start" }));
+    textoFlotante(yaAcepto);
+    document.body.append(flot);
+    if ("IntersectionObserver" in window) {
+      mirador = new IntersectionObserver(([e]) => { if (flot) flot.classList.toggle("oculto", e.isIntersecting); }, { threshold: 0.12 });
+      mirador.observe(b);
+    }
+  }
+
+  function aceptado(caja, iso) {
+    textoFlotante(true);
+    caja.className = "ac-acepta ok";
+    caja.replaceChildren(el("b", null, "¡Estás dentro del acelerador!"), el("span", null, "Aceptaste el " + horaLima(iso) + "."));
+  }
+
+  async function montarAcepto(d, caja) {
+    const ya = await llamarBuzon(d, "mi_acelerador_acepto", { p_usuario: d.yo.usuario, p_firma: d.yo.firma }).catch(() => null);
+    if (ya) { aceptado(caja, ya); return; }
+    const boton = el("button", "ac-acepto-btn", "Acepto, entro al acelerador");
+    boton.type = "button";
+    const aviso = el("span", "ac-acepta-aviso", "Toca para confirmar que participas.");
+    boton.addEventListener("click", async () => {
+      boton.disabled = true;
+      const hora = await llamarBuzon(d, "aceptar_acelerador", { p_usuario: d.yo.usuario, p_firma: d.yo.firma,
+        p_dispositivo: esCelular() ? "celular" : "computadora" }).catch(() => null);
+      if (hora) { aceptado(caja, hora); return; }
+      aviso.textContent = "No pudimos guardar tu respuesta. Revisa tu conexión e inténtalo otra vez.";
+      boton.disabled = false;
+    });
+    caja.replaceChildren(boton, aviso);
+  }
+
   function armar(d, r) {
     const a = d.acelerador;
     const b = bloque("ancha acelerador", "Acelerador de fin de año", "rayo");
@@ -143,7 +196,10 @@ const Acelerador = (() => {
     // Luis (22.12.2026): "el flyer debe decir que deben tener su Traccar encendido toda la jornada"
     const traccar = el("div", "ac-traccar");
     traccar.append(el("b", null, "Traccar encendido toda la jornada"), el("span", null, "El día con menos de 4 h de señal no suma."));
-    b.append(premios, yape, traccar, cabeza, marco, tarjetas(r.planos), cuerpo, reglas);
+    // Luis (23.12.2026): "¿podemos tener la traza de quiénes dieron OK al incentivo?". El botón queda hasta que acepta.
+    const acepta = el("div", "ac-acepta");
+    b.append(premios, yape, traccar, acepta, cabeza, marco, tarjetas(r.planos), cuerpo, reglas);
+    montarAcepto(d, acepta);
 
     let vista = null;
     const pintar = (res) => {
@@ -188,8 +244,9 @@ const Acelerador = (() => {
     const viejo = document.querySelector(".acelerador"); if (viejo) viejo.remove();
     const jug = app.querySelector(".jugador");
     app.insertBefore(b, jug ? jug.nextSibling : app.firstChild);
+    flotante(b);
     return true;
   }
-  function salir() { clearInterval(reloj); }
+  function salir() { clearInterval(reloj); quitarFlotante(); }
   return { montar, salir, valor };
 })();

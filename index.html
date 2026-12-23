@@ -1137,6 +1137,28 @@
   .ac-traccar { margin: 0 0 12px; border: 2px solid #F8C32C; border-radius: 12px; padding: 8px 12px; text-align: center; }
   .ac-traccar b { display: block; color: #F8C32C; font-size: 17px; font-weight: 800; }
   .ac-traccar span { display: block; font-size: 13px; color: var(--lavanda-cl); margin-top: 2px; }
+  .ac-acepta { margin: 0 0 12px; text-align: center; }
+  .ac-acepta:empty { display: none; }
+  .ac-acepto-btn { width: 100%; font: inherit; font-weight: 900; font-size: 17px; padding: 14px 16px; border: 0; border-radius: 14px;
+                   background: var(--amarillo); color: var(--noche); cursor: pointer; box-shadow: 0 0 0 4px rgba(248, 195, 44, .2); }
+  .ac-acepto-btn:disabled { opacity: .6; cursor: wait; }
+  .ac-acepta-aviso { display: block; font-size: 13px; color: var(--lavanda-cl); margin-top: 6px; }
+  .ac-acepta.ok { border: 2px solid #2BB673; border-radius: 12px; padding: 8px 12px; }
+  .ac-acepta.ok b { display: block; color: #3DDC84; font-size: 16px; font-weight: 800; }
+  .ac-acepta.ok span { display: block; font-size: 13px; color: var(--lavanda-cl); margin-top: 2px; }
+  .ac-flot { position: fixed; right: 18px; bottom: 80px; z-index: 5; display: flex; align-items: center; gap: 8px; font: inherit; font-weight: 900;
+             font-size: 15px; padding: 12px 18px; border: 0; border-radius: 999px; cursor: pointer; background: #2BB673; color: #fff;
+             box-shadow: 0 10px 30px rgba(0, 0, 0, .35), 0 0 0 4px rgba(43, 182, 115, .25); transition: opacity .2s ease, transform .2s ease; }
+  .ac-flot svg, .ac-flot .ico { width: 20px; height: 20px; fill: #F8C32C; flex: none; }
+  .ac-flot:hover { transform: translateY(-2px); }
+  .ac-flot:focus-visible { outline: 3px solid var(--blanco); outline-offset: 2px; }
+  .ac-flot.oculto { opacity: 0; transform: translateY(12px); pointer-events: none; }
+  .ac-flot.late { animation: ac-late 1.6s ease-in-out infinite; }
+  @keyframes ac-late { 0%, 100% { box-shadow: 0 10px 30px rgba(0, 0, 0, .35), 0 0 0 4px rgba(43, 182, 115, .25); }
+                       50% { box-shadow: 0 10px 30px rgba(0, 0, 0, .35), 0 0 0 12px rgba(43, 182, 115, 0); } }
+  @media (prefers-reduced-motion: reduce) { .ac-flot.late { animation: none; } }
+  body.en-login .ac-flot, body.en-tablero .ac-flot { display: none; }
+  .ac-equipo td.ac-si { color: #2BB673; font-weight: 800; white-space: nowrap; }
   .ac-fechas { display: block; margin-top: 4px; color: #F8C32C; font-weight: 800; }
   .ac-pronto { display: flex; gap: 10px; align-items: flex-start; background: rgba(255, 255, 255, .07); border-left: 5px solid var(--amarillo);
                border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; font-size: 14px; font-weight: 700; color: var(--blanco); }
@@ -1242,9 +1264,9 @@
   <div class="der"><button id="salir" class="salir-top" hidden>Salir</button></div>
 </header>
 <div class="marco"><main id="app"><div class="vacio">Cargando tu partida…</div></main><aside id="lado"></aside></div>
-<script src="app.js?v=e7a34cadfb" defer></script>
+<script src="app.js?v=723d33c3da" defer></script>
 <script src="ruta.js?v=36123d16d5" defer></script>
-<script src="acelerador.js?v=76b505b0ab" defer></script>
+<script src="acelerador.js?v=970f7de76e" defer></script>
 <script src="panel.js?v=39a0c33e49" defer></script>
 </body>
 </html>

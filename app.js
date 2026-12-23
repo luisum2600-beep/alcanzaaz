@@ -1248,12 +1248,30 @@ function nombreAc(n) {
   return no ? tit(no.split(/\s+/)[0] + " " + ap) : tit(ap || "");
 }
 
+// quién tocó "Acepto, entro al acelerador" (gps.acelerador_acepto): gerencia con su token, jefes y supervisores con su lista firmada
+async function marcarAceptos(d, celdas, total) {
+  const r = d.lector ? await llamarBuzon(d, "leer_acelerador_acepto", { p_token: d.lector }).catch(() => null)
+    : d.equipo ? await llamarBuzon(d, "leer_acelerador_acepto", { p_usuarios: d.equipo.usuarios, p_firma: d.equipo.firma }).catch(() => null) : null;
+  if (!r) { for (const [, c] of celdas) { c.textContent = "—"; } return; }
+  let n = 0;
+  for (const [u, c] of celdas) {
+    const x = u ? r[String(u).replace(/^0+/, "")] : null;
+    if (x) {
+      n++;
+      const t = new Date(x.creado).toLocaleString("es-PE", { timeZone: "America/Lima", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
+      c.className = "c ac-si"; c.textContent = "Sí · " + t.replace("/", ".").replace(",", "");
+    } else { c.className = "c tenue"; c.textContent = "Aún no"; }
+  }
+  total.textContent = n + " de " + celdas.length;
+}
+
 function bloqueAceleradorEquipo(d) {
   const b = d.acelerador_equipo;
   if (!b || !b.vendedores || !b.vendedores.length) return null;
   const caja = bloque("ancha bono-equipo ac-equipo", "Acelerador de fin de año", "rayo");
   const vs = b.vendedores;
   const conSup = vs.some(v => v.supervisor !== vs[0].supervisor);
+  const celdasOk = [];
   const filas = vs.map(v => {
     const f = el("tr");
     const ps = el("div", "ac-eq-planos");
@@ -1266,17 +1284,22 @@ function bloqueAceleradorEquipo(d) {
       ps.append(a);
     });
     if (!(v.planos || []).length) ps.append(el("span", "tenue", "sin planos"));
-    f.append(td(nombreAc(v.nombre)), ...(conSup ? [td(v.supervisor, "tenue")] : []), td(ps),
+    const okCelda = td("…", "c tenue");
+    celdasOk.push([v.usuario, okCelda]);
+    f.append(td(nombreAc(v.nombre)), ...(conSup ? [td(v.supervisor, "tenue")] : []), td(ps), okCelda,
       td(v.instaladas || "—", "c"), td(v.hasta ? "hasta " + soles(v.hasta) : "—", "c" + (v.hasta ? " fuerte" : "")));
     return f;
   });
   const tot = el("tr", "total");
   const inst = vs.reduce((s, v) => s + (v.instaladas || 0), 0), hasta = vs.reduce((s, v) => s + (v.hasta || 0), 0);
-  tot.append(td("Total · " + vs.length + (vs.length === 1 ? " vendedor" : " vendedores")), ...(conSup ? [td("")] : []), td(""),
+  const okTot = td("", "c");
+  tot.append(td("Total · " + vs.length + (vs.length === 1 ? " vendedor" : " vendedores")), ...(conSup ? [td("")] : []), td(""), okTot,
     td(inst || "—", "c"), td(hasta ? "hasta " + soles(hasta) : "—", "c fuerte"));
   filas.push(tot);
+  // Luis (23.12.2026): "¿podemos tener la traza de quiénes dieron OK al incentivo?". Se llena al llegar la respuesta.
+  marcarAceptos(d, celdasOk, okTot);
   const w = el("div", "tab-scroll");
-  w.append(tablaSimple([["Vendedor"], ...(conSup ? [["Supervisor"]] : []), ["Sus 3 planos"], ["Instaladas en sus planos", "c"], ["Lleva", "c"]], filas));
+  w.append(tablaSimple([["Vendedor"], ...(conSup ? [["Supervisor"]] : []), ["Sus 3 planos"], ["Aceptó", "c"], ["Instaladas en sus planos", "c"], ["Lleva", "c"]], filas));
   caja.append(el("div", "nota", "Del " + b.desde + " al " + b.hasta + ". Cada uno tiene 3 planos nuevos para él, cerca de donde ya vende. " +
     "Paga S/ 20 (500 Mbps) o S/ 40 (1000 Mbps o más) por instalada en sus planos (solo ventas programadas desde el " + b.desde + "), por Yape al cierre del día, si tuvo su Traccar " +
     "encendido toda la jornada. Toca un plano para verlo en el mapa."), w);
