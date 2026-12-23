@@ -1278,7 +1278,7 @@ function bloqueAceleradorEquipo(d) {
   const w = el("div", "tab-scroll");
   w.append(tablaSimple([["Vendedor"], ...(conSup ? [["Supervisor"]] : []), ["Sus 3 planos"], ["Instaladas en sus planos", "c"], ["Lleva", "c"]], filas));
   caja.append(el("div", "nota", "Del " + b.desde + " al " + b.hasta + ". Cada uno tiene 3 planos nuevos para él, cerca de donde ya vende. " +
-    "Paga S/ 20 (500 Mbps) o S/ 40 (1000 Mbps o más) por instalada en sus planos, por Yape al cierre del día, si tuvo su Traccar " +
+    "Paga S/ 20 (500 Mbps) o S/ 40 (1000 Mbps o más) por instalada en sus planos (solo ventas programadas desde el " + b.desde + "), por Yape al cierre del día, si tuvo su Traccar " +
     "encendido toda la jornada. Toca un plano para verlo en el mapa."), w);
   return caja;
 }

@@ -138,7 +138,7 @@ const Acelerador = (() => {
     // Luis (22.12.2026): el pago por Yape el mismo día es lo que vende esta mecánica: va grande, arriba
     const yape = el("div", "ac-yape");
     yape.append(el("b", null, "Te pagamos por Yape"), el("span", null, "a tu número, al cierre de cada día"), el("span", null, "por tus instaladas"));
-    const reglas = el("p", "ac-reglas", "Si el cliente no sigue activo al mes 2, se revierte. Los planes de 300 Mbps o menos no suman. "
+    const reglas = el("p", "ac-reglas", "Suman las ventas programadas desde el " + ddmm(r.desde) + " que se instalen hasta el " + ddmm(r.hasta) + ". Si el cliente no sigue activo al mes 2, se revierte. Los planes de 300 Mbps o menos no suman. "
       + "Es adicional a tu comisión.");
     // Luis (22.12.2026): "el flyer debe decir que deben tener su Traccar encendido toda la jornada"
     const traccar = el("div", "ac-traccar");
@@ -150,7 +150,9 @@ const Acelerador = (() => {
       // antes del día de arranque (Luis, 22.12.2026: "se desbloquea mañana; hoy solo los mapas"): planos sí, plata no
       if (res.hoy < res.desde) {
         const v = el("div", "ac-pronto");
-        v.append(icono("candado"), el("span", null, "Se activa el " + ddmm(res.desde) + ". Desde ese día, lo que instales en estos planos suma. Hoy ve conociéndolos."));
+        // Luis (22.12.2026): "debe estar claro en el candado que las instaladas se consideran desde ventas programadas desde mañana"
+        v.append(icono("candado"), el("span", null, "Se activa el " + ddmm(res.desde) + ". Solo suman las ventas que programes desde el " + ddmm(res.desde) +
+          " en estos planos, cuando se instalen. Lo que vendiste antes no suma, aunque se instale después. Hoy ve conociéndolos."));
         cabeza.replaceChildren(v);
         cuerpo.replaceChildren();
       } else {
