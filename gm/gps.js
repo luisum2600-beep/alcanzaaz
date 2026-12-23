@@ -105,8 +105,14 @@
     if (st.recorridos === null) { caja.append(el("div", "cm-nota", "Cargando…")); return; }
     if (st.recorridos === "error") { caja.append(el("div", "cm-nota", "No se pudieron leer los recorridos; se reintenta solo.")); return; }
     if (!st.recorridos.length) { caja.append(el("div", "cm-nota", "Nadie tiene recorrido guardado ese día.")); return; }
-    caja.append(el("div", "cm-nota", `${st.recorridos.length} con recorrido · de más a menos km · clic para dibujarlo`));
-    for (const x of st.recorridos) {
+    // el buscador de vendedor también filtra esta lista (Luis, 23.12.2026), sin tildes ni mayúsculas
+    const sinTilde = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const q = sinTilde((st.q || "").trim());
+    const lista = q ? st.recorridos.filter((x) => sinTilde(x.nombre).includes(q) || String(x.dni || "").includes(q)) : st.recorridos;
+    if (!lista.length) { caja.append(el("div", "cm-nota", `Nadie con recorrido ese día coincide con "${st.q.trim()}".`)); return; }
+    caja.append(el("div", "cm-nota", q ? `${lista.length} de ${st.recorridos.length} con recorrido · clic para dibujarlo`
+      : `${st.recorridos.length} con recorrido · de más a menos km · clic para dibujarlo`));
+    for (const x of lista) {
       const b = el("button", "gps-rec"); b.type = "button";
       b.setAttribute("aria-pressed", String(st.rutaId === x.id));
       b.append(el("b", null, x.nombre),
@@ -181,7 +187,7 @@
     }
     s.append(ch);
     const q = el("input", "gps-buscar"); q.type = "search"; q.placeholder = "Buscar vendedor por nombre o DNI";
-    q.addEventListener("input", () => { st.q = q.value; pintar(); });
+    q.addEventListener("input", () => { st.q = q.value; pintar(); pintarRecorridos(); });
     q.addEventListener("keydown", (e) => {
       if (e.key !== "Enter") return;
       const x = filtrados()[0];

@@ -84,7 +84,13 @@
     seg === "distrito" ? f.d : seg === "plan" ? f.t : seg === "origen" ? f.o : f.red;
   const llaveU = (u, seg) => seg === "canal" ? u.canal : seg === "jefe" ? u.jefe : seg === "sup" ? u.sup : seg === "vend" ? u.n : null;
   const nomSeg = () => SEGS.find(s => s[0] === S.seg)[1];
-  const okHora = min => S.hora >= 24 || min <= S.hora * 60;
+  // filtro Hora (Luis, 23.12.2026): horas reales con casillas; vacío = todas. Cuenta lo registrado dentro de esas horas (10:00 = 10:00 a 10:59)
+  const okHora = min => !S.horas.length || S.horas.includes(Math.min(23, Math.floor(min / 60)));
+  const pad2 = h => String(h).padStart(2, "0");
+  const horasTxt = () => { const h = S.horas.slice().sort((a, b) => a - b), tramos = [];
+    for (const x of h) { const t = tramos[tramos.length - 1]; if (t && t[1] === x - 1) t[1] = x; else tramos.push([x, x]); }
+    const tt = tramos.map(([a, b]) => "de " + pad2(a) + ":00 a " + pad2(b) + ":59");
+    return tt.length <= 1 ? tt.join("") : tt.slice(0, -1).join(", ") + " y " + tt[tt.length - 1]; };
   const okW = w => S.dows.length === 7 || S.dows.includes(w);
   const ventas = (mes = S.mes, a = S.d1, b = S.d2) => X.filas.filter(f => f.e !== 2 && f.vm === mes && f.vd >= a && f.vd <= b && okDia(f.vm, f.vd) && okHora(f.vmin) && okW(f.vw) && pasa(f.dim));
   const insts = (mes = S.mes, a = S.d1, b = S.d2) => X.filas.filter(f => f.e === 0 && f.im === mes && f.idd >= a && f.idd <= b && okDia(f.im, f.idd) && okHora(f.imin) && okW(f.iw) && pasa(f.dim));
@@ -261,7 +267,7 @@
     const p = [S.pag === "pulso" && S.fechaPulso ? "Fecha " + S.fechaPulso.slice(8, 10) + "." + S.fechaPulso.slice(5, 7) : S.meses.map(nombreMes).join(", ")];
     if (S.diasSel.length) p.push(S.diasSel.length <= 6 ? S.diasSel.map(k => k.slice(8, 10) + "." + k.slice(5, 7)).join(" ") : S.diasSel.length + " días");
     if (S.dows.length < 7) p.push(S.dows.map(w => DS[w]).join(" "));
-    if (S.hora < 24) p.push("hasta las " + String(S.hora).padStart(2, "0") + ":00");
+    if (S.horas.length) p.push(horasTxt());
     for (const v of [S.canal, S.jefe, S.sup, S.vend]) if (v.length) p.push(v.length <= 3 ? v.join(", ") : v.length + " seleccionados");
     return p.join(" · ");
   }
@@ -1863,7 +1869,8 @@
     for (const tipo of [...(X.cp && X.pre.length ? ["P"] : []), "V", "I"]) {
       const esP = tipo === "P", esV = tipo !== "I", src = esP ? X.pre : X.filas;
       const a = altura(esV, esP, true), k = a.k, D = a.dia, ev = esP ? (f => ({ m: f.vm, d: f.vd, min: f.vmin })) : evento(esV);
-      const lim = S.hora < 24 ? S.hora * 60 : a.lim, hTxt = S.hora < 24 ? pad(S.hora) + ":00" : hhmm(a.corte);
+      const lim = a.lim, hTxt = hhmm(a.corte), enLim = min => min <= lim && okHora(min);
+      const hFrase = S.horas.length ? horasTxt() + (lim < 1439 ? " (al corte de las " + hTxt + ")" : "") : "hasta las " + hTxt;
       const [ka, da] = diaAnterior(k, D), wd = dow(k, D);
       if (FER.has(k + "-" + pad(D))) fer = ddmm(k, D);
       const comps = (esP ? X.mesesPre : esV ? X.B.meses_venta : X.B.meses_inst).filter(m => m < k && S.meses.includes(m)).reverse().slice(0, 3);  // los 3 meses anteriores, igual en las tres etapas
@@ -1883,7 +1890,7 @@
         if (e.m === k && e.d === D) key = "H"; else if (e.m === ka && e.d === da) key = "A";
         else comps.forEach((m, i) => { if (e.m === m && setC[i].has(e.d)) key = "C" + i; });
         if (!key) continue;
-        full[key].push(f); if (e.min <= lim) listas[key].push(f);
+        full[key].push(f); if (enLim(e.min)) listas[key].push(f);
       }
       for (const f of src) {
         if (!pasa(f.dim)) continue;
@@ -1891,7 +1898,7 @@
       }
       const conCuota = !esV && !esP && k === X.B.mes;
       let share = 1;
-      if (conCuota && comps.length) { let t = 0, h = 0; for (const f of src) { const e = ev(f); if (!e || e.m !== comps[0]) continue; t++; if (e.min <= lim) h++; } share = t ? h / t : 1; }
+      if (conCuota && comps.length) { let t = 0, h = 0; for (const f of src) { const e = ev(f); if (!e || e.m !== comps[0]) continue; t++; if (enLim(e.min)) h++; } share = t ? h / t : 1; }
       const U = conCuota ? unidades() : [], nMes = nVenta(k, 1, diasMes(k));
       const objDe = path => objEtapa(U, "inst", path, k, D, D) * share;  // mismo reparto diario que Meta (feriado y domingo: 0)
       const nivel0 = [];
@@ -1946,15 +1953,15 @@
       const proms = comps.map((m, i) => diasC[i].length ? ent(listas["C" + i].length / diasC[i].length) : null);
       kp.append(kpi(nom + " del " + ddmm(k, D), n0(H), txtAy + " " + n0(AY) + (comps.length ? " · " + DLP[wd] + " de " + MESL[parte(comps[0])[1]] + " " + n0r(proms[0]) : ""),
         clsVar(comps.length ? varP(H, proms[0]) : varP(H, AY))));
-      const l1 = [nom + " del " + DL[wd] + " " + ddmm(k, D) + " hasta las " + hTxt + ": ", { b: n0(H) }, ". " + txtAy + " a esa hora: " + n0(AY) + " (", { b: sg(H - AY), cls: H > AY ? "ok" : H < AY ? "mal" : "" }, ")"];
+      const l1 = [nom + " del " + DL[wd] + " " + ddmm(k, D) + " " + hFrase + ": ", { b: n0(H) }, ". " + txtAy + " a esa hora: " + n0(AY) + " (", { b: sg(H - AY), cls: H > AY ? "ok" : H < AY ? "mal" : "" }, ")"];
       comps.forEach((m, i) => { l1.push("; los " + DLP[wd] + " de " + MESL[parte(m)[1]] + " iban " + n0r(proms[i]) + " (", { b: flecha(varP(H, proms[i])), cls: clsVar(varP(H, proms[i])) }, ")"); });
       l1.push(".");
       leer.push(l1);
       if (conCuota && !ent(objDe(null))) leer.push(["Sin objetivo de instaladas el " + ddmm(k, D) + ": en el reparto de la cuota es día sin instalación (domingo o feriado)."]);
-      else if (conCuota) { const o = ent(objDe(null)); leer.push([(lim >= 1439 ? "Objetivo de instaladas del día: " + n0r(o) + " (la cuota repartida en días de venta). Se hizo el " : "Objetivo de instaladas a esta hora: " + n0r(o) + " (la cuota del día repartida según cómo se instala por hora). Vamos en "), { b: pc(o ? H / o : null), cls: tono(o ? H / o : null) }, "."]); }
+      else if (conCuota) { const o = ent(objDe(null)); leer.push([(S.horas.length ? "Objetivo de instaladas en esas horas: " + n0r(o) + " (la cuota del día repartida según cómo se instala por hora). Vamos en " : lim >= 1439 ? "Objetivo de instaladas del día: " + n0r(o) + " (la cuota repartida en días de venta). Se hizo el " : "Objetivo de instaladas a esta hora: " + n0r(o) + " (la cuota del día repartida según cómo se instala por hora). Vamos en "), { b: pc(o ? H / o : null), cls: tono(o ? H / o : null) }, "."]); }
       const mv = moverse(nivel0); if (mv) leer.push([nom + " por " + nomSeg().toLowerCase() + (comps.length ? " contra los " + DLP[wd] + " de " + MESL[parte(comps[0])[1]] : " contra ayer") + ". ", ...mv]);
       pila.append(tarjeta(nom + (S.fechaPulso ? " del " + ddmm(k, D) + " contra el día anterior" : " de hoy contra ayer") + " y el mismo día de meses anteriores", tabla(esP ? "p" : esV ? "v" : "i", cab, filasT),
-        (esP ? "Preventas: lo que entró al SIG para validarse, llegue o no a ser venta. " : "") + "Todo hasta la misma hora (" + hTxt + "). Promedio: los " + DLP[wd] + " de venta de cada mes. HC: padrón con cuota (CCI y Dealer: quien vendió en el mes). HC s/" + (esP ? "preventa" : esV ? "venta" : "inst.") + ": sin " + (esP ? "preventa" : esV ? "venta" : "instalación") + " el " + ddmm(k, D) + "; %: sobre el HC. +3 días: sin " + (esP ? "preventa" : esV ? "venta" : "instalación") + " del " + ddmm(kb, db) + " al " + ddmm(k, D) + " (3 días de venta y hoy; si vendió el domingo, cuenta)" + (conCuota ? "; objetivo a esta hora: cuota diaria por la parte del día que se instala hasta esa hora en " + MESL[parte(comps[0] || k)[1]] + "." : ".")));
+        (esP ? "Preventas: lo que entró al SIG para validarse, llegue o no a ser venta. " : "") + (S.horas.length ? "Solo lo registrado " + horasTxt() + ", también en los otros días." : "Todo hasta la misma hora (" + hTxt + ").") + " Promedio: los " + DLP[wd] + " de venta de cada mes. HC: padrón con cuota (CCI y Dealer: quien vendió en el mes). HC s/" + (esP ? "preventa" : esV ? "venta" : "inst.") + ": sin " + (esP ? "preventa" : esV ? "venta" : "instalación") + " el " + ddmm(k, D) + "; %: sobre el HC. +3 días: sin " + (esP ? "preventa" : esV ? "venta" : "instalación") + " del " + ddmm(kb, db) + " al " + ddmm(k, D) + " (3 días de venta y hoy; si vendió el domingo, cuenta)" + (conCuota ? "; objetivo a esta hora: cuota diaria por la parte del día que se instala hasta esa hora en " + MESL[parte(comps[0] || k)[1]] + "." : ".")));
       // la madrugada (antes de las 5 h) va junta en el primer punto, para que la suma cuadre con la tabla
       const H0 = 5, hh = Array.from({ length: 24 - H0 }, (_, i) => i + H0);
       const porHora = (l, n, hasta) => { const a = Array(24).fill(0); for (const f of l) a[Math.min(23, Math.floor(ev(f).min / 60))] += 1;
@@ -2011,7 +2018,7 @@
     for (const m of meses) { listas["A" + m] = []; listas["C" + m] = []; }
     for (const f of X.filas) {
       if (!pasa(f.dim)) continue;
-      const e = ev(f); if (!e || !L[e.m] || (S.hora < 24 && e.min > S.hora * 60) || !okW(esV ? f.vw : f.iw) || !okDia(e.m, e.d)) continue;
+      const e = ev(f); if (!e || !L[e.m] || !okHora(e.min) || !okW(esV ? f.vw : f.iw) || !okDia(e.m, e.d)) continue;
       listas["C" + e.m].push(f); if (antesDe(e, L[e.m])) listas["A" + e.m].push(f);
     }
     const nMes = nVenta(base, 1, diasMes(base));
@@ -2065,7 +2072,7 @@
     if (!esV) cuerpo.append(...ventaContraInstalacion());
     cuerpo.append(tarjeta(nom + " · comparación de meses" + (enCurso ? " a la misma altura" : ""), tabla(esV ? "v" : "i", cab, filasT),
       (enCurso ? "Misma altura: los primeros " + a.n + " días de venta de cada mes, a la misma hora del último día. Por día: promedio de los días completos. Proyección: ese ritmo por los días de venta que quedan." : "Meses completos.") +
-      (S.hora < 24 ? " Solo lo registrado hasta las " + pad(S.hora) + ":00 de cada día." : "") + (S.dows.length < 7 ? " Solo " + S.dows.map(w => DLP[w]).join(", ") + "." : "") +
+      (S.horas.length ? " Solo lo registrado " + horasTxt() + " de cada día." : "") + (S.dows.length < 7 ? " Solo " + S.dows.map(w => DLP[w]).join(", ") + "." : "") +
       (esV ? " Ventas sin anuladas, por fecha de venta. La cuota es la de instaladas: la venta debe superarla para cubrir lo que no se instala." : " Instaladas por fecha de instalación.")));
     // gráfico por día de los meses elegidos
     const et = Array.from({ length: 31 }, (_, i) => String(i + 1));
@@ -3373,9 +3380,9 @@
     // días con fecha (día y mes), agrupados por mes, hasta el corte
     const mesCorte = mk(X.cv.y, X.cv.m), opDias = [];
     for (const m of S.meses) { const tope = m === mesCorte ? X.cv.d : m > mesCorte ? 0 : diasMes(m); for (let d = 1; d <= tope; d++) opDias.push([m + "-" + pad(d), DS[dow(m, d)] + " " + ddmm(m, d), nombreMes(m)]); }
-    const horas = [[24, S.pag === "pulso" && !S.fechaPulso ? "Al corte (" + hhmm(X.cv) + ")" : "Día completo"], ...Array.from({ length: 16 }, (_, i) => [i + 7, "Hasta las " + String(i + 7).padStart(2, "0") + ":00"])];
+    const horas = Array.from({ length: 24 }, (_, i) => [i, pad2(i) + ":00 a " + pad2(i) + ":59"]);
     const reset = c("button", "pn-limpiar", "Limpiar"); reset.type = "button";
-    reset.addEventListener("click", () => { Object.assign(S, { canal: [], jefe: [], sup: [], vend: [], diasSel: [], rangoD: null, fechaPulso: null, hora: 24, dows: [0, 1, 2, 3, 4, 5, 6], multiAb: null }); pintar(); });
+    reset.addEventListener("click", () => { Object.assign(S, { canal: [], jefe: [], sup: [], vend: [], diasSel: [], rangoD: null, fechaPulso: null, horas: [], dows: [0, 1, 2, 3, 4, 5, 6], multiAb: null }); pintar(); });
     const lista = arr => arr.map(k => [k, k]);
     // el seguimiento del acelerador no obedece los filtros a propósito (el grupo es fijo y la comparación tiene que ser la
     // misma todos los días): se ocultan para que nadie los mueva esperando que cambie el cuadro
@@ -3389,7 +3396,7 @@
         : multi("dias", "Días", S.diasSel, opDias, v => { S.rangoD = null; S.diasSel = v.slice().sort(); pintar(); }),
       ...(S.pag === "pulso" ? [] : [multi("dows", "Día de la semana", S.dows.length === 7 ? [] : S.dows, [1, 2, 3, 4, 5, 6, 0].map(w => [w, cap(DL[w])]),
         v => { S.dows = v.length ? v : [0, 1, 2, 3, 4, 5, 6]; pintar(); })]),
-      select("Hora", S.hora, horas, null, v => { S.hora = +v; pintar(); }),
+      multi("horas", "Hora", S.horas, horas, v => { S.horas = v.slice().sort((a, b) => a - b); pintar(); }),
       multi("canal", "Canal", S.canal, lista(canales), v => { S.canal = v; pintar(); }),
       multi("jefe", "Jefe", S.jefe, lista(unicos(enC.map(d => d.jefe))), v => { S.jefe = v; pintar(); }),
       multi("sup", "Supervisor", S.sup, lista(unicos(enJ.map(d => d.sup))), v => { S.sup = v; pintar(); }),
@@ -3515,7 +3522,7 @@
     try { B = await cargar(); } catch (e) { B = null; }
     if (!B) { app.replaceChildren(c("div", "vacio", "No pudimos cargar el tablero. Intenta otra vez en un momento.")); return; }
     X = preparar(B);
-    S = { pag: "pulso", mes: B.mes, meses: [...new Set([...B.meses_venta, ...X.mesesPre])].sort(), hora: 24, dows: [0, 1, 2, 3, 4, 5, 6], d1: 1, d2: 31, diasSel: [], fechaPulso: null, canal: [], jefe: [], sup: [], vend: [], multiAb: null, mesAb: {}, seg: "canal", modo: "dia", mirada: "vent", vistaEmb: "rech", grT: null, vistaDia: "agrupado", abiertos: new Set(), cerrados: new Set(), todo: false };
+    S = { pag: "pulso", mes: B.mes, meses: [...new Set([...B.meses_venta, ...X.mesesPre])].sort(), horas: [], dows: [0, 1, 2, 3, 4, 5, 6], d1: 1, d2: 31, diasSel: [], fechaPulso: null, canal: [], jefe: [], sup: [], vend: [], multiAb: null, mesAb: {}, seg: "canal", modo: "dia", mirada: "vent", vistaEmb: "rech", grT: null, vistaDia: "agrupado", abiertos: new Set(), cerrados: new Set(), todo: false };
     raiz = c("div", "pn");
     if (!window.__pnMultiCerrar) {  // un clic fuera de la lista o Esc la cierra
       window.__pnMultiCerrar = true;

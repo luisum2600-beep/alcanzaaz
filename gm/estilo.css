@@ -353,3 +353,25 @@ body.gl.gl-ley-cerrada #leyenda { display: none; }
 @media (max-width: 760px) {
   .gl-franja { left: 60px; right: 10px; overflow-x: auto; flex-wrap: nowrap; }
 }
+
+/* Control del acelerador en la pestaña En campo (23.12.2026) */
+.acel-panel { margin: 14px 0 6px; padding: 12px 10px; border: 1px solid rgba(248, 195, 44, 0.45); border-radius: 10px; background: rgba(248, 195, 44, 0.06); }
+.acel-panel h3 { margin: 0 0 8px; color: #F8C32C; font-size: 14px; }
+.acel-panel .gps-fecha { margin: 8px 0; }
+.acel-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 8px 0 4px; }
+.acel-kpi { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; border-radius: 8px; cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, 0.12); border-top: 3px solid var(--c); background: rgba(255, 255, 255, 0.04); color: inherit; font: inherit; }
+.acel-kpi b { font-size: 20px; color: var(--c); }
+.acel-kpi span { font-size: 10px; text-align: center; line-height: 1.2; opacity: 0.85; }
+.acel-kpi[aria-pressed="true"] { background: rgba(255, 255, 255, 0.14); outline: 2px solid var(--c); }
+.acel-kpi:focus-visible, .acel-fila:focus-visible { outline: 2px solid #F8C32C; outline-offset: 2px; }
+.acel-dia { margin: 6px 0 8px; font-size: 12px; line-height: 1.4; }
+.acel-lista { max-height: 340px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-right: 2px; }
+.acel-fila { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; text-align: left; padding: 7px 8px; border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(255, 255, 255, 0.04); color: inherit; font: inherit; cursor: pointer; }
+.acel-fila:hover { background: rgba(255, 255, 255, 0.09); }
+.acel-fila[aria-pressed="true"] { border-color: #F8C32C; background: rgba(248, 195, 44, 0.14); }
+.acel-tit { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.acel-pto { width: 10px; height: 10px; border-radius: 50%; background: var(--c); flex: none; }
+.acel-ok { font-size: 10px; padding: 1px 6px; border-radius: 999px; background: rgba(34, 197, 94, 0.18); color: #22C55E; }
+.acel-planos-txt { opacity: 0.7; }
