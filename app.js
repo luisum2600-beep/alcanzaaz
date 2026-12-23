@@ -461,6 +461,8 @@ function vistaEquipo(d) {
   if (filaAv && bonoEq) filaAv.append(bonoEq);
   if (filaAv) nodos.push(filaAv); else if (avisoE) nodos.push(avisoE);
   if (!filaAv && bonoEq) nodos.push(bonoEq);
+  const acEq = bloqueAceleradorEquipo(d);
+  if (acEq) nodos.push(acEq);
   nodos.push(resumenEquipo(d));
 
   const tb = bloque("ancha tabla", "Tabla de posiciones", "trofeo");
@@ -1233,6 +1235,51 @@ function bloqueBonoEquipo(d) {
     ", cada venta instalada que pasa su meta personal paga " + soles(b.bono) + ", se paga en enero. Si el cliente no sigue activo al mes 3, se descuenta esa venta. " +
     "8 de cada 10 de sus ventas tienen que ser Fiberlux. No se suma al acelerador de siempre: cada venta se paga una sola vez."),
     tablaSimple([["Asesor"], ...(conSup ? [["Supervisor"]] : []), ["Su meta", "c"], ["Lleva", "c"], ["Sobre la meta", "c"], ["Ganado", "c"]], filas));
+  return caja;
+}
+
+// ------------------------------------------------------------------------------------- acelerador de fin de año (22.12.2026)
+// Supervisores, jefes y gerencia ven a quiénes mandamos al acelerador y a qué planos (Luis: "los jefes y los supers deben
+// poder ver qué vendedores estamos mandando"). Cada plano abre Google Maps. El monto es "hasta": cada instalada paga solo
+// si ese día el vendedor tuvo 4 h de señal, y eso lo ve él en su AlcanZAAZ.
+function nombreAc(n) {
+  const [ap, no] = String(n || "").split(",").map(x => x.trim());
+  const tit = x => x.toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase());
+  return no ? tit(no.split(/\s+/)[0] + " " + ap) : tit(ap || "");
+}
+
+function bloqueAceleradorEquipo(d) {
+  const b = d.acelerador_equipo;
+  if (!b || !b.vendedores || !b.vendedores.length) return null;
+  const caja = bloque("ancha bono-equipo ac-equipo", "Acelerador de fin de año", "rayo");
+  const vs = b.vendedores;
+  const conSup = vs.some(v => v.supervisor !== vs[0].supervisor);
+  const filas = vs.map(v => {
+    const f = el("tr");
+    const ps = el("div", "ac-eq-planos");
+    (v.planos || []).forEach((q, i) => {
+      const a = el("a", null, (i + 1) + ". " + q.id);
+      a.append(el("small", null, " " + q.distrito));
+      a.href = "https://www.google.com/maps/search/?api=1&query=" + q.lat + "," + q.lng;
+      a.target = "_blank"; a.rel = "noopener";
+      a.title = q.tipo + " · " + Number(q.ganar).toLocaleString("es-PE") + " casas por ganar";
+      ps.append(a);
+    });
+    if (!(v.planos || []).length) ps.append(el("span", "tenue", "sin planos"));
+    f.append(td(nombreAc(v.nombre)), ...(conSup ? [td(v.supervisor, "tenue")] : []), td(ps),
+      td(v.instaladas || "—", "c"), td(v.hasta ? "hasta " + soles(v.hasta) : "—", "c" + (v.hasta ? " fuerte" : "")));
+    return f;
+  });
+  const tot = el("tr", "total");
+  const inst = vs.reduce((s, v) => s + (v.instaladas || 0), 0), hasta = vs.reduce((s, v) => s + (v.hasta || 0), 0);
+  tot.append(td("Total · " + vs.length + (vs.length === 1 ? " vendedor" : " vendedores")), ...(conSup ? [td("")] : []), td(""),
+    td(inst || "—", "c"), td(hasta ? "hasta " + soles(hasta) : "—", "c fuerte"));
+  filas.push(tot);
+  const w = el("div", "tab-scroll");
+  w.append(tablaSimple([["Vendedor"], ...(conSup ? [["Supervisor"]] : []), ["Sus 3 planos"], ["Instaladas en sus planos", "c"], ["Lleva", "c"]], filas));
+  caja.append(el("div", "nota", "Del " + b.desde + " al " + b.hasta + ". Cada uno tiene 3 planos nuevos para él, cerca de donde ya vende. " +
+    "Paga S/ 20 (500 Mbps) o S/ 40 (1000 Mbps o más) por instalada en sus planos, por Yape al cierre del día, si tuvo su Traccar " +
+    "encendido toda la jornada. Toca un plano para verlo en el mapa."), w);
   return caja;
 }
 

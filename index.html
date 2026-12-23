@@ -341,6 +341,12 @@
   .bono-reglas li { margin-top: 3px; }
   .bono-equipo .tabla-simple { margin-top: 8px; }
   .bono-equipo .tabla-simple tr.total td { font-weight: 800; border-top: 2px solid var(--borde); }
+  .ac-eq-planos { display: flex; flex-direction: column; gap: 2px; }
+  .ac-equipo .tab-scroll { overflow-x: auto; margin-top: 8px; }
+  .ac-equipo .tab-scroll .tabla-simple { margin-top: 0; }
+  .ac-eq-planos a { color: inherit; text-decoration: underline; text-decoration-color: rgba(143,139,201,.6); white-space: nowrap; font-size: 13px; }
+  .ac-eq-planos small { font-size: 11px; color: var(--lavanda-cl); text-decoration: none; }
+  .ac-eq-planos a:hover { color: #F8C32C; }
   .chip.oro { background: rgba(248, 195, 44, .16); color: var(--amarillo); }
   /* tablas simples (ventas y adherencia) */
   .tabla-simple { width: 100%; border-collapse: collapse; font-size: 13px; }
@@ -1128,6 +1134,9 @@
   .ac-yape b { display: block; font-size: 28px; font-weight: 900; color: #fff; line-height: 1.05; }
   .ac-yape span { display: block; font-size: 15px; font-weight: 800; color: #EFFFF5; margin-top: 4px; }
   .ac-yape span + span { margin-top: 0; }
+  .ac-traccar { margin: 0 0 12px; border: 2px solid #F8C32C; border-radius: 12px; padding: 8px 12px; text-align: center; }
+  .ac-traccar b { display: block; color: #F8C32C; font-size: 17px; font-weight: 800; }
+  .ac-traccar span { display: block; font-size: 13px; color: var(--lavanda-cl); margin-top: 2px; }
   .ac-fechas { display: block; margin-top: 4px; color: #F8C32C; font-weight: 800; }
   .ac-pronto { display: flex; gap: 10px; align-items: flex-start; background: rgba(255, 255, 255, .07); border-left: 5px solid var(--amarillo);
                border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; font-size: 14px; font-weight: 700; color: var(--blanco); }
@@ -1233,9 +1242,9 @@
   <div class="der"><button id="salir" class="salir-top" hidden>Salir</button></div>
 </header>
 <div class="marco"><main id="app"><div class="vacio">Cargando tu partida…</div></main><aside id="lado"></aside></div>
-<script src="app.js?v=fa2d7aa67a" defer></script>
+<script src="app.js?v=257d3b7dce" defer></script>
 <script src="ruta.js?v=36123d16d5" defer></script>
-<script src="acelerador.js?v=59cc5f9421" defer></script>
+<script src="acelerador.js?v=e9ca829051" defer></script>
 <script src="panel.js?v=39a0c33e49" defer></script>
 </body>
 </html>

@@ -140,7 +140,10 @@ const Acelerador = (() => {
     yape.append(el("b", null, "Te pagamos por Yape"), el("span", null, "a tu número, al cierre de cada día"), el("span", null, "por tus instaladas"));
     const reglas = el("p", "ac-reglas", "Si el cliente no sigue activo al mes 2, se revierte. Los planes de 300 Mbps o menos no suman. "
       + "Es adicional a tu comisión.");
-    b.append(premios, yape, cabeza, marco, tarjetas(r.planos), cuerpo, reglas);
+    // Luis (22.12.2026): "el flyer debe decir que deben tener su Traccar encendido toda la jornada"
+    const traccar = el("div", "ac-traccar");
+    traccar.append(el("b", null, "Traccar encendido toda la jornada"), el("span", null, "El día con menos de 4 h de señal no suma."));
+    b.append(premios, yape, traccar, cabeza, marco, tarjetas(r.planos), cuerpo, reglas);
 
     let vista = null;
     const pintar = (res) => {
