@@ -1286,24 +1286,71 @@ function bloqueAceleradorEquipo(d) {
     if (!(v.planos || []).length) ps.append(el("span", "tenue", "sin planos"));
     const okCelda = td("…", "c tenue");
     celdasOk.push([v.usuario, okCelda]);
+    const sv = sumaDiasAc(v);
     f.append(td(nombreAc(v.nombre)), ...(conSup ? [td(v.supervisor, "tenue")] : []), td(ps), okCelda,
+      td(sv[1] ? sv[0] + " de " + sv[1] : "—", "c" + (sv[0] ? " fuerte" : " tenue")), td(sv[2] || "—", "c"),
       td(v.instaladas || "—", "c"), td(v.hasta ? "hasta " + soles(v.hasta) : "—", "c" + (v.hasta ? " fuerte" : "")));
     return f;
   });
   const tot = el("tr", "total");
   const inst = vs.reduce((s, v) => s + (v.instaladas || 0), 0), hasta = vs.reduce((s, v) => s + (v.hasta || 0), 0);
   const okTot = td("", "c");
+  const st = vs.reduce((a, v) => sumaDiasAc(v).map((x, i) => a[i] + x), [0, 0, 0, 0]);
   tot.append(td("Total · " + vs.length + (vs.length === 1 ? " vendedor" : " vendedores")), ...(conSup ? [td("")] : []), td(""), okTot,
+    td(st[1] ? st[0] + " de " + st[1] : "—", "c"), td(st[2] || "—", "c"),
     td(inst || "—", "c"), td(hasta ? "hasta " + soles(hasta) : "—", "c fuerte"));
   filas.push(tot);
   // Luis (23.12.2026): "¿podemos tener la traza de quiénes dieron OK al incentivo?". Se llena al llegar la respuesta.
   marcarAceptos(d, celdasOk, okTot);
   const w = el("div", "tab-scroll");
-  w.append(tablaSimple([["Vendedor"], ...(conSup ? [["Supervisor"]] : []), ["Sus 3 planos"], ["Aceptó", "c"], ["Instaladas en sus planos", "c"], ["Lleva", "c"]], filas));
+  w.append(tablaSimple([["Vendedor"], ...(conSup ? [["Supervisor"]] : []), ["Sus 3 planos"], ["Aceptó", "c"], ["Preventas en sus planos", "c"], ["Ventas en sus planos", "c"], ["Instaladas en sus planos", "c"], ["Lleva", "c"]], filas));
   caja.append(el("div", "nota", "Del " + b.desde + " al " + b.hasta + ". Cada uno tiene 3 planos nuevos para él, cerca de donde ya vende. " +
     "Paga S/ 20 (500 Mbps) o S/ 40 (1000 Mbps o más) por instalada en sus planos (solo ventas programadas desde el " + b.desde + "), por Yape al cierre del día, si tuvo su Traccar " +
-    "encendido toda la jornada. Toca un plano para verlo en el mapa."), w);
+    "encendido toda la jornada. Toca un plano para verlo en el mapa."));
+  const dia = tablaDiasAc(b);
+  if (dia) caja.append(dia);
+  caja.append(w);
   return caja;
+}
+
+// Luis (24.12.2026): "por día quiero ver cuántos han tenido preventa, venta, instalada en donde los hemos mandado".
+// v.dias = {"AAAA-MM-DD": [preventas en sus planos, preventas en total, ventas en sus planos, instaladas en sus planos]}
+// (script 36, acelerador_por_dia). Suma solo a los vendedores de este bloque: cada supervisor y jefe ve a su equipo.
+function sumaDiasAc(v) {
+  return Object.values(v.dias || {}).reduce((a, x) => a.map((y, i) => y + (x[i] || 0)), [0, 0, 0, 0]);
+}
+
+function tablaDiasAc(b) {
+  const dias = b.dias || [];
+  if (!dias.length) return null;
+  const vs = b.vendedores, n = vs.length;
+  const sem = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
+  const cuenta = (k, i) => vs.reduce((s, v) => s + ((v.dias || {})[k] || [0, 0, 0, 0])[i], 0);
+  const con = (k, i) => vs.filter(v => ((v.dias || {})[k] || [0, 0, 0, 0])[i] > 0).length;
+  const quien = (filtro) => vs.filter(filtro).length;
+  const celdaVend = (x) => td(x ? x + " de " + n : "—", "c" + (x ? " fuerte" : " tenue"));
+  const filas = dias.map(k => {
+    const f = el("tr"), fe = new Date(k + "T12:00:00");
+    const pp = cuenta(k, 0), pt = cuenta(k, 1);
+    f.append(td(sem[fe.getDay()] + " " + k.slice(8, 10) + "." + k.slice(5, 7)),
+      celdaVend(con(k, 0)), td(pt ? pp + " de " + pt : "—", "c"),
+      celdaVend(con(k, 2)), td(cuenta(k, 2) || "—", "c"),
+      celdaVend(con(k, 3)), td(cuenta(k, 3) || "—", "c"));
+    return f;
+  });
+  const tot = el("tr", "total"), st = vs.reduce((a, v) => sumaDiasAc(v).map((x, i) => a[i] + x), [0, 0, 0, 0]);
+  tot.append(td("Del " + b.desde + " a hoy"),
+    celdaVend(quien(v => sumaDiasAc(v)[0] > 0)), td(st[1] ? st[0] + " de " + st[1] : "—", "c"),
+    celdaVend(quien(v => sumaDiasAc(v)[2] > 0)), td(st[2] || "—", "c"),
+    celdaVend(quien(v => sumaDiasAc(v)[3] > 0)), td(st[3] || "—", "c"));
+  filas.push(tot);
+  const w = el("div", "tab-scroll ac-dias");
+  w.append(el("h4", null, "Día a día en sus 3 planos"),
+    tablaSimple([["Día"], ["Vendedores con preventa", "c"], ["Preventas en sus planos", "c"], ["Vendedores con venta", "c"],
+      ["Ventas", "c"], ["Vendedores con instalada", "c"], ["Instaladas", "c"]], filas),
+    el("div", "nota", "Preventas del SIG (un cliente por día) por fecha de registro, \"2 de 14\" = 2 en sus planos de 14 que hicieron en total. " +
+      "Ventas de Scord sin anuladas por fecha de venta e instaladas por fecha de instalación, solo en sus 3 planos y vendidas desde el " + b.desde + "."));
+  return w;
 }
 
 // ------------------------------------------------------------------------------------- convocatorias (11.12.2026)
