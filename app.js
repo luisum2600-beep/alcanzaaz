@@ -1269,63 +1269,158 @@ function bloqueAceleradorEquipo(d) {
   const b = d.acelerador_equipo;
   if (!b || !b.vendedores || !b.vendedores.length) return null;
   const caja = bloque("ancha bono-equipo ac-equipo", "Acelerador de fin de año", "rayo");
-  const vs = b.vendedores;
+  // Luis (24.12.2026): "la vista de los planos aún no la veo, solo una lista que no me dice nada". Arriba las cifras, luego el
+  // mapa con los planos de todos pintados por lo que ya pasó ahí, y la lista ordenada por quién avanza; todo se conecta.
+  const vs = b.vendedores.map(v => ({ ...v, s: sumaDiasAc(v) }))
+    .sort((x, y) => (y.instaladas || 0) - (x.instaladas || 0) || y.s[2] - x.s[2] || y.s[0] - x.s[0] || x.nombre.localeCompare(y.nombre));
+  vs.forEach((v, i) => { v.n = i + 1; });
   const conSup = vs.some(v => v.supervisor !== vs[0].supervisor);
-  const celdasOk = [];
-  // Luis (24.12.2026): "pongámoslo bien": en el celular la tabla no entraba. Cuatro columnas; supervisor y si aceptó van
-  // debajo del nombre, y lo que hizo en sus planos va junto en una sola columna.
-  const filas = vs.map(v => {
-    const f = el("tr");
-    const ps = el("div", "ac-eq-planos");
-    (v.planos || []).forEach((q, i) => {
-      const a = el("a", null, (i + 1) + ". " + q.id);
-      a.append(el("small", null, " " + q.distrito));
-      a.href = mapaPlanoAc(q);
-      a.target = "_blank"; a.rel = "noopener";
-      a.title = q.distrito + " · " + q.tipo + " · " + Number(q.ganar).toLocaleString("es-PE") + " casas por ganar";
-      ps.append(a);
-    });
-    if (!(v.planos || []).length) ps.append(el("span", "tenue", "sin planos"));
-    const nom = el("div", "ac-eq-nom");
-    nom.append(el("b", null, nombreAc(v.nombre)));
-    if (conSup) nom.append(el("small", null, v.supervisor));
-    const ok = el("small", "tenue", "…");
-    celdasOk.push([v.usuario, ok]);
-    const wa = el("a", "ac-wa", "Enviar recordatorio");
-    wa.href = "https://wa.me/?text=" + encodeURIComponent(mensajeVendedorAc(v, b));
-    wa.target = "_blank"; wa.rel = "noopener";
-    nom.append(ok, wa);
-    const sv = sumaDiasAc(v);
-    const hizo = el("div", "ac-eq-hizo");
-    hizo.append(lineaAc("Preventas", sv[1] ? sv[0] + " de " + sv[1] : "0", sv[0] > 0),
-      lineaAc("Ventas", sv[2], sv[2] > 0), lineaAc("Instaladas", v.instaladas || 0, (v.instaladas || 0) > 0));
-    f.append(td(nom), td(ps), td(hizo), td(v.hasta ? soles(v.hasta) : "—", "c" + (v.hasta ? " fuerte" : " tenue")));
-    return f;
-  });
-  const tot = el("tr", "total");
+  const st = vs.reduce((a, v) => v.s.map((x, i) => a[i] + x), [0, 0, 0, 0]);
   const inst = vs.reduce((s, v) => s + (v.instaladas || 0), 0), hasta = vs.reduce((s, v) => s + (v.hasta || 0), 0);
-  const st = vs.reduce((a, v) => sumaDiasAc(v).map((x, i) => a[i] + x), [0, 0, 0, 0]);
-  const okTot = el("small", "tenue", "");
-  const nomTot = el("div", "ac-eq-nom");
-  nomTot.append(el("b", null, "Total · " + vs.length + (vs.length === 1 ? " vendedor" : " vendedores")), okTot);
-  const hizoTot = el("div", "ac-eq-hizo");
-  hizoTot.append(lineaAc("Preventas", st[1] ? st[0] + " de " + st[1] : "0", st[0] > 0), lineaAc("Ventas", st[2], st[2] > 0), lineaAc("Instaladas", inst, inst > 0));
-  tot.append(td(nomTot), td(""), td(hizoTot), td(hasta ? soles(hasta) : "—", "c fuerte"));
-  filas.push(tot);
-  // Luis (23.12.2026): "¿podemos tener la traza de quiénes dieron OK al incentivo?". Se llena al llegar la respuesta.
-  marcarAceptos(d, celdasOk, okTot).then(() => {
-    for (const [, c] of celdasOk) c.textContent = c.textContent === "Aún no" ? "Aún no acepta" : c.textContent === "—" ? "" : "Aceptó " + c.textContent.replace(/^Sí · /, "el ");
-    if (okTot.textContent) okTot.textContent = "Aceptaron " + okTot.textContent;
-  });
-  const w = el("div", "tab-scroll ac-lista");
-  w.append(tablaSimple([["Vendedor"], ["Sus 3 planos"], ["En sus planos", "c"], ["Lleva hasta", "c"]], filas));
-  caja.append(el("div", "nota", "Del " + b.desde + " al " + b.hasta + ". Cada uno tiene 3 planos nuevos, cerca de donde ya vende. " +
-    "S/ 20 (500 Mbps) o S/ 40 (1000 Mbps o más) por instalada en sus planos, vendida desde el " + b.desde + ", por Yape al cierre del día, " +
-    "con su Traccar encendido toda la jornada. Toca un plano para verlo en el mapa."));
+
+  caja.append(el("div", "nota", "Del " + b.desde + " al " + b.hasta + ". Cada vendedor tiene 3 planos nuevos, cerca de donde ya vende. S/ 20 (500 Mbps) o S/ 40 " +
+    "(1000 Mbps o más) por instalada en sus planos, vendida desde el " + b.desde + ", por Yape al cierre del día, con Traccar encendido toda la jornada."));
+  const kpis = el("div", "ac-kpis");
+  const okKpi = el("b", null, "…");
+  const kpi = (valor, rot, cls) => { const k = el("div", "ac-kpi" + (cls ? " " + cls : "")); k.append(valor instanceof Node ? valor : el("b", null, valor), el("span", null, rot)); return k; };
+  kpis.append(kpi(okKpi, "aceptaron"), kpi(quienAc(vs, 0) + " de " + vs.length, "con preventa en sus planos", "k-pre"),
+    kpi(String(st[2]), st[2] === 1 ? "venta en sus planos" : "ventas en sus planos", "k-ven"),
+    kpi(String(inst), inst === 1 ? "instalada" : "instaladas", "k-ins"), kpi(soles(hasta), "lleva el equipo"));
+  caja.append(kpis);
+
+  const mapaW = el("div", "ac-mapa-w");
+  const mapaC = el("div", "ac-mapa"), plazas = el("div", "ac-plazas"), leyenda = el("div", "ac-leyenda");
+  for (const [c, t] of [["nada", "Sin movimiento"], ["pre", "Con preventa"], ["ven", "Con venta"], ["ins", "Con instalada"]]) {
+    const x = el("span"); x.append(el("i", "ac-c-" + c), document.createTextNode(t)); leyenda.append(x);
+  }
+  mapaW.append(plazas, mapaC, leyenda);
+  caja.append(mapaW);
+  let vista = null;
+  const ir = (lista) => { if (vista) { vista.ir(lista); mapaW.scrollIntoView({ behavior: "smooth", block: "nearest" }); } };
+
   const dia = tablaDiasAc(b);
   if (dia) caja.append(dia);
-  caja.append(recordatorioAc(b), w);
+  caja.append(recordatorioAc(b));
+
+  const lista = el("div", "ac-vend-lista");
+  lista.append(el("h4", null, "Los " + vs.length + " vendedores · primero los que ya avanzan"));
+  const celdasOk = [];
+  for (const v of vs) {
+    const fila = el("div", "ac-vend" + (estadoAc(v.s[0], v.s[2], v.instaladas) !== "nada" ? " activo" : ""));
+    const num = el("button", "ac-num", String(v.n)); num.type = "button"; num.title = "Ver sus 3 planos en el mapa";
+    num.addEventListener("click", () => ir(v.planos));
+    const quien = el("div", "ac-quien");
+    const nom = el("button", "ac-nom", nombreAc(v.nombre)); nom.type = "button";
+    nom.addEventListener("click", () => ir(v.planos));
+    const ok = el("small", "tenue", "…"); celdasOk.push([v.usuario, ok]);
+    const sub = el("div", "ac-sub2");
+    if (conSup) sub.append(el("small", null, v.supervisor));
+    sub.append(ok);
+    quien.append(nom, sub);
+    const chips = el("div", "ac-chips");
+    (v.planos || []).forEach((q, i) => {
+      const h = q.hizo || [0, 0, 0];
+      const c = el("button", "ac-chip ac-c-" + estadoAc(h[0], h[1], h[2]), (i + 1) + ". " + q.id);
+      c.type = "button";
+      c.title = q.distrito + " · " + h[0] + " preventas, " + h[1] + " ventas, " + h[2] + " instaladas";
+      c.addEventListener("click", () => ir([q]));
+      chips.append(c);
+    });
+    const hizo = el("div", "ac-hizo");
+    hizo.append(datoAc(v.s[0], "prev."), datoAc(v.s[2], "ventas"), datoAc(v.instaladas || 0, "inst."));
+    const lleva = el("div", "ac-lleva" + (v.hasta ? " si" : ""), v.hasta ? soles(v.hasta) : "S/ 0");
+    const wa = el("a", "ac-wa", "Recordatorio");
+    wa.href = "https://wa.me/?text=" + encodeURIComponent(mensajeVendedorAc(v, b)); wa.target = "_blank"; wa.rel = "noopener";
+    wa.title = "Abrir WhatsApp con su recordatorio de hoy";
+    fila.append(num, quien, chips, hizo, lleva, wa);
+    lista.append(fila);
+  }
+  caja.append(lista);
+  // Luis (23.12.2026): "¿podemos tener la traza de quiénes dieron OK al incentivo?". Se llena al llegar la respuesta.
+  const okTot = el("span");
+  marcarAceptos(d, celdasOk, okTot).then(() => {
+    for (const [, c] of celdasOk) c.textContent = c.textContent === "Aún no" ? "Aún no acepta" : c.textContent === "—" ? "" : "Aceptó " + c.textContent.replace(/^Sí · /, "el ");
+    okKpi.textContent = okTot.textContent || "—";
+  });
+
+  MiRuta.cargarMapa().then(() => { vista = mapaEquipoAc(mapaC, plazas, vs); })
+    .catch(() => mapaC.replaceChildren(el("div", "mr-sin-mapa", "No se pudo cargar el mapa. Toca un plano de la lista para verlo en Google Maps.")));
   return caja;
+}
+
+const quienAc = (vs, i) => vs.filter(v => v.s[i] > 0).length;
+function estadoAc(pre, ven, ins) { return ins > 0 ? "ins" : ven > 0 ? "ven" : pre > 0 ? "pre" : "nada"; }
+function datoAc(n, rot) { const x = el("div", n ? "si" : null); x.append(el("b", null, String(n)), el("span", null, rot)); return x; }
+const COLOR_AC = { nada: "#8F8BC9", pre: "#5BC0EB", ven: "#F8C32C", ins: "#3DDC84" };
+function plazaAc(id) {
+  const s = String(id).toUpperCase();
+  if (s.startsWith("IC.")) return "Ica";
+  if (s.includes("CAÑETE")) return "Cañete";
+  if (s.includes("HUARAL")) return "Huaral";
+  return "Lima";
+}
+
+// mapa de los planos del equipo: cada plano pintado por lo que ya pasó ahí, con el número del vendedor encima
+function mapaEquipoAc(caja, plazas, vs) {
+  const TESELAS = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}";
+  const feats = [], todos = [];
+  for (const v of vs) for (const [i, q] of (v.planos || []).entries()) {
+    if (!q.geo) continue;
+    const h = q.hizo || [0, 0, 0];
+    q._v = v; q._i = i + 1;
+    todos.push(q);
+    feats.push({ type: "Feature", geometry: q.geo, properties: { e: estadoAc(h[0], h[1], h[2]), k: v.usuario + "|" + q.id } });
+  }
+  const caja2 = (qs) => {
+    const bb = new maplibregl.LngLatBounds();
+    for (const q of qs) {
+      if (!q.geo) { bb.extend([q.lng, q.lat]); continue; }
+      const polys = q.geo.type === "MultiPolygon" ? q.geo.coordinates : [q.geo.coordinates];
+      for (const p of polys) for (const c of p[0]) bb.extend(c);
+    }
+    return bb;
+  };
+  const porPlaza = {};
+  for (const q of todos) (porPlaza[plazaAc(q.id)] = porPlaza[plazaAc(q.id)] || []).push(q);
+  const orden = ["Lima", "Cañete", "Ica", "Huaral"].filter(p => porPlaza[p]);
+  const inicio = porPlaza.Lima || todos;
+  const mapa = new maplibregl.Map({
+    container: caja, attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false,
+    style: { version: 8, sources: { calles: { type: "raster", tiles: [TESELAS], tileSize: 256, maxzoom: 19, attribution: "Esri" } },
+             layers: [{ id: "calles", type: "raster", source: "calles", paint: { "raster-saturation": -0.6, "raster-brightness-max": 0.92 } }] },
+    bounds: caja2(inicio), fitBoundsOptions: { padding: 40, maxZoom: 15 },
+  });
+  mapa.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
+  const ir = (qs) => mapa.fitBounds(caja2(qs), { padding: 50, maxZoom: qs.length === 1 ? 16 : 15, duration: 700 });
+  for (const p of orden) {
+    const bt = el("button", "ac-plaza" + (p === orden[0] ? " sel" : ""), p + " · " + new Set(porPlaza[p].map(q => q._v.usuario)).size);
+    bt.type = "button";
+    bt.addEventListener("click", () => { plazas.querySelectorAll(".sel").forEach(x => x.classList.remove("sel")); bt.classList.add("sel"); ir(porPlaza[p]); });
+    plazas.append(bt);
+  }
+  const color = ["match", ["get", "e"], "pre", COLOR_AC.pre, "ven", COLOR_AC.ven, "ins", COLOR_AC.ins, COLOR_AC.nada];
+  mapa.on("load", () => {
+    mapa.addSource("ac-eq", { type: "geojson", data: { type: "FeatureCollection", features: feats } });
+    mapa.addLayer({ id: "ac-eq-f", type: "fill", source: "ac-eq", paint: { "fill-color": color, "fill-opacity": 0.35 } });
+    mapa.addLayer({ id: "ac-eq-l", type: "line", source: "ac-eq", paint: { "line-color": color, "line-width": 2.5 } });
+    // un número por plano (el del vendedor en la lista); planos repetidos entre dos vendedores se corren un poco
+    const usados = {};
+    for (const q of todos) {
+      const k = q.id, n = usados[k] = (usados[k] || 0) + 1;
+      const h = q.hizo || [0, 0, 0], e = estadoAc(h[0], h[1], h[2]);
+      const m = el("button", "ac-pin ac-c-" + e, String(q._v.n));
+      m.type = "button"; m.title = nombreAc(q._v.nombre) + " · plano " + q._i;
+      const pop = el("div", "ac-pop");
+      pop.append(el("b", null, nombreAc(q._v.nombre)), el("span", null, "Plano " + q._i + " · " + q.id + " · " + q.distrito),
+        el("span", null, h[0] + " preventas · " + h[1] + " ventas · " + h[2] + " instaladas"));
+      const lnk = el("a", null, "Cómo llegar");
+      lnk.href = "https://www.google.com/maps/dir/?api=1&destination=" + q.lat + "," + q.lng; lnk.target = "_blank"; lnk.rel = "noopener";
+      pop.append(lnk);
+      new maplibregl.Marker({ element: m, offset: [(n - 1) * 22, 0] }).setLngLat([q.lng, q.lat])
+        .setPopup(new maplibregl.Popup({ offset: 14, closeButton: false }).setDOMContent(pop)).addTo(mapa);
+    }
+  });
+  return { ir };
 }
 
 function lineaAc(rot, n, bien) {
