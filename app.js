@@ -1272,44 +1272,120 @@ function bloqueAceleradorEquipo(d) {
   const vs = b.vendedores;
   const conSup = vs.some(v => v.supervisor !== vs[0].supervisor);
   const celdasOk = [];
+  // Luis (24.12.2026): "pongámoslo bien": en el celular la tabla no entraba. Cuatro columnas; supervisor y si aceptó van
+  // debajo del nombre, y lo que hizo en sus planos va junto en una sola columna.
   const filas = vs.map(v => {
     const f = el("tr");
     const ps = el("div", "ac-eq-planos");
     (v.planos || []).forEach((q, i) => {
       const a = el("a", null, (i + 1) + ". " + q.id);
       a.append(el("small", null, " " + q.distrito));
-      a.href = "https://www.google.com/maps/search/?api=1&query=" + q.lat + "," + q.lng;
+      a.href = mapaPlanoAc(q);
       a.target = "_blank"; a.rel = "noopener";
-      a.title = q.tipo + " · " + Number(q.ganar).toLocaleString("es-PE") + " casas por ganar";
+      a.title = q.distrito + " · " + q.tipo + " · " + Number(q.ganar).toLocaleString("es-PE") + " casas por ganar";
       ps.append(a);
     });
     if (!(v.planos || []).length) ps.append(el("span", "tenue", "sin planos"));
-    const okCelda = td("…", "c tenue");
-    celdasOk.push([v.usuario, okCelda]);
+    const nom = el("div", "ac-eq-nom");
+    nom.append(el("b", null, nombreAc(v.nombre)));
+    if (conSup) nom.append(el("small", null, v.supervisor));
+    const ok = el("small", "tenue", "…");
+    celdasOk.push([v.usuario, ok]);
+    const wa = el("a", "ac-wa", "Enviar recordatorio");
+    wa.href = "https://wa.me/?text=" + encodeURIComponent(mensajeVendedorAc(v, b));
+    wa.target = "_blank"; wa.rel = "noopener";
+    nom.append(ok, wa);
     const sv = sumaDiasAc(v);
-    f.append(td(nombreAc(v.nombre)), ...(conSup ? [td(v.supervisor, "tenue")] : []), td(ps), okCelda,
-      td(sv[1] ? sv[0] + " de " + sv[1] : "—", "c" + (sv[0] ? " fuerte" : " tenue")), td(sv[2] || "—", "c"),
-      td(v.instaladas || "—", "c"), td(v.hasta ? "hasta " + soles(v.hasta) : "—", "c" + (v.hasta ? " fuerte" : "")));
+    const hizo = el("div", "ac-eq-hizo");
+    hizo.append(lineaAc("Preventas", sv[1] ? sv[0] + " de " + sv[1] : "0", sv[0] > 0),
+      lineaAc("Ventas", sv[2], sv[2] > 0), lineaAc("Instaladas", v.instaladas || 0, (v.instaladas || 0) > 0));
+    f.append(td(nom), td(ps), td(hizo), td(v.hasta ? soles(v.hasta) : "—", "c" + (v.hasta ? " fuerte" : " tenue")));
     return f;
   });
   const tot = el("tr", "total");
   const inst = vs.reduce((s, v) => s + (v.instaladas || 0), 0), hasta = vs.reduce((s, v) => s + (v.hasta || 0), 0);
-  const okTot = td("", "c");
   const st = vs.reduce((a, v) => sumaDiasAc(v).map((x, i) => a[i] + x), [0, 0, 0, 0]);
-  tot.append(td("Total · " + vs.length + (vs.length === 1 ? " vendedor" : " vendedores")), ...(conSup ? [td("")] : []), td(""), okTot,
-    td(st[1] ? st[0] + " de " + st[1] : "—", "c"), td(st[2] || "—", "c"),
-    td(inst || "—", "c"), td(hasta ? "hasta " + soles(hasta) : "—", "c fuerte"));
+  const okTot = el("small", "tenue", "");
+  const nomTot = el("div", "ac-eq-nom");
+  nomTot.append(el("b", null, "Total · " + vs.length + (vs.length === 1 ? " vendedor" : " vendedores")), okTot);
+  const hizoTot = el("div", "ac-eq-hizo");
+  hizoTot.append(lineaAc("Preventas", st[1] ? st[0] + " de " + st[1] : "0", st[0] > 0), lineaAc("Ventas", st[2], st[2] > 0), lineaAc("Instaladas", inst, inst > 0));
+  tot.append(td(nomTot), td(""), td(hizoTot), td(hasta ? soles(hasta) : "—", "c fuerte"));
   filas.push(tot);
   // Luis (23.12.2026): "¿podemos tener la traza de quiénes dieron OK al incentivo?". Se llena al llegar la respuesta.
-  marcarAceptos(d, celdasOk, okTot);
-  const w = el("div", "tab-scroll");
-  w.append(tablaSimple([["Vendedor"], ...(conSup ? [["Supervisor"]] : []), ["Sus 3 planos"], ["Aceptó", "c"], ["Preventas en sus planos", "c"], ["Ventas en sus planos", "c"], ["Instaladas en sus planos", "c"], ["Lleva", "c"]], filas));
-  caja.append(el("div", "nota", "Del " + b.desde + " al " + b.hasta + ". Cada uno tiene 3 planos nuevos para él, cerca de donde ya vende. " +
-    "Paga S/ 20 (500 Mbps) o S/ 40 (1000 Mbps o más) por instalada en sus planos (solo ventas programadas desde el " + b.desde + "), por Yape al cierre del día, si tuvo su Traccar " +
-    "encendido toda la jornada. Toca un plano para verlo en el mapa."));
+  marcarAceptos(d, celdasOk, okTot).then(() => {
+    for (const [, c] of celdasOk) c.textContent = c.textContent === "Aún no" ? "Aún no acepta" : c.textContent === "—" ? "" : "Aceptó " + c.textContent.replace(/^Sí · /, "el ");
+    if (okTot.textContent) okTot.textContent = "Aceptaron " + okTot.textContent;
+  });
+  const w = el("div", "tab-scroll ac-lista");
+  w.append(tablaSimple([["Vendedor"], ["Sus 3 planos"], ["En sus planos", "c"], ["Lleva hasta", "c"]], filas));
+  caja.append(el("div", "nota", "Del " + b.desde + " al " + b.hasta + ". Cada uno tiene 3 planos nuevos, cerca de donde ya vende. " +
+    "S/ 20 (500 Mbps) o S/ 40 (1000 Mbps o más) por instalada en sus planos, vendida desde el " + b.desde + ", por Yape al cierre del día, " +
+    "con su Traccar encendido toda la jornada. Toca un plano para verlo en el mapa."));
   const dia = tablaDiasAc(b);
   if (dia) caja.append(dia);
-  caja.append(w);
+  caja.append(recordatorioAc(b), w);
+  return caja;
+}
+
+function lineaAc(rot, n, bien) {
+  const x = el("div", bien ? "si" : null);
+  x.append(el("span", null, rot), el("b", null, String(n)));
+  return x;
+}
+
+const mapaPlanoAc = (q) => "https://www.google.com/maps/search/?api=1&query=" + q.lat + "," + q.lng;
+const primerNombreAc = (n) => {
+  const nombres = String(n || "").split(",")[1] || String(n || "");
+  const p = nombres.trim().split(/\s+/)[0] || "";
+  return p.charAt(0) + p.slice(1).toLowerCase();
+};
+const AC_WEB = "https://luisum2600-beep.github.io/alcanzaaz/";
+
+// lo de ayer en sus planos, solo si es bueno (el recordatorio anima, no reclama)
+function ayerAc(v) {
+  const ay = new Date(Date.now() - 864e5 - 5 * 36e5).toISOString().slice(0, 10);
+  const x = (v.dias || {})[ay];
+  if (!x) return "";
+  const partes = [];
+  if (x[3]) partes.push(x[3] + (x[3] === 1 ? " instalada" : " instaladas"));
+  if (x[2]) partes.push(x[2] + (x[2] === 1 ? " venta" : " ventas"));
+  if (x[0]) partes.push(x[0] + (x[0] === 1 ? " preventa" : " preventas"));
+  return partes.length ? "Ayer hiciste " + partes.join(", ") + " en tus planos. ¡Vas bien!\n\n" : "";
+}
+
+// Luis (24.12.2026): "hagamos recordatorio todos los días a esos 30 de dónde deben ir a vender". No tenemos sus celulares:
+// el supervisor abre WhatsApp desde aquí con el mensaje del día ya armado y elige al vendedor o al grupo.
+function mensajeVendedorAc(v, b) {
+  const planos = (v.planos || []).map((q, i) => (i + 1) + ". " + q.id + " · " + q.distrito + "\n" + mapaPlanoAc(q)).join("\n");
+  return "Buen día, " + primerNombreAc(v.nombre) + " 👋\n\n" + ayerAc(v) +
+    "Hoy toca vender en tus 3 planos del acelerador:\n" + planos + "\n\n" +
+    "Por cada instalada te pagamos S/ 20 (500 Mbps) o S/ 40 (1000 Mbps o más) por Yape, al cierre del día. " +
+    "Ten tu Traccar encendido toda la jornada.\n\nMira tus planos en el mapa: " + AC_WEB;
+}
+
+function mensajeEquipoAc(lista) {
+  const lineas = lista.map(v => "*" + nombreAc(v.nombre) + "*: " + (v.planos || []).map(q => q.id).join(", ") +
+    ((v.planos || [])[0] ? " (" + v.planos[0].distrito + ")" : ""));
+  return "Buen día, equipo 👋\n\nHoy cada uno vende en sus 3 planos del acelerador:\n\n" + lineas.join("\n") + "\n\n" +
+    "S/ 20 o S/ 40 por instalada, por Yape al cierre del día. Traccar encendido toda la jornada.\n" +
+    "Cada uno ve sus planos en el mapa de su AlcanZAAZ: " + AC_WEB;
+}
+
+function recordatorioAc(b) {
+  const caja = el("div", "ac-recuerda");
+  caja.append(el("h4", null, "Recordatorio de hoy por WhatsApp"),
+    el("div", "nota", "Toca para abrir WhatsApp con el mensaje armado y elige el grupo de tu equipo. Para mandarlo a uno solo, usa \"Enviar recordatorio\" debajo de su nombre."));
+  const grupos = {};
+  for (const v of b.vendedores) (grupos[v.supervisor] = grupos[v.supervisor] || []).push(v);
+  const botones = el("div", "ac-recuerda-bot");
+  for (const [sup, lista] of Object.entries(grupos)) {
+    const a = el("a", "ac-wa-btn", Object.keys(grupos).length > 1 ? "Equipo de " + sup + " (" + lista.length + ")" : "Enviar al grupo del equipo (" + lista.length + ")");
+    a.href = "https://wa.me/?text=" + encodeURIComponent(mensajeEquipoAc(lista));
+    a.target = "_blank"; a.rel = "noopener";
+    botones.append(a);
+  }
+  caja.append(botones);
   return caja;
 }
 
@@ -1323,33 +1399,33 @@ function sumaDiasAc(v) {
 function tablaDiasAc(b) {
   const dias = b.dias || [];
   if (!dias.length) return null;
-  const vs = b.vendedores, n = vs.length;
+  const vs = b.vendedores;
   const sem = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
-  const cuenta = (k, i) => vs.reduce((s, v) => s + ((v.dias || {})[k] || [0, 0, 0, 0])[i], 0);
-  const con = (k, i) => vs.filter(v => ((v.dias || {})[k] || [0, 0, 0, 0])[i] > 0).length;
-  const quien = (filtro) => vs.filter(filtro).length;
-  const celdaVend = (x) => td(x ? x + " de " + n : "—", "c" + (x ? " fuerte" : " tenue"));
-  const filas = dias.map(k => {
-    const f = el("tr"), fe = new Date(k + "T12:00:00");
-    const pp = cuenta(k, 0), pt = cuenta(k, 1);
-    f.append(td(sem[fe.getDay()] + " " + k.slice(8, 10) + "." + k.slice(5, 7)),
-      celdaVend(con(k, 0)), td(pt ? pp + " de " + pt : "—", "c"),
-      celdaVend(con(k, 2)), td(cuenta(k, 2) || "—", "c"),
-      celdaVend(con(k, 3)), td(cuenta(k, 3) || "—", "c"));
+  const de = (v, k) => (v.dias || {})[k] || [0, 0, 0, 0];
+  const celda = (n, total, vend) => {
+    const c = td("", "c" + (n ? "" : " tenue"));
+    c.append(el("b", null, total != null ? (total ? n + " de " + total : "—") : (n || "—")));
+    if (vend) c.append(el("small", null, vend + (vend === 1 ? " vendedor" : " vendedores")));
+    return c;
+  };
+  const fila = (rot, sel) => {
+    const f = el("tr"), s = [0, 0, 0, 0], q = [0, 0, 0, 0];
+    for (const v of vs) { const x = sel(v); x.forEach((y, i) => { s[i] += y; if (y > 0) q[i]++; }); }
+    f.append(td(rot), celda(s[0], s[1], q[0]), celda(s[2], null, q[2]), celda(s[3], null, q[3]));
     return f;
+  };
+  const filas = dias.map(k => {
+    const fe = new Date(k + "T12:00:00");
+    return fila(sem[fe.getDay()] + " " + k.slice(8, 10) + "." + k.slice(5, 7), v => de(v, k));
   });
-  const tot = el("tr", "total"), st = vs.reduce((a, v) => sumaDiasAc(v).map((x, i) => a[i] + x), [0, 0, 0, 0]);
-  tot.append(td("Total"),
-    celdaVend(quien(v => sumaDiasAc(v)[0] > 0)), td(st[1] ? st[0] + " de " + st[1] : "—", "c"),
-    celdaVend(quien(v => sumaDiasAc(v)[2] > 0)), td(st[2] || "—", "c"),
-    celdaVend(quien(v => sumaDiasAc(v)[3] > 0)), td(st[3] || "—", "c"));
+  const tot = fila("Total", sumaDiasAc);
+  tot.className = "total";
   filas.push(tot);
-  const w = el("div", "tab-scroll ac-dias");
+  const w = el("div", "ac-dias");
   w.append(el("h4", null, "Día a día en sus 3 planos"),
-    tablaSimple([["Día"], ["Vendedores con preventa", "c"], ["Preventas en sus planos", "c"], ["Vendedores con venta", "c"],
-      ["Ventas", "c"], ["Vendedores con instalada", "c"], ["Instaladas", "c"]], filas),
-    el("div", "nota", "Preventas del SIG (un cliente por día) por fecha de registro, \"2 de 14\" = 2 en sus planos de 14 que hicieron en total. " +
-      "Ventas de Scord sin anuladas por fecha de venta e instaladas por fecha de instalación, solo en sus 3 planos y vendidas desde el " + b.desde + "."));
+    tablaSimple([["Día"], ["Preventas", "c"], ["Ventas", "c"], ["Instaladas", "c"]], filas),
+    el("div", "nota", "\"2 de 14\": de las 14 preventas que hicieron, 2 fueron en sus planos. Preventas del SIG (un cliente por día); " +
+      "ventas de Scord sin anuladas e instaladas, solo en sus planos y vendidas desde el " + b.desde + "."));
   return w;
 }
 
