@@ -1339,7 +1339,7 @@ function tablaDiasAc(b) {
     return f;
   });
   const tot = el("tr", "total"), st = vs.reduce((a, v) => sumaDiasAc(v).map((x, i) => a[i] + x), [0, 0, 0, 0]);
-  tot.append(td("Del " + b.desde + " a hoy"),
+  tot.append(td("Total"),
     celdaVend(quien(v => sumaDiasAc(v)[0] > 0)), td(st[1] ? st[0] + " de " + st[1] : "—", "c"),
     celdaVend(quien(v => sumaDiasAc(v)[2] > 0)), td(st[2] || "—", "c"),
     celdaVend(quien(v => sumaDiasAc(v)[3] > 0)), td(st[3] || "—", "c"));
