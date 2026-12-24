@@ -1294,13 +1294,15 @@ function bloqueAceleradorEquipo(d) {
     const x = el("span"); x.append(el("i", "ac-c-" + c), document.createTextNode(t)); leyenda.append(x);
   }
   mapaW.append(plazas, mapaC, leyenda);
-  caja.append(mapaW);
+  const top = el("div", "ac-top"), lado = el("div", "ac-lado");
+  top.append(mapaW, lado);
+  caja.append(top);
   let vista = null;
   const ir = (lista) => { if (vista) { vista.ir(lista); mapaW.scrollIntoView({ behavior: "smooth", block: "nearest" }); } };
 
   const dia = tablaDiasAc(b);
-  if (dia) caja.append(dia);
-  caja.append(recordatorioAc(b));
+  if (dia) lado.append(dia);
+  lado.append(recordatorioAc(b));
 
   const lista = el("div", "ac-vend-lista");
   lista.append(el("h4", null, "Los " + vs.length + " vendedores · primero los que ya avanzan"));
@@ -1354,7 +1356,8 @@ function datoAc(n, rot) { const x = el("div", n ? "si" : null); x.append(el("b",
 const COLOR_AC = { nada: "#8F8BC9", pre: "#5BC0EB", ven: "#F8C32C", ins: "#3DDC84" };
 function plazaAc(id) {
   const s = String(id).toUpperCase();
-  if (s.startsWith("IC.")) return "Ica";
+  if (s.startsWith("IC.CHINCHA")) return "Chincha";
+  if (s.startsWith("IC.")) return "Pisco";
   if (s.includes("CAÑETE")) return "Cañete";
   if (s.includes("HUARAL")) return "Huaral";
   return "Lima";
@@ -1382,7 +1385,7 @@ function mapaEquipoAc(caja, plazas, vs) {
   };
   const porPlaza = {};
   for (const q of todos) (porPlaza[plazaAc(q.id)] = porPlaza[plazaAc(q.id)] || []).push(q);
-  const orden = ["Lima", "Cañete", "Ica", "Huaral"].filter(p => porPlaza[p]);
+  const orden = ["Lima", "Cañete", "Chincha", "Pisco", "Huaral"].filter(p => porPlaza[p]);
   const inicio = porPlaza.Lima || todos;
   const mapa = new maplibregl.Map({
     container: caja, attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false,
@@ -1470,7 +1473,7 @@ function mensajeEquipoAc(lista) {
 function recordatorioAc(b) {
   const caja = el("div", "ac-recuerda");
   caja.append(el("h4", null, "Recordatorio de hoy por WhatsApp"),
-    el("div", "nota", "Toca para abrir WhatsApp con el mensaje armado y elige el grupo de tu equipo. Para mandarlo a uno solo, usa \"Enviar recordatorio\" debajo de su nombre."));
+    el("div", "nota", "Toca para abrir WhatsApp con el mensaje armado y elige el grupo de tu equipo. Para mandarlo a uno solo, usa \"Recordatorio\" en su fila."));
   const grupos = {};
   for (const v of b.vendedores) (grupos[v.supervisor] = grupos[v.supervisor] || []).push(v);
   const botones = el("div", "ac-recuerda-bot");
