@@ -65,7 +65,7 @@ const Acelerador = (() => {
       const t = el("div", "ac-plano");
       const n = el("span", "ac-num", String(p.orden)); n.style.background = COLORES[(p.orden - 1) % 3];
       const tx = el("div", "ac-plano-tx");
-      tx.append(el("b", null, p.plano), el("span", null, p.distrito), el("span", "ac-ganar", (p.ganar || 0).toLocaleString("es-PE") + " casas por ganar"));
+      tx.append(el("b", null, p.plano), el("span", null, p.distrito), el("span", "ac-ganar", "🔥 Plano con oportunidad"));
       const a = el("a", "ac-ir", "Cómo llegar"); a.href = rumbo(p.centro); a.target = "_blank"; a.rel = "noopener";
       t.append(n, tx, a);
       c.append(t);

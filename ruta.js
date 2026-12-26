@@ -357,7 +357,7 @@ const MiRuta = (() => {
     const b = bloque("ancha mi-ruta", "¡Aquí hay que ir a vender!", "diana");
     const pr = r.planos.find((p) => p.rol === "principal") || r.planos[0];
     const al = r.planos.find((p) => p.rol === "alterno");
-    b.append(el("div", "mr-sub", "Tu ruta del " + r.desde + " al " + r.hasta + " · " + pr.distrito + " · " + (pr.hogares || 0).toLocaleString("es-PE") + " hogares sin fibra por ganar"));
+    b.append(el("div", "mr-sub", "Tu ruta del " + r.desde + " al " + r.hasta + " · " + pr.distrito + " · 🔥 Ve a las zonas naranjas"));
     const marco = el("div", "mr-mapa-marco");
     const estado = el("div", "mr-estado");
     const caja = el("div", "mr-mapa");
