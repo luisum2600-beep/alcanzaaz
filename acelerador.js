@@ -87,7 +87,7 @@ const Acelerador = (() => {
     return c;
   }
 
-  function pintarMapa(caja, r) {
+  function pintarMapa(caja, r, calor) {
     const mapa = new maplibregl.Map({
       container: caja, attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false,
       style: { version: 8, sources: { calles: { type: "raster", tiles: [TESELAS], tileSize: 256, maxzoom: 19, attribution: "Esri" } },
@@ -104,6 +104,8 @@ const Acelerador = (() => {
         mapa.addSource(id, { type: "geojson", data: { type: "Feature", geometry: p.geom, properties: {} } });
         mapa.addLayer({ id, type: "fill", source: id, paint: { "fill-color": color, "fill-opacity": 0.3 } });
         mapa.addLayer({ id: id + "-b", type: "line", source: id, paint: { "line-color": color, "line-width": 3 } });
+        const zc = calor && calor[String(p.plano || "").toUpperCase()];
+        if (zc) { mapa.setPaintProperty(id, "fill-opacity", 0.1); MiRuta.pintarCalor(mapa, "cal-" + p.orden, zc, p.orden === 1); }
         const et = el("div", "ac-et", String(p.orden)); et.style.background = color;
         new maplibregl.Marker({ element: et }).setLngLat(p.centro).addTo(mapa);
         const polys = p.geom.type === "MultiPolygon" ? p.geom.coordinates : [p.geom.coordinates];
@@ -198,7 +200,10 @@ const Acelerador = (() => {
     traccar.append(el("b", null, "Traccar encendido toda la jornada"), el("span", null, "El día con menos de 4 h de señal no suma."));
     // Luis (23.12.2026): "¿podemos tener la traza de quiénes dieron OK al incentivo?". El botón queda hasta que acepta.
     const acepta = el("div", "ac-acepta");
-    b.append(premios, yape, traccar, acepta, cabeza, marco, tarjetas(r.planos), cuerpo, reglas);
+    const conCalor = d.calor && r.planos.some((p) => d.calor[String(p.plano || "").toUpperCase()]);
+    b.append(premios, yape, traccar, acepta, cabeza, marco);
+    if (conCalor) b.append(MiRuta.leyendaCalor());
+    b.append(tarjetas(r.planos), cuerpo, reglas);
     montarAcepto(d, acepta);
 
     let vista = null;
@@ -222,7 +227,7 @@ const Acelerador = (() => {
     };
     pintar(r);
     let ultimo = r;
-    MiRuta.cargarMapa().then(() => { vista = pintarMapa(caja, r); vista.mover(ultimo.yo); })
+    MiRuta.cargarMapa().then(() => { vista = pintarMapa(caja, r, d.calor); vista.mover(ultimo.yo); })
       .catch(() => { caja.replaceChildren(el("div", "mr-sin-mapa", "No se pudo cargar el mapa. Usa \"Cómo llegar\" en cada plano.")); });
     clearInterval(reloj);
     reloj = setInterval(async () => {

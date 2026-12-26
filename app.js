@@ -1293,6 +1293,7 @@ function bloqueAceleradorEquipo(d) {
   for (const [c, t] of [["nada", "Sin movimiento"], ["pre", "Con preventa"], ["ven", "Con venta"], ["ins", "Con instalada"]]) {
     const x = el("span"); x.append(el("i", "ac-c-" + c), document.createTextNode(t)); leyenda.append(x);
   }
+  { const x = el("span"); x.append(el("i", "mr-c-muy"), document.createTextNode("Al acercarte: zona caliente, donde más casas hay")); leyenda.append(x); }
   mapaW.append(plazas, mapaC, leyenda);
   const top = el("div", "ac-top"), lado = el("div", "ac-lado");
   top.append(mapaW, lado);
@@ -1404,7 +1405,17 @@ function mapaEquipoAc(caja, plazas, vs) {
   const color = ["match", ["get", "e"], "pre", COLOR_AC.pre, "ven", COLOR_AC.ven, "ins", COLOR_AC.ins, COLOR_AC.nada];
   mapa.on("load", () => {
     mapa.addSource("ac-eq", { type: "geojson", data: { type: "FeatureCollection", features: feats } });
-    mapa.addLayer({ id: "ac-eq-f", type: "fill", source: "ac-eq", paint: { "fill-color": color, "fill-opacity": 0.35 } });
+    // al acercarse a un plano, el color de lo que pasó queda en el borde y adentro se ve la zona caliente (25.12.2026)
+    mapa.addLayer({ id: "ac-eq-f", type: "fill", source: "ac-eq",
+                    paint: { "fill-color": color, "fill-opacity": ["interpolate", ["linear"], ["zoom"], 13.5, 0.35, 14.5, 0.08] } });
+    const zc = [];
+    for (const q of todos) if (q.calor) for (const [k, g] of [["cal", q.calor.cal], ["muy", q.calor.muy]]) if (g) zc.push({ type: "Feature", geometry: g, properties: { k } });
+    if (zc.length) {
+      mapa.addSource("ac-calor", { type: "geojson", data: { type: "FeatureCollection", features: zc } });
+      mapa.addLayer({ id: "ac-calor-f", type: "fill", source: "ac-calor", minzoom: 13.5,
+                      paint: { "fill-color": ["match", ["get", "k"], "muy", "#FF5A1F", "#FFA94D"],
+                               "fill-opacity": ["interpolate", ["linear"], ["zoom"], 13.5, 0, 14.5, 0.55] } });
+    }
     mapa.addLayer({ id: "ac-eq-l", type: "line", source: "ac-eq", paint: { "line-color": color, "line-width": 2.5 } });
     // un número por plano (el del vendedor en la lista); planos repetidos entre dos vendedores se corren un poco
     const usados = {};

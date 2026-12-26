@@ -1324,6 +1324,24 @@
     .marco:has(.misiones) .mi-ruta { grid-row: 10; grid-column: 1 / 3; }
     .mr-mapa { height: 420px; }
   }
+
+/* zonas calientes (25.12.2026): la oportunidad dentro del plano, sin clientes ni cifras */
+.mr-fuego-link { text-decoration: none; }
+.mr-fuego { position: relative; display: flex; flex-direction: column; align-items: center; }
+.mr-fuego-tx { position: relative; z-index: 1; background: #FF5A1F; color: #fff; font-weight: 800; font-size: 13px; padding: 6px 11px;
+  border-radius: 999px; border: 2px solid #fff; box-shadow: 0 4px 14px rgba(255,90,31,.55); white-space: nowrap; }
+.mr-fuego-tx::after { content: ""; position: absolute; left: 50%; bottom: -8px; transform: translateX(-50%); border: 6px solid transparent; border-top-color: #FF5A1F; }
+.mr-fuego-anillo { position: absolute; left: 50%; bottom: -14px; width: 26px; height: 26px; margin-left: -13px; border-radius: 50%;
+  background: rgba(255,90,31,.45); animation: mrFuego 1.6s ease-out infinite; }
+@keyframes mrFuego { 0% { transform: scale(.4); opacity: .9; } 100% { transform: scale(2.6); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .mr-fuego-anillo { animation: none; } }
+.mr-calor-ley { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; margin: 10px 0 4px; padding: 10px 12px; border-radius: 12px;
+  background: linear-gradient(90deg, rgba(255,90,31,.14), rgba(255,169,77,.10)); border: 1px solid rgba(255,90,31,.35); font-size: 13px; }
+.mr-calor-ley b { color: #C2410C; font-size: 14px; width: 100%; }
+.mr-calor-ley span { display: inline-flex; align-items: center; gap: 6px; }
+.mr-calor-ley i, .ac-leyenda i.mr-c-muy { display: inline-block; width: 14px; height: 14px; border-radius: 4px; }
+.mr-c-muy { background: #FF5A1F; }
+.mr-c-cal { background: #FFA94D; }
 </style>
 </head>
 <body>
@@ -1332,9 +1350,9 @@
   <div class="der"><button id="salir" class="salir-top" hidden>Salir</button></div>
 </header>
 <div class="marco"><main id="app"><div class="vacio">Cargando tu partida…</div></main><aside id="lado"></aside></div>
-<script src="app.js?v=27fed5f4a5" defer></script>
-<script src="ruta.js?v=36123d16d5" defer></script>
-<script src="acelerador.js?v=970f7de76e" defer></script>
+<script src="app.js?v=bde0a7bc41" defer></script>
+<script src="ruta.js?v=868a61c20d" defer></script>
+<script src="acelerador.js?v=1e513552ad" defer></script>
 <script src="panel.js?v=3000078402" defer></script>
 </body>
 </html>

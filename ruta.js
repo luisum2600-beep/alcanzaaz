@@ -113,7 +113,53 @@ const MiRuta = (() => {
     return out;
   }
 
-  function pintarMapa(caja, r) {
+
+  // Zonas calientes (Luis, 25.12.2026: "decirle al asesor que ahí está la oportunidad"; "no pongamos clientes ni números, pero
+  // hagamos llamativo el hacernos caso"). Manzanas con más casas según el Censo (zonas_calientes.py): naranja que late = donde
+  // más casas hay juntas; amarillo = las que siguen; "Empieza aquí" en la mancha más grande. Nada de clientes ni cifras.
+  const latidos = new WeakMap();
+  function pintarCalor(mapa, id, zona, conInicio = true) {
+    if (!zona) return null;
+    const capa = (k, geom, color, op) => {
+      if (!geom) return;
+      mapa.addSource(id + "-" + k, { type: "geojson", data: { type: "Feature", geometry: geom, properties: {} } });
+      mapa.addLayer({ id: id + "-" + k, type: "fill", source: id + "-" + k,
+                      paint: { "fill-color": color, "fill-opacity": op, "fill-opacity-transition": { duration: 1100 } } });
+      mapa.addLayer({ id: id + "-" + k + "-b", type: "line", source: id + "-" + k,
+                      paint: { "line-color": color, "line-width": 1.5, "line-opacity": 0.9 } });
+    };
+    capa("cal", zona.cal, "#FFA94D", 0.45);
+    capa("muy", zona.muy, "#FF5A1F", 0.6);
+    if (zona.muy) {
+      const lista = latidos.get(mapa) || [];
+      lista.push(id + "-muy"); latidos.set(mapa, lista);
+      if (lista.length === 1 && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        let alto = false;
+        const t = setInterval(() => {
+          if (!mapa.getStyle()) { clearInterval(t); return; }
+          alto = !alto;
+          for (const c of latidos.get(mapa) || []) if (mapa.getLayer(c)) mapa.setPaintProperty(c, "fill-opacity", alto ? 0.8 : 0.45);
+        }, 1200);
+      }
+    }
+    if (!conInicio || !zona.inicio) return null;
+    const m = document.createElement("div");
+    m.className = "mr-fuego";
+    m.innerHTML = '<span class="mr-fuego-anillo"></span><span class="mr-fuego-tx">🔥 Empieza aquí</span>';
+    const a = document.createElement("a");
+    a.href = rumbo(zona.inicio); a.target = "_blank"; a.rel = "noopener"; a.className = "mr-fuego-link";
+    a.append(m);
+    return new maplibregl.Marker({ element: a, anchor: "bottom" }).setLngLat(zona.inicio).addTo(mapa);
+  }
+  function leyendaCalor() {
+    const c = document.createElement("div");
+    c.className = "mr-calor-ley";
+    c.innerHTML = '<b>🔥 Aquí está tu oportunidad</b><span><i class="mr-c-muy"></i>Donde más casas hay juntas: empieza por aquí</span>'
+      + '<span><i class="mr-c-cal"></i>Sigue por estas manzanas</span>';
+    return c;
+  }
+
+  function pintarMapa(caja, r, calor) {
     const mapa = new maplibregl.Map({
       container: caja, attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false,
       style: { version: 8, sources: { calles: { type: "raster", tiles: [TESELAS], tileSize: 256, maxzoom: 19, attribution: "Esri" } },
@@ -127,6 +173,8 @@ const MiRuta = (() => {
         mapa.addSource("pl-" + p.rol, { type: "geojson", data: { type: "Feature", geometry: p.geom, properties: {} } });
         mapa.addLayer({ id: "pl-" + p.rol, type: "fill", source: "pl-" + p.rol, paint: { "fill-color": COLOR[p.rol], "fill-opacity": p.rol === "principal" ? 0.35 : 0.25 } });
         mapa.addLayer({ id: "pl-" + p.rol + "-b", type: "line", source: "pl-" + p.rol, paint: { "line-color": COLOR[p.rol], "line-width": 3 } });
+        const zc = calor && calor[String(p.plano || "").toUpperCase()];
+        if (zc) { mapa.setPaintProperty("pl-" + p.rol, "fill-opacity", 0.12); pintarCalor(mapa, "cal-" + p.rol, zc, p.rol === "principal"); }
         const et = el("div", "mr-et " + p.rol, ROTULO[p.rol]);
         new maplibregl.Marker({ element: et }).setLngLat(p.centro).addTo(mapa);
         const polys = p.geom.type === "MultiPolygon" ? p.geom.coordinates : [p.geom.coordinates];
@@ -323,7 +371,10 @@ const MiRuta = (() => {
     const aviso = el("div", "mr-aviso");
     const leyenda = el("div", "mr-leyenda");
     leyenda.append(el("span", "mr-leyenda-linea"), el("span", null, "Tu recorrido de hoy (se corta donde no llegó tu ubicación)"));
-    b.append(marco, leyenda, acciones, hoy, aviso);
+    const conCalor = d.calor && r.planos.some((p) => d.calor[String(p.plano || "").toUpperCase()]);
+    b.append(marco);
+    if (conCalor) b.append(leyendaCalor());
+    b.append(leyenda, acciones, hoy, aviso);
 
     let vista = null, nav = null;
     const pintar = (res) => {
@@ -357,7 +408,7 @@ const MiRuta = (() => {
     if (navigator.permissions) navigator.permissions.query({ name: "geolocation" }).then((p) => { if (p.state === "granted") seguir(); }).catch(() => {});
 
     cargarMapa().then(() => {
-      vista = pintarMapa(caja, r); pintar(ultimo); if (nav) vista.mover(nav.lng, nav.lat, false);
+      vista = pintarMapa(caja, r, d.calor); pintar(ultimo); if (nav) vista.mover(nav.lng, nav.lat, false);
       // si está fuera de su plano, que se vea él y su plano a la vez
       vista.listo(() => {
         const y = nav || (ultimo.yo && ultimo.yo.hace_min <= FRESCO_MIN ? ultimo.yo : null);
@@ -393,5 +444,5 @@ const MiRuta = (() => {
     const r = await llamarBuzon(d, "gps_mi_ruta", { p_usuario: d.yo.usuario, p_firma: d.yo.firma }).catch(() => null);
     if (r) try { Ventana.revisar(d, r); } catch (e) { /* la ventana nunca debe tumbar la página */ }
   }
-  return { montar, salir, ventana, cargarMapa };
+  return { montar, salir, ventana, cargarMapa, pintarCalor, leyendaCalor };
 })();
