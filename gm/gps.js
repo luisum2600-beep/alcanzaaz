@@ -16,7 +16,7 @@
   const PARAMS_APP = { frecuencia: 180, distancia: 100, precision: "media", latido: 300, parada: "apagada" };
   const hoyLima = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" });
   const hora = (t) => new Date(t).toLocaleTimeString("es-PE", { timeZone: "America/Lima", hour: "2-digit", minute: "2-digit", hour12: false });
-  const st = { ver: true, estados: new Set(Object.keys(ESTADOS)), q: "", datos: null, ruta: null, fecha: hoyLima(), recorridos: null, rutaId: null };
+  const st = { ver: true, estados: new Set(Object.keys(ESTADOS)), q: "", sup: "", datos: null, ruta: null, fecha: hoyLima(), recorridos: null, rutaId: null };
   let reloj = null;
   const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -34,10 +34,16 @@
     return r.json();
   }
 
+  // sin tildes ni mayúsculas (Luis, 27.12.2026: "el buscador no filtra a lo que quiero buscar": "huaman" no hallaba "Huamán")
+  const sinTilde = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  const coincide = (x) => {
+    const q = sinTilde(st.q);
+    if (st.sup && sinTilde(x.supervisor) !== sinTilde(st.sup)) return false;
+    return !q || sinTilde(x.nombre).includes(q) || String(x.dni || "").includes(q);
+  };
   function filtrados() {
     const v = (st.datos && st.datos.vendedores) || [];
-    const q = st.q.trim().toLowerCase();
-    return v.filter((x) => st.estados.has(x.estado) && (!q || String(x.nombre).toLowerCase().includes(q) || String(x.dni).includes(q)));
+    return v.filter((x) => st.estados.has(x.estado) && coincide(x));
   }
 
   function pintar() {
@@ -105,12 +111,11 @@
     if (st.recorridos === null) { caja.append(el("div", "cm-nota", "Cargando…")); return; }
     if (st.recorridos === "error") { caja.append(el("div", "cm-nota", "No se pudieron leer los recorridos; se reintenta solo.")); return; }
     if (!st.recorridos.length) { caja.append(el("div", "cm-nota", "Nadie tiene recorrido guardado ese día.")); return; }
-    // el buscador de vendedor también filtra esta lista (Luis, 23.12.2026), sin tildes ni mayúsculas
-    const sinTilde = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-    const q = sinTilde((st.q || "").trim());
-    const lista = q ? st.recorridos.filter((x) => sinTilde(x.nombre).includes(q) || String(x.dni || "").includes(q)) : st.recorridos;
-    if (!lista.length) { caja.append(el("div", "cm-nota", `Nadie con recorrido ese día coincide con "${st.q.trim()}".`)); return; }
-    caja.append(el("div", "cm-nota", q ? `${lista.length} de ${st.recorridos.length} con recorrido · clic para dibujarlo`
+    // el buscador de arriba también filtra esta lista (Luis, 23.12.2026), sin tildes ni mayúsculas
+    const filtro = !!(st.q.trim() || st.sup);
+    const lista = filtro ? st.recorridos.filter(coincide) : st.recorridos;
+    if (!lista.length) { caja.append(el("div", "cm-nota", "Nadie de tu búsqueda tiene recorrido ese día.")); return; }
+    caja.append(el("div", "cm-nota", filtro ? `${lista.length} de ${st.recorridos.length} con recorrido · clic para dibujarlo`
       : `${st.recorridos.length} con recorrido · de más a menos km · clic para dibujarlo`));
     for (const x of lista) {
       const b = el("button", "gps-rec"); b.type = "button";
@@ -167,11 +172,11 @@
 
   function panel() {
     const s = el("section", "cm-panel gps-panel");
-    s.append(el("h2", null, "Vendedores en campo (en vivo)"));
+    s.append(el("h2", null, "Ahora en campo"));
     const sw = el("label", "cm-sw");
     const i = el("input"); i.type = "checkbox"; i.checked = st.ver;
     i.addEventListener("change", () => { st.ver = i.checked; pintar(); });
-    sw.append(i, el("span", null, "Mostrar en el mapa (Traccar, se actualiza cada 20 s, con la estela de la última hora)"));
+    sw.append(i, el("span", null, "Ver en el mapa")); sw.title = "Traccar, se actualiza cada 20 s; la estela es la última hora";
     s.append(sw);
     const kp = el("div", "gps-kpis");
     for (const [k, t] of [["activos", "Activos"], ["zona", "En su zona"], ["fuera", "Fuera de zona"], ["descon", "Desconectados (>15 min)"]]) {
@@ -186,14 +191,6 @@
       ch.append(b);
     }
     s.append(ch);
-    const q = el("input", "gps-buscar"); q.type = "search"; q.placeholder = "Buscar vendedor por nombre o DNI";
-    q.addEventListener("input", () => { st.q = q.value; pintar(); pintarRecorridos(); });
-    q.addEventListener("keydown", (e) => {
-      if (e.key !== "Enter") return;
-      const x = filtrados()[0];
-      if (x) { mapa.flyTo({ center: [x.lng, x.lat], zoom: 16 }); new maplibregl.Popup({ offset: 10 }).setLngLat([x.lng, x.lat]).setDOMContent(ficha(x)).addTo(mapa); }
-    });
-    s.append(q);
     const rec = el("div", "gps-dia");
     rec.append(el("h3", null, "Recorridos por día"));
     const f = el("input", "gps-fecha"); f.type = "date"; f.value = st.fecha; f.max = hoyLima(); f.min = "2026-12-10";
@@ -236,6 +233,57 @@
     });
     mapa.on("mouseenter", "gps-vivo-pts", () => { mapa.getCanvas().style.cursor = "pointer"; });
     mapa.on("mouseleave", "gps-vivo-pts", () => { mapa.getCanvas().style.cursor = ""; });
+  }
+
+
+  // buscador de arriba (Luis, 27.12.2026: un solo buscador): vendedores y supervisores primero; al elegir, el mapa, el
+  // acelerador y los recorridos muestran solo a esa persona o a ese equipo
+  function personas(q) {
+    const n = sinTilde(q);
+    if (n.length < 2) return [];
+    const v = (st.datos && st.datos.vendedores) || [], rec = Array.isArray(st.recorridos) ? st.recorridos : [];
+    const porDni = new Map();
+    for (const x of [...v, ...rec]) if (x.dni && !porDni.has(String(x.dni))) porDni.set(String(x.dni), x);
+    const vend = [...porDni.values()].filter((x) => sinTilde(x.nombre).includes(n) || String(x.dni).includes(n))
+      .sort((a, b) => sinTilde(a.nombre).indexOf(n) - sinTilde(b.nombre).indexOf(n)).slice(0, 5);
+    const sups = new Map();
+    for (const x of porDni.values()) if (x.supervisor && sinTilde(x.supervisor).includes(n)) sups.set(x.supervisor, (sups.get(x.supervisor) || 0) + 1);
+    const out = [...sups].slice(0, 3).map(([sup, k]) => ({ tipo: "supervisor", rot: sup, sub: `supervisor · ${k} vendedores con Traccar`,
+      elegir: () => elegirSup(sup) }));
+    for (const x of vend) {
+      const vivo = v.find((y) => String(y.dni) === String(x.dni));
+      const est = vivo ? (ESTADOS[vivo.estado] || ["", vivo.estado])[1].toLowerCase() + " · " + hace(vivo.ultimo) : "sin ubicación ahora";
+      out.push({ tipo: "vendedor", rot: x.nombre, sub: `vendedor · ${x.supervisor || ""} · ${est}`, elegir: () => elegirVend(x) });
+    }
+    return out;
+  }
+  function avisar() { document.dispatchEvent(new CustomEvent("gm-filtro", { detail: { dni: st.q && /^\d+$/.test(st.q) ? st.q : "", sup: st.sup } })); }
+  const cerrarFichas = () => document.querySelectorAll(".maplibregl-popup").forEach((p) => p.remove());
+  function elegirVend(x) {
+    cerrarFichas();
+    st.q = String(x.dni); st.sup = ""; pintar(); pintarRecorridos(); avisar();
+    const vivo = ((st.datos && st.datos.vendedores) || []).find((y) => String(y.dni) === String(x.dni));
+    if (vivo) { mapa.flyTo({ center: [vivo.lng, vivo.lat], zoom: 15.5 }); new maplibregl.Popup({ offset: 10 }).setLngLat([vivo.lng, vivo.lat]).setDOMContent(ficha(vivo)).addTo(mapa); }
+  }
+  function elegirSup(sup) {
+    cerrarFichas();
+    st.q = ""; st.sup = sup; pintar(); pintarRecorridos(); avisar();
+    // el encuadre usa a todo el equipo, también a los desconectados (su última posición), para que el mapa siempre vaya ahí
+    const todos = ((st.datos && st.datos.vendedores) || []).filter(coincide);
+    // sin puntos sueltos: la última posición de alguien que se fue a su casa lejos no debe alejar el mapa (queda lo que está
+    // a 25 km o menos de la mediana del equipo)
+    const med = (k) => { const a = todos.map((p) => p[k]).sort((x, y) => x - y); return a[Math.floor(a.length / 2)]; };
+    const cLng = med("lng"), cLat = med("lat");
+    const pts = todos.filter((p) => Math.hypot((p.lng - cLng) * 108, (p.lat - cLat) * 111) <= 25);
+    if (pts.length) {
+      const b = pts.reduce((a, p) => [[Math.min(a[0][0], p.lng), Math.min(a[0][1], p.lat)], [Math.max(a[1][0], p.lng), Math.max(a[1][1], p.lat)]],
+        [[pts[0].lng, pts[0].lat], [pts[0].lng, pts[0].lat]]);
+      mapa.fitBounds(b, { padding: 90, maxZoom: 15 });
+    }
+  }
+  if (typeof Buscador !== "undefined" && Buscador.registrar) {
+    Buscador.registrar(personas);
+    Buscador.alLimpiar(() => { cerrarFichas(); st.q = ""; st.sup = ""; pintar(); pintarRecorridos(); avisar(); });
   }
 
   Paquete.listo.then((p) => {

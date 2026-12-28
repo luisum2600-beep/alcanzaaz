@@ -2,12 +2,16 @@
 // Las direcciones se buscan en OpenStreetMap (Nominatim) solo al pulsar Enter, como pide su política de uso.
 // Al elegir, el mapa va al lugar, lo marca y abre la ficha de lo que hay ahí (distrito, manzana, plano).
 const Buscador = (() => {
-  const MAX_LOCALES = 8;
+  const MAX_LOCALES = 10;
   const NOMINATIM = "https://nominatim.openstreetmap.org/search";
   let indice = null;
   let marcador = null;
   let opciones = [];
   let activa = -1;
+  // otras páginas suman resultados propios (el mapa de gerencia: vendedores y supervisores) sin tocar este archivo
+  const extras = [], alLimpiarFns = [];
+  const registrar = (fn) => extras.push(fn);
+  const alLimpiar = (fn) => alLimpiarFns.push(fn);
 
   const normal = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
   const caja = () => document.getElementById("buscar-res");
@@ -39,6 +43,7 @@ const Buscador = (() => {
   function locales(q) {
     const n = normal(q);
     const out = [];
+    for (const fn of extras) { try { out.push(...fn(q)); } catch (e) { console.error("buscador: extra", e); } }
     const c = coordenadas(q);
     if (c) out.push({ tipo: "coord", rot: `Coordenada ${c[1].toFixed(5)}, ${c[0].toFixed(5)}`, sub: "ir al punto", punto: c });
     const ruta = n.match(/^r\s*(\d+)$/);
@@ -121,6 +126,7 @@ const Buscador = (() => {
     if (o.tipo === "direccion") { direccion(o.q); return; }
     cerrar();
     entrada().value = o.rot;
+    if (typeof o.elegir === "function") { o.elegir(); return; }
     if (o.tipo === "distrito") {
       document.getElementById("f-zona").value = "";
       const sel = document.getElementById("f-distrito");
@@ -155,8 +161,10 @@ const Buscador = (() => {
       if (r) { e.preventDefault(); elegir(opciones[Number(r.dataset.i)]); }
     });
     document.addEventListener("click", (e) => { if (!e.target.closest(".buscador")) cerrar(); });
-    document.getElementById("buscar-limpiar").onclick = () => { inp.value = ""; cerrar(); if (marcador) { marcador.remove(); marcador = null; } };
+    document.getElementById("buscar-limpiar").onclick = () => { inp.value = ""; cerrar(); if (marcador) { marcador.remove(); marcador = null; }
+      alLimpiarFns.forEach((fn) => fn()); };
+    inp.addEventListener("search", () => { if (!inp.value) alLimpiarFns.forEach((fn) => fn()); });
   }
 
-  return { iniciar };
+  return { iniciar, registrar, alLimpiar };
 })();

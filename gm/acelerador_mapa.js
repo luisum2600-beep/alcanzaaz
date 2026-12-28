@@ -15,7 +15,10 @@
     sin: ["#6B7280", "Sin señal ahora"],
   };
   const hoyLima = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" });
-  const st = { ver: true, fecha: hoyLima(), datos: null, sel: null, filtro: null };
+  const st = { ver: true, fecha: hoyLima(), datos: null, sel: null, filtro: null, busca: { dni: "", sup: "" } };
+  const sinTilde = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  // lo que se eligió en el buscador de arriba (una persona o un equipo)
+  const enBusqueda = (x) => (!st.busca.dni || String(x.dni) === st.busca.dni) && (!st.busca.sup || sinTilde(x.supervisor) === sinTilde(st.busca.sup));
   let reloj = null;
   const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
   const hm = (min) => (min >= 60 ? `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")}` : `${min} min`);
@@ -37,7 +40,8 @@
     if (a.plano) return "plano";
     return a.m <= CERCA_M ? "cerca" : "lejos";
   };
-  const vendedores = () => (st.datos && st.datos.vendedores) || [];
+  const todos = () => (st.datos && st.datos.vendedores) || [];
+  const vendedores = () => todos().filter(enBusqueda);
 
   function pintarMapa() {
     if (!mapa.getSource("acel-planos")) return;
@@ -68,7 +72,8 @@
     if (st.datos === null) { caja.append(el("div", "cm-nota", "Cargando…")); return; }
     if (st.datos === "error") { caja.append(el("div", "cm-nota", "No se pudo leer el acelerador; se reintenta en un minuto.")); return; }
     const v = vendedores(), hoy = st.datos.hoy;
-    if (!v.length) { caja.append(el("div", "cm-nota", "Ese día no corre el acelerador (va del 23 al 31.12).")); return; }
+    if (!todos().length) { caja.append(el("div", "cm-nota", "Ese día no corre el acelerador (va del 23 al 31.12).")); return; }
+    if (!v.length) { caja.append(el("div", "cm-nota", "Nadie de tu búsqueda está en el acelerador.")); return; }
     const n = (e) => v.filter((x) => estado(x) === e).length;
     const pisaron = v.filter((x) => x.en_planos_min > 0).length, acepto = v.filter((x) => x.acepto).length;
     const minP = v.reduce((s, x) => s + x.en_planos_min, 0), minS = v.reduce((s, x) => s + x.senal_min, 0);
@@ -81,9 +86,12 @@
         d.addEventListener("click", () => { st.filtro = st.filtro === k ? null : k; pintarPanel(); });
         kp.append(d);
       }
-      caja.append(kp, el("div", "cm-nota", "Ahora mismo, de los " + v.length + ". Clic en una cifra para ver solo a esos."));
+      kp.title = "Ahora mismo, de los " + v.length + ". Clic en una cifra para ver solo a esos.";
+      caja.append(kp);
     }
-    caja.append(el("div", "acel-dia", `${hoy ? "Hoy" : "Ese día"}: ${pisaron} de ${v.length} pisaron sus planos · ${hm(minP)} dentro de sus planos de ${hm(minS)} con señal (${minS ? Math.round(minP / minS * 100) : 0}%) · ${acepto} aceptaron en la web`));
+    const dia = el("div", "acel-dia", `${hoy ? "Hoy" : "Ese día"}: ${pisaron} de ${v.length} pisaron sus planos · ${minS ? Math.round(minP / minS * 100) : 0}% de su tiempo con señal estuvo ahí`);
+    dia.title = `${hm(minP)} dentro de sus planos de ${hm(minS)} con señal · ${acepto} aceptaron en la web`;
+    caja.append(dia);
     const lista = el("div", "acel-lista");
     const filas = v.filter((x) => !hoy || !st.filtro || estado(x) === st.filtro);
     for (const x of filas) {
@@ -112,6 +120,8 @@
     caja.append(lista);
   }
 
+  document.addEventListener("gm-filtro", (e) => { st.busca = { dni: e.detail.dni || "", sup: e.detail.sup || "" }; st.sel = null; pintarPanel(); pintarMapa(); });
+
   async function leer() {
     try {
       st.datos = await rpc("gps_acelerador_control", { p_fecha: st.fecha });
@@ -126,12 +136,13 @@
     const sw = el("label", "cm-sw");
     const i = el("input"); i.type = "checkbox"; i.checked = st.ver;
     i.addEventListener("change", () => { st.ver = i.checked; pintarMapa(); });
-    sw.append(i, el("span", null, "Ver sus planos y dónde están en el mapa (se actualiza cada minuto)"));
+    sw.append(i, el("span", null, "Ver sus planos en el mapa"));
     const f = el("input", "gps-fecha"); f.type = "date"; f.value = st.fecha; f.min = "2026-12-23"; f.max = hoyLima();
     f.setAttribute("aria-label", "Día del acelerador");
     f.addEventListener("change", () => { if (!f.value) return; st.fecha = f.value; st.datos = null; st.sel = null; st.filtro = null; pintarPanel(); leer(); });
     const cuerpo = el("div"); cuerpo.id = "acel-cuerpo";
-    s.append(sw, f, cuerpo, el("div", "cm-nota", "En su plano = a 50 m o menos de alguno de sus 3 planos, la misma vara que ve el vendedor. Minutos: de 08:00 a 19:59, solo los tramos con señal seguida (huecos de 5 minutos o menos). Clic en un vendedor: sus planos y dónde está; otro clic, todos."));
+    s.title = "En su plano = a 50 m o menos de alguno de sus 3 planos, la misma vara que ve el vendedor. Minutos: de 08:00 a 19:59, solo los tramos con señal seguida (huecos de 5 minutos o menos). Clic en un vendedor: sus planos y dónde está; otro clic, todos.";
+    s.append(sw, f, cuerpo);
     const ancla = document.querySelector(".gps-panel .gps-dia");
     ancla.before(s);
   }

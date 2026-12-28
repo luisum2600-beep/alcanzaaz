@@ -39,6 +39,8 @@
     const ir = el("div", "gl-ir");
     for (const id of ["f-zona", "f-distrito"]) { const s = document.getElementById(id); if (s) ir.append(s.closest("label")); }
     const buscador = lat.querySelector(".buscador");
+    const inp = document.getElementById("buscar");
+    if (inp) inp.placeholder = "Buscar vendedor, supervisor, DNI, plano o distrito";
 
     const grupos = {
       campo: { rot: "En campo", nodos: [$(".gps-panel")] },

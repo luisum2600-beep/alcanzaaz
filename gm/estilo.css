@@ -267,7 +267,9 @@ details.mas summary:hover { color: #e8e7f5; }
 .gps-btn { margin-top: 6px; padding: 6px 10px; border-radius: 8px; border: 1px solid #8F8BC9; background: #2E2A62; color: #fff; font: inherit; font-size: 12px; cursor: pointer; }
 .gps-btn:hover { background: #443F8F; }
 .gps-cfg { width: 100%; }
-.gps-ficha { font-size: 12px; line-height: 1.5; color: #1F1C4D; min-width: 220px; }
+.gps-ficha { font-size: 12px; line-height: 1.5; color: #EEEDF8; min-width: 220px; }
+.gps-ficha b { color: #fff; }
+.gps-ficha .gps-sub { color: #B9B6DE; }
 .gps-ficha .gps-btn { color: #fff; }
 .gps-sub { color: #6E6B92; font-size: 11px; }
 .gps-pto { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; }
