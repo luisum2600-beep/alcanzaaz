@@ -1164,19 +1164,22 @@
       const sinReg = [...habl].filter(k => !ult.has(k)).length;
       return { g, leads: todos.size, pre: pv.length, inst: pv.filter(instPre).length, sinReg, bot: todos.size - ult.size - sinReg };
     };
-    const A1 = asignar(mes), A0 = asignar(mp);
+    // Luis, 28.12.2026: "pongamos más meses: set, oct, nov, dic". Los mismos meses del cuadro de arriba, del más antiguo al último;
+    // la variación es el último mes contra el anterior.
+    const MA = MS.slice(), As = MA.map(asignar), nM = MA.length, A1 = As[nM - 1], A0 = nM > 1 ? As[nM - 2] : null;
     const sumar = (A, fn) => { const o = { leads: 0, pre: 0, inst: 0 }; if (A) for (const v of A.g.values()) if (fn(v)) { o.leads += v.leads; o.pre += v.pre; o.inst += v.inst; } return o; };
-    const supDe = new Map();   // el supervisor de cada asesor: el de este mes; si no vendió este mes, el del anterior
-    for (const A of [A0, A1]) if (A) for (const v of A.g.values()) supDe.set(v.n, v.sup);
-    const celdasA = (a, b, sinPre) => {
-      const conv = o => o && o.leads ? div(o.pre, o.leads) : null;
-      const base = [{ t: a.leads ? n0(a.leads) : "—", cls: "st" }, { t: b && b.leads ? n0(b.leads) : "—", cls: "tenue" },
-        b && b.leads >= 10 && a.leads ? vcel(varP(a.leads, b.leads)) : { t: "" }];
-      if (sinPre) return [...base, ...Array(7).fill({ t: "" })];
-      return [...base, { t: a.pre ? n0(a.pre) : "—", cls: "st corte" }, { t: b && b.pre ? n0(b.pre) : "—", cls: "tenue" },
-        b && b.pre >= 5 && a.pre ? vcel(varP(a.pre, b.pre)) : { t: "" },
-        { t: conv(a) === null ? "—" : pc1(conv(a)), cls: "st corte" }, { t: conv(b) === null ? "—" : pc1(conv(b)), cls: "tenue" },
-        conv(a) !== null && conv(b) !== null && b.leads >= 30 ? pts(conv(a), conv(b)) : { t: "" },
+    const supDe = new Map();   // el supervisor de cada asesor: el del mes más reciente en que aparece
+    for (const A of As) if (A) for (const v of A.g.values()) supDe.set(v.n, v.sup);
+    const conv = o => o && o.leads ? div(o.pre, o.leads) : null;
+    const serie = (L, val, fmt) => L.map((o, k) => { const v = o ? val(o) : null, ult = k === nM - 1;
+      return { t: v === null || v === undefined || v === 0 ? "—" : fmt(v), cls: (ult ? "st" : "tenue") + (k === 0 ? " corte" : "") }; });
+    const celdasA = (L, sinPre) => {
+      const a = L[nM - 1] || {}, b = nM > 1 ? L[nM - 2] : null;
+      const leads = [...serie(L, o => o.leads, n0), b && b.leads >= 10 && a.leads ? vcel(varP(a.leads, b.leads)) : { t: "" }];
+      if (sinPre) return [...leads, ...Array(2 * (nM + 1) + 1).fill({ t: "" })];
+      return [...leads,
+        ...serie(L, o => o.pre, n0), b && b.pre >= 5 && a.pre ? vcel(varP(a.pre, b.pre)) : { t: "" },
+        ...serie(L, conv, pc1), conv(a) !== null && conv(b) !== null && b.leads >= 30 ? pts(conv(a), conv(b)) : { t: "" },
         { t: a.pre ? n0(a.inst) : "—", cls: "corte" }];
     };
     const sups = new Map();
@@ -1187,25 +1190,26 @@
     const filasA = [];
     for (const sup of orden) {
       const id = "call-sup › " + sup, ab = abierto(id), sinCod = sup === SIN_COD;
-      filasA.push(fila([{ t: sup, cls: "izq", nodo: { id, nivel: 0, hijos: true, ab } }, ...celdasA(deSup(A1, sup), deSup(A0, sup), sinCod)], "n0" + (ab ? " abierta" : "")));
+      filasA.push(fila([{ t: sup, cls: "izq", nodo: { id, nivel: 0, hijos: true, ab } }, ...celdasA(As.map(A => deSup(A, sup)), sinCod)], "n0" + (ab ? " abierta" : "")));
       if (!ab) continue;
-      const ns = sups.get(sup).map(n => ({ n, a: deSup(A1, sup, n), b: deSup(A0, sup, n) })).sort((x, y) => y.a.leads - x.a.leads || y.a.pre - x.a.pre);
-      for (const { n, a, b } of ns) filasA.push(fila([{ t: n, cls: "izq", nodo: { id: id + " › " + n, nivel: 1, hijos: false, ab: false } }, ...celdasA(a, b, sinCod)], "sub n1"));
+      const ns = sups.get(sup).map(n => ({ n, L: As.map(A => deSup(A, sup, n)) }))
+        .filter(x => x.L.some(o => o.leads || o.pre))
+        .sort((x, y) => y.L[nM - 1].leads - x.L[nM - 1].leads || y.L[nM - 1].pre - x.L[nM - 1].pre || y.L[nM - 2 >= 0 ? nM - 2 : 0].leads - x.L[nM - 2 >= 0 ? nM - 2 : 0].leads);
+      for (const { n, L } of ns) filasA.push(fila([{ t: n, cls: "izq", nodo: { id: id + " › " + n, nivel: 1, hijos: false, ab: false } }, ...celdasA(L, sinCod)], "sub n1"));
     }
-    const soloL = (nom, a, b) => fila([{ t: nom, cls: "izq" }, ...celdasA({ leads: a }, b === null ? null : { leads: b }, true)], "subtotal");
-    filasA.push(soloL("Atendidos, sin asesor en el registro", A1.sinReg, A0 ? A0.sinReg : null),
-      soloL("Solo con el bot (sin asesor)", A1.bot, A0 ? A0.bot : null),
-      fila([{ t: "Total", cls: "izq" }, ...celdasA(A1, A0, false)], "total"));
+    const soloL = (nom, key) => fila([{ t: nom, cls: "izq" }, ...celdasA(As.map(A => ({ leads: A ? A[key] : 0 })), true)], "subtotal");
+    filasA.push(soloL("Atendidos, sin asesor en el registro", "sinReg"), soloL("Solo con el bot (sin asesor)", "bot"),
+      fila([{ t: "Total", cls: "izq" }, ...celdasA(As, false)], "total"));
     const mm = m => m ? MESC[parte(m)[1]] : "—";
-    const cabA = [[{ t: "Supervisor › asesor", cls: "izq", rows: 2 }, { t: "Leads", span: 3, cls: "corte" }, { t: "Pasaron a venta", span: 3, cls: "corte" },
-        { t: "Conversión", span: 3, cls: "corte" }, { t: "Ya instaladas", cls: "corte" }],
-      [{ t: mm(mes), cls: "corte st" }, { t: mm(mp) }, { t: "Var." }, { t: mm(mes), cls: "corte st" }, { t: mm(mp) }, { t: "Var." },
-       { t: mm(mes), cls: "corte st" }, { t: mm(mp) }, { t: "Dif." }, { t: mm(mes), cls: "corte" }]];
+    const cabM = MA.map((m, k) => ({ t: mm(m), cls: (k === 0 ? "corte" : "") + (k === nM - 1 ? " st" : "") }));
+    const cabA = [[{ t: "Supervisor › asesor", cls: "izq", rows: 2 }, { t: "Leads", span: nM + 1, cls: "corte" }, { t: "Pasaron a venta", span: nM + 1, cls: "corte" },
+        { t: "Conversión", span: nM + 1, cls: "corte" }, { t: "Ya instaladas", cls: "corte" }],
+      [...cabM, { t: "Var." }, ...cabM, { t: "Var." }, ...cabM, { t: "Dif." }, { t: mm(MA[nM - 1]), cls: "corte" }]];
     const notaA = "Del 1 al " + tope + " de cada mes. Cada lead cuenta una sola vez: va al último asesor que lo atendió en la cola de Botmaker; los que no habló ningún asesor van abajo. "
       + "Así las filas suman el total. Pasaron a venta: las preventas del asesor validadas y con orden en Scord, sin anuladas, vengan o no de un lead. "
-      + "Conversión = pasaron a venta ÷ sus leads; el total usa todos los leads, también los que no atendió nadie. "
+      + "Conversión = pasaron a venta ÷ sus leads; el total usa todos los leads, también los que no atendió nadie. Var. y Dif.: " + nomMes(MA[nM - 1]).toLowerCase() + " contra " + (nM > 1 ? nomMes(MA[nM - 2]).toLowerCase() : "—") + ". "
       + "«Asesores sin código en el tablero»: atienden en Botmaker pero no figuran como vendedores de Call center (soporte, ATC o retirados).";
-    const card2 = tarjeta("Leads y conversión por asesor, " + nomMes(mes).toLowerCase() + " contra " + (mp ? nomMes(mp).toLowerCase() : "—") + " · del 1 al " + tope,
+    const card2 = tarjeta("Leads y conversión por asesor, " + (nM > 1 ? nomMes(MA[0]).toLowerCase() + " a " : "") + nomMes(MA[nM - 1]).toLowerCase() + " · del 1 al " + tope,
       tabla("n sin-orden", cabA, filasA), notaA);
     return [card1, card2];
   }
