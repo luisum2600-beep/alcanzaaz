@@ -1046,8 +1046,11 @@
       return { L, P, V, I };
     };
     const unicos = (L, fn) => new Set((fn ? L.filter(fn) : L).map(l => l.c)).size;
+    // Luis, 28.12.2026: "preventas es sobre preventas que pasaron a ventas": validadas con orden en Scord, sin anuladas
+    const aVenta = f => conOrden(f) && f.sc !== 2;
     const medir = x => { const leads = unicos(x.L), at = unicos(x.L, l => l.h === 1 || !!l.ag), bot = leads - at;
-      return { leads, at, bot, pre: x.P.length, preL: x.P.filter(f => f.lc >= 0).length, vent: x.V.length, inst: x.I.length }; };
+      const pv = x.P.filter(aVenta);
+      return { leads, at, bot, reg: x.P.length, pre: pv.length, preL: pv.filter(f => f.lc >= 0).length, vent: x.V.length, inst: x.I.length }; };
     const dias = [];
     for (let d = S.d1; d <= tope; d++) if (okDia(mes, d) && okW(dow(mes, d))) dias.push(d);
     const tot = medir(datos(mes, null)), totP = mp ? medir(datos(mp, null)) : null;
@@ -1057,7 +1060,7 @@
     const vs = (a, b) => b ? " · vs " + MESC[parte(mp)[1]].toLowerCase() + " " + flecha(varP(a, b)) : "";
     kp.append(kpi("Leads", n0(tot.leads), "Contactos únicos en WhatsApp de ventas" + vs(tot.leads, totP && totP.leads), ""),
       kpi("Atendidos por un asesor", pc(div(tot.at, tot.leads)), n0(tot.bot) + " leads solo con el bot", ""),
-      kpi("Preventas por cada 100 leads", pc1(div(tot.pre, tot.leads)), n0(tot.pre) + " preventas" + (totP ? " · " + pts(div(tot.pre, tot.leads), div(totP.pre, totP.leads)).t + " vs " + MESC[parte(mp)[1]].toLowerCase() : ""), ""),
+      kpi("Preventas a venta por cada 100 leads", pc1(div(tot.pre, tot.leads)), n0(tot.pre) + " de " + n0(tot.reg) + " preventas pasaron a venta" + (totP ? " · " + pts(div(tot.pre, tot.leads), div(totP.pre, totP.leads)).t + " vs " + MESC[parte(mp)[1]].toLowerCase() : ""), ""),
       kpi("Instaladas por cada 100 leads", pc1(div(tot.inst, tot.leads)), n0(tot.inst) + " instaladas" + (totP ? " · " + pts(div(tot.inst, tot.leads), div(totP.inst, totP.leads)).t : ""), ""));
 
     // ---- día a día (Luis, 28.12.2026: "una vista macro así como el día a día, con leads, % conversión, ventas"): los días
@@ -1080,7 +1083,9 @@
           sem: sm => vcel(varP(suma(sm.xs, "leads", "a"), suma(sm.xs, "leads", "b"))), prom: vcel(varP(suma(porDia, "leads", "a"), suma(porDia, "leads", "b"))) }] : []),
       { n: "% con asesor", dia: x => ({ t: pc(div(x.a.at, x.a.leads)) }), mesC: { t: pc(div(tot.at, tot.leads)) },
         sem: sm => ({ t: pc(div(sm.a.at, sm.a.leads)) }), prom: { t: "" } },
-      { n: "Preventas", dia: x => ({ t: n0(x.a.pre) }), mesC: { t: n0(tot.pre), cls: "st" },
+      { n: "Preventas registradas", dia: x => ({ t: n0(x.a.reg), cls: "tenue" }), mesC: { t: n0(tot.reg), cls: "tenue" },
+        sem: sm => ({ t: n0(Math.round(sm.a.reg / sm.n)), cls: "tenue" }), prom: { t: n0(Math.round(tot.reg / (porDia.length || 1))), cls: "tenue" } },
+      { n: "Pasaron a venta", dia: x => ({ t: n0(x.a.pre) }), mesC: { t: n0(tot.pre), cls: "st" },
         sem: sm => ({ t: n0(Math.round(sm.a.pre / sm.n)) }), prom: { t: n0(Math.round(tot.pre / (porDia.length || 1))) } },
       { n: "Preventa ÷ lead", dia: x => ({ t: pc1(div(x.a.pre, x.a.leads)), cls: "st" }), mesC: { t: pc1(div(tot.pre, tot.leads)), cls: "st" },
         sem: sm => ({ t: pc1(div(sm.a.pre, sm.a.leads)), cls: "st" }), prom: { t: "" } },
@@ -1090,8 +1095,6 @@
         { n: "Dif. vs " + MP, dia: x => x.b ? pts(div(x.a.pre, x.a.leads), div(x.b.pre, x.b.leads)) : { t: "" },
           mesC: totP ? pts(div(tot.pre, tot.leads), div(totP.pre, totP.leads)) : { t: "" },
           sem: sm => sm.b ? pts(div(sm.a.pre, sm.a.leads), div(sm.b.pre, sm.b.leads)) : { t: "" }, prom: { t: "" } }] : []),
-      { n: "Ventas", dia: x => ({ t: n0(x.a.vent) }), mesC: { t: n0(tot.vent) },
-        sem: sm => ({ t: n0(Math.round(sm.a.vent / sm.n)) }), prom: { t: n0(Math.round(tot.vent / (porDia.length || 1))) } },
       { n: "Instaladas", dia: x => ({ t: n0(x.a.inst) }), mesC: { t: n0(tot.inst) },
         sem: sm => ({ t: n0(Math.round(sm.a.inst / sm.n)) }), prom: { t: n0(Math.round(tot.inst / (porDia.length || 1))) } },
       { n: "Instalada ÷ lead", total: true, dia: x => ({ t: pc1(div(x.a.inst, x.a.leads)) }), mesC: { t: pc1(div(tot.inst, tot.leads)) },
@@ -1108,9 +1111,9 @@
     const notaD = "Lead = contacto único que escribió a la línea de ventas de WhatsApp (6420055); es la cifra «Usuarios» de Botmaker, filtrada por esa línea. "
       + "Cada día cuenta a sus contactos; la columna Mes los cuenta una sola vez (un contacto que escribe dos días cuenta en los dos días), por eso el mes no es la suma de los días. "
       + "S1 a S5 y Prom. mes: promedio por día (todos los días, el WhatsApp atiende también domingos); sus % van sobre los leads únicos de la semana. "
-      + "Preventas, ventas e instaladas son las de Call center (ventas sin anuladas; instaladas por fecha de instalación). " + (mp ? "Debajo de cada cifra, " + MP + " en el mismo número de día. " : "")
+      + "Preventas de Call center por día de registro; «Pasaron a venta»: validadas y con orden en Scord, sin anuladas (las de los últimos días todavía están en revisión, así que su % sube los días siguientes). Preventa ÷ lead = pasaron a venta ÷ leads. Instaladas por fecha de instalación. " + (mp ? "Debajo de cada cifra, " + MP + " en el mismo número de día. " : "")
       + "Solo días cerrados.";
-    const c1 = c("div"); c1.append(kp, tabla("n pn-horiz sin-orden", cabD, filasD));
+    const c1 = c("div"); kp.style.marginBottom = "16px"; c1.append(kp, tabla("n pn-horiz sin-orden", cabD, filasD));
     const card1 = tarjeta("Call center: de lead a instalada, " + nomMes(mes).toLowerCase() + " al " + ddmm(mes, tope), c1, notaD);
 
     // ---- por supervisor y asesor, mes a mes (Luis, 28.12.2026: "una vista así con lead, conversión y preventas por asesor"):
@@ -1122,10 +1125,10 @@
       const x = datos(m, null), g = new Map();
       const de = (sup, n) => { if (!g.has(n)) g.set(n, { sup, n, L: [], P: [] }); return g.get(n); };
       for (const l of x.L) { if (!l.ag) continue; const dm = l.ag.dim; de(dm ? dm.sup : "Asesores sin código en el tablero", dm ? dm.n : l.ag.n).L.push(l); }
-      for (const f of x.P) de(f.dim.sup, f.dim.n || "(a nombre del supervisor)").P.push(f);
+      for (const f of x.P.filter(aVenta)) de(f.dim.sup, f.dim.n || "(a nombre del supervisor)").P.push(f);
       const conH = new Set(x.L.filter(l => l.h === 1).map(l => l.c)), conAg = new Set(x.L.filter(l => l.ag).map(l => l.c));
       const todos = new Set(x.L.map(l => l.c));
-      return { g, L: x.L, P: x.P, bot: [...todos].filter(k => !conH.has(k) && !conAg.has(k)).length, sinReg: [...conH].filter(k => !conAg.has(k)).length };
+      return { g, L: x.L, P: x.P.filter(aVenta), bot: [...todos].filter(k => !conH.has(k) && !conAg.has(k)).length, sinReg: [...conH].filter(k => !conAg.has(k)).length };
     };
     const AM = MS.map(porAsesor);
     // el supervisor de cada asesor es el del mes más reciente en que aparece
@@ -1171,10 +1174,10 @@
       lineaA("Total", AM.map(A => ({ leads: unicos(A.L), pre: A.P.length })), "total"));
     const mm = m => MESC[parte(m)[1]];
     const cabA = [[{ t: "Supervisor › asesor", cls: "izq", rows: 2 },
-        { t: "Leads atendidos", span: MS.length + 1, cls: "corte" }, { t: "Preventas", span: MS.length + 1, cls: "corte" }, { t: "Preventa ÷ lead", span: MS.length + 1, cls: "corte" }],
+        { t: "Leads atendidos", span: MS.length + 1, cls: "corte" }, { t: "Preventas que pasaron a venta", span: MS.length + 1, cls: "corte" }, { t: "Preventa ÷ lead", span: MS.length + 1, cls: "corte" }],
       [...[0, 1, 2].flatMap(g => [...MS.map((m, i) => ({ t: mm(m), cls: (i ? "" : "corte") + (m === mes ? " st" : "") })), { t: g === 2 ? "Dif. vs " + MP : "vs " + MP }])]];
     const notaA = "Del 1 al " + tope + " de cada mes (el mismo tramo de días calendario). Leads atendidos: contactos únicos a los que el asesor les respondió en la cola de ventas de Botmaker. "
-      + "Preventas: las suyas en el SIG, vengan o no de un lead (por eso alguna conversión puede pasar el 100%). Un contacto que hablaron dos asesores cuenta en los dos; el total cuenta a cada contacto una vez. "
+      + "Preventas: las suyas en el SIG que pasaron a venta (validadas y con orden en Scord, sin anuladas), vengan o no de un lead. Preventa ÷ lead = esas preventas ÷ leads atendidos. Un contacto que hablaron dos asesores cuenta en los dos; el total cuenta a cada contacto una vez. "
       + "«Asesores sin código en el tablero»: atienden en Botmaker pero no figuran como vendedores de Call center en el tablero (soporte, ATC o retirados). "
       + "El supervisor es el del mes más reciente de cada asesor.";
     const card2 = tarjeta("Leads, preventas y conversión por asesor, " + MS.map(mm).join(", ").toLowerCase() + " · del 1 al " + tope, tabla("n sin-orden", cabA, filasA), notaA);
