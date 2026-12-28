@@ -75,8 +75,8 @@
   const listo = (async () => {
     const k = llave();
     if (!k) { aviso("Entra primero a AlcanZAAZ con una cuenta de gerencia.", true); throw new Error("sin sesión"); }
-    const [base, hoy, nomina, principal] = await Promise.all([abrirBase(k, "mapabase", "d"), abrir(k, "mapa", "../data").catch(() => null),
-      abrirBase(k, "mapanomina", "n").catch(() => null), abrir(k, "", "../data").catch(() => null)]);
+    const [base, hoy, nomina, principal, mando] = await Promise.all([abrirBase(k, "mapabase", "d"), abrir(k, "mapa", "../data").catch(() => null),
+      abrirBase(k, "mapanomina", "n").catch(() => null), abrir(k, "", "../data").catch(() => null), abrirBase(k, "mapamando", "m").catch(() => null)]);
     if (!base) { aviso("Esta cuenta no tiene acceso al mapa de gerencia.", true); throw new Error("sin acceso"); }
     aviso("Armando el mapa…");
     const archivos = { ...base.archivos };
@@ -85,7 +85,7 @@
     // del paquete principal de la cuenta solo se usa la conexión para leer las ubicaciones de los vendedores
     const ubicaciones = principal && principal.buzon && principal.lector
       ? { buzon: principal.buzon, lector: principal.lector, directorio: principal.directorio || [] } : null;
-    cache = { archivos, hoy, nomina, ubicaciones, meta: base.meta || {} };
+    cache = { archivos, hoy, nomina, ubicaciones, mando, meta: base.meta || {} };
     return cache;
   })();
 
@@ -101,6 +101,7 @@
     fuente: (capa) => ({ type: "geojson", data: (cache && cache.archivos[FUENTE[capa]]) || VACIO, tolerance: 0.3 }),
     hoy: () => cache && cache.hoy,
     nomina: () => cache && cache.nomina,
+    mando: () => cache && cache.mando,
     ubicaciones: () => cache && cache.ubicaciones,
   };
 })();

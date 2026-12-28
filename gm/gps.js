@@ -16,7 +16,7 @@
   const PARAMS_APP = { frecuencia: 180, distancia: 100, precision: "media", latido: 300, parada: "apagada" };
   const hoyLima = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" });
   const hora = (t) => new Date(t).toLocaleTimeString("es-PE", { timeZone: "America/Lima", hour: "2-digit", minute: "2-digit", hour12: false });
-  const st = { ver: true, estados: new Set(Object.keys(ESTADOS)), q: "", sup: "", datos: null, ruta: null, fecha: hoyLima(), recorridos: null, rutaId: null };
+  const st = { ver: true, estados: new Set(Object.keys(ESTADOS)), q: "", sup: "", abiertos: new Set(), datos: null, ruta: null, fecha: hoyLima(), recorridos: null, rutaId: null };
   let reloj = null;
   const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -62,8 +62,59 @@
     const n = (e) => v.filter((x) => x.estado === e).length;
     const kp = { activos: v.length - n("OFFLINE"), zona: n("ONLINE") + n("LOW_BATTERY"), fuera: n("OUT_OF_ZONE"), descon: n("OFFLINE") };
     for (const k in kp) { const b = document.querySelector(`[data-gps-kpi="${k}"] b`); if (b) b.textContent = kp[k].toLocaleString("en-US"); }
+    pintarEquipo();
     const msg = document.getElementById("gps-estado");
     if (msg) msg.textContent = st.datos ? `Actualizado ${new Date().toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit" })} · ${v.length} conectados hoy · ${sin.length} aún sin conectar Traccar` : "Cargando…";
+  }
+
+
+  // lista del equipo por supervisor (Luis, 27.12.2026): quién está conectado, hace cuánto y si está en su zona; clic en un
+  // nombre lo muestra en el mapa y clic en un supervisor muestra a su equipo
+  const ORDEN_EST = { ONLINE: 0, OUT_OF_ZONE: 1, LOW_BATTERY: 2, OFFLINE: 3 };
+  function pintarEquipo() {
+    const caja = document.getElementById("gps-equipo");
+    if (!caja) return;
+    caja.textContent = "";
+    const v = ((st.datos && st.datos.vendedores) || []).filter(coincide);
+    if (!st.datos) { caja.append(el("div", "cm-nota", "Cargando…")); return; }
+    if (!v.length) { caja.append(el("div", "cm-nota", "Nadie de tu búsqueda tiene Traccar.")); return; }
+    const porSup = new Map();
+    for (const x of v) { const k = x.supervisor || "Sin supervisor"; if (!porSup.has(k)) porSup.set(k, []); porSup.get(k).push(x); }
+    const conectado = (x) => x.estado !== "OFFLINE";
+    const grupos = [...porSup].sort((a, b) => b[1].filter(conectado).length - a[1].filter(conectado).length || a[0].localeCompare(b[0]));
+    const buscando = !!(st.q.trim() || st.sup);
+    for (const [sup, xs] of grupos) {
+      const ab = buscando || st.abiertos.has(sup), con = xs.filter(conectado).length;
+      const h = el("button", "gps-eq-sup"); h.type = "button"; h.setAttribute("aria-expanded", String(ab));
+      h.append(el("span", "gps-eq-fl", ab ? "▾" : "▸"), el("b", null, sup), el("span", "gps-eq-n", `${con} de ${xs.length}`));
+      h.title = `${con} conectados de ${xs.length} con Traccar · clic para abrir y ver a su equipo en el mapa`;
+      h.addEventListener("click", () => {
+        if (st.abiertos.has(sup)) st.abiertos.delete(sup); else { st.abiertos.add(sup); verEquipo(xs); }
+        pintarEquipo();
+      });
+      caja.append(h);
+      if (!ab) continue;
+      const filas = [...xs].sort((a, b) => ORDEN_EST[a.estado] - ORDEN_EST[b.estado] || new Date(b.ultimo) - new Date(a.ultimo));
+      for (const x of filas) {
+        const [col, txt] = ESTADOS[x.estado] || ["#999", x.estado];
+        const b = el("button", "gps-eq-vend"); b.type = "button";
+        const pto = el("span", "gps-pto"); pto.style.background = col;
+        const corto = x.estado === "OFFLINE" ? "sin señal " + hace(x.ultimo).replace("hace ", "") : (x.estado === "OUT_OF_ZONE" ? "fuera de zona" : x.estado === "LOW_BATTERY" ? "batería o GPS bajo" : "en su zona") + " · " + hace(x.ultimo).replace("hace ", "");
+        b.append(pto, el("span", "gps-eq-nom", x.nombre), el("span", "gps-eq-est", corto));
+        b.title = txt;
+        b.addEventListener("click", () => elegirVend(x));
+        caja.append(b);
+      }
+    }
+  }
+  function verEquipo(xs) {
+    if (!xs.length) return;
+    const med = (k) => { const a = xs.map((p) => p[k]).sort((x, y) => x - y); return a[Math.floor(a.length / 2)]; };
+    const cLng = med("lng"), cLat = med("lat");
+    const pts = xs.filter((p) => Math.hypot((p.lng - cLng) * 108, (p.lat - cLat) * 111) <= 25);
+    const b = pts.reduce((a, p) => [[Math.min(a[0][0], p.lng), Math.min(a[0][1], p.lat)], [Math.max(a[1][0], p.lng), Math.max(a[1][1], p.lat)]],
+      [[pts[0].lng, pts[0].lat], [pts[0].lng, pts[0].lat]]);
+    mapa.fitBounds(b, { padding: 90, maxZoom: 15 });
   }
 
   async function leer() {
@@ -191,6 +242,8 @@
       ch.append(b);
     }
     s.append(ch);
+    const eq = el("div", "gps-equipo"); eq.id = "gps-equipo";
+    s.append(eq);
     const rec = el("div", "gps-dia");
     rec.append(el("h3", null, "Recorridos por día"));
     const f = el("input", "gps-fecha"); f.type = "date"; f.value = st.fecha; f.max = hoyLima(); f.min = "2026-12-10";

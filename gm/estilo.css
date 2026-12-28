@@ -288,6 +288,54 @@ details.mas summary:hover { color: #e8e7f5; }
 .gps-rec[aria-pressed="true"] { border-color: #F8C32C; background: #443F8F; }
 .gps-rec .gps-sub { color: #C9C6EC; }
 
+/* lista del equipo por supervisor (27.12.2026) */
+.gps-equipo { margin: 10px 0 4px; display: flex; flex-direction: column; gap: 2px; }
+.gps-eq-sup { display: flex; align-items: center; gap: 8px; width: 100%; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
+  color: #EEEDF8; border-radius: 8px; padding: 7px 10px; font: 600 13px "Barlow", sans-serif; cursor: pointer; text-align: left; }
+.gps-eq-sup:hover { border-color: #F8C32C; }
+.gps-eq-sup b { flex: 1; font-weight: 600; }
+.gps-eq-fl { color: #F8C32C; width: 10px; }
+.gps-eq-n { color: #B9B6DE; font-weight: 500; font-size: 12px; }
+.gps-eq-vend { display: grid; grid-template-columns: 10px 1fr auto; align-items: center; gap: 8px; width: 100%; background: none; border: 0;
+  color: #EEEDF8; padding: 5px 10px 5px 26px; font: 13px "Barlow", sans-serif; cursor: pointer; text-align: left; border-radius: 6px; }
+.gps-eq-vend:hover { background: rgba(248,195,44,0.10); }
+.gps-eq-vend .gps-pto { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.gps-eq-nom { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gps-eq-est { color: #B9B6DE; font-size: 11.5px; white-space: nowrap; }
+.gps-eq-oc { color: #8A88B5; font-size: 11.5px; padding: 2px 10px 6px 26px; }
+
+/* Dónde mandar (27.12.2026) */
+.md-sub { color: #B9B6DE; font-size: 12px; margin: -2px 0 8px; }
+.md-chips { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
+.md-chip { text-align: left; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.10); border-left: 4px solid var(--c);
+  border-radius: 8px; padding: 6px 8px; color: #EEEDF8; cursor: pointer; font-family: "Barlow", sans-serif; opacity: 0.55; }
+.md-chip[aria-pressed="true"] { opacity: 1; background: rgba(255,255,255,0.08); }
+.md-chip b { display: block; font-size: 13px; }
+.md-chip span { display: block; font-size: 11.5px; color: #B9B6DE; }
+.md-tabla { width: 100%; border-collapse: collapse; font: 12.5px "Barlow", sans-serif; color: #EEEDF8; margin-top: 8px; }
+.md-tabla th { color: #B9B6DE; font-weight: 600; font-size: 11.5px; text-align: center; padding: 5px 4px; border-bottom: 1px solid rgba(255,255,255,0.12); }
+.md-tabla th:first-child, .md-tabla td.izq { text-align: left; }
+.md-tabla td { text-align: center; padding: 5px 4px; border-bottom: 1px solid rgba(255,255,255,0.05); white-space: nowrap; }
+.md-tabla td.izq { max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+.md-tabla tr { cursor: pointer; }
+.md-tabla tr:hover td { background: rgba(248,195,44,0.08); }
+.md-tabla tr.md-n0 td { font-weight: 600; }
+.md-tabla tr.md-n1 td.izq { padding-left: 16px; }
+.md-tabla tr.md-n2 td.izq { padding-left: 30px; }
+.md-tabla tr.md-sel td { background: rgba(248,195,44,0.16); }
+.md-tabla td.md-ir { color: #F8C32C; font-weight: 700; }
+.md-tabla td.tenue { color: #8A88B5; }
+.md-tabla td.st { font-weight: 600; }
+.md-flecha { color: #F8C32C; display: inline-block; width: 12px; }
+.md-tabla .gps-pto { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 6px; }
+
+/* Más capas y filtros (27.12.2026) */
+.gl-mas { margin-top: 10px; border-top: 1px solid rgba(255,255,255,0.10); padding-top: 8px; }
+.gl-mas summary { cursor: pointer; color: #F8C32C; font-weight: 600; font-size: 13px; }
+.gl-mas-cuerpo { margin-top: 8px; }
+
+#lateral [hidden] { display: none !important; }
+
 /* vista limpia del mapa de gerencia (limpio.js, 21.12.2026) */
 body.gl { --ancho-lateral: clamp(300px, 25vw, 360px); }
 body.gl.sin-lateral { --ancho-lateral: 0px; }

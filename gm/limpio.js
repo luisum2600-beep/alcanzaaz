@@ -45,7 +45,8 @@
     const grupos = {
       campo: { rot: "En campo", nodos: [$(".gps-panel")] },
       venta: { rot: "Venta y base", nodos: [$(".hoy-gerencia"), $(".cm-panel:not(.gps-panel)")] },
-      oport: { rot: "Oportunidad", nodos: [$("#hallazgos"), $("#kpis"), seccionDe($("#zonas-lista")), seccionDe($("#f-supervisor"))] },
+      // Dónde mandar reemplaza la foto de octubre (Luis, 27.12.2026); los filtros de altas pasan a "Más capas"
+      oport: { rot: "Dónde mandar", nodos: [$("#mandar-panel")] },
       capas: { rot: "Capas", nodos: [seccionDe($("#capas")), lat.querySelector("details.glosario")] },
     };
     const barra = el("div", "gl-tabs"); barra.setAttribute("role", "tablist");
@@ -55,10 +56,6 @@
       const b = el("button", "gl-tab", g.rot); b.type = "button"; b.setAttribute("role", "tab"); b.dataset.k = k; b.id = "gl-tab-" + k;
       const p = el("div", "gl-panel"); p.setAttribute("role", "tabpanel"); p.setAttribute("aria-labelledby", b.id);
       for (const n of g.nodos) if (n) p.append(n);
-      if (k === "capas") {
-        const f = $("#barra-fuentes");
-        if (f) { const fu = el("div", "gl-fuentes"); fu.innerHTML = f.innerHTML; p.append(fu); }
-      }
       barra.append(b); cuerpo.append(p); paneles[k] = { b, p };
     }
     const abrir = (k) => {
@@ -76,10 +73,33 @@
       abrir(k); paneles[k].b.focus();
     });
     cab.after(buscador || el("div"), ir, barra, cuerpo);
+    // lo de octubre (frases, cifras y ranking de zonas) ya no se muestra
+    for (const n of [$("#hallazgos"), $("#kpis"), seccionDe($("#zonas-lista"))]) if (n) n.hidden = true;
+    plegarCapas(seccionDe($("#f-supervisor")));
     const foot = lat.querySelector(":scope > footer"); if (foot) foot.hidden = true;
     let ini = "campo";
     try { ini = sessionStorage.getItem(CLAVE_TAB) || ini; } catch (e) { /* nada */ }
     abrir(paneles[ini] ? ini : "campo");
+  }
+
+  // Capas: cinco a la vista y el resto plegado en "Más capas" (Luis, 27.12.2026), con los filtros de altas y los selectores
+  const CAPAS_VISTA = ["fiber", "pangea", "distritos", "satelite"];
+  function plegarCapas(filtros) {
+    const cont = $("#capas");
+    if (!cont) return;
+    const sec = cont.closest("section") || cont.parentElement;
+    const mas = el("details", "gl-mas"); mas.append(el("summary", null, "Más capas y filtros"));
+    const dentro = el("div", "gl-mas-cuerpo");
+    for (const lab of [...cont.querySelectorAll("label.capa")]) {
+      const inp = lab.querySelector("input[data-capa]");
+      if (inp && !CAPAS_VISTA.includes(inp.dataset.capa)) dentro.append(lab);
+    }
+    // orden a la vista: planos por prioridad (lo pone mandar.js arriba), Fiberlux, Pangea, distritos, satélite
+    for (const k of CAPAS_VISTA) { const i = cont.querySelector(`input[data-capa="${k}"]`); if (i) cont.append(i.closest("label")); }
+    for (const sel of ["f-red-color", "f-pintar"]) { const x = document.getElementById(sel); if (x) dentro.append(x.closest("label")); }
+    if (filtros) dentro.append(filtros);
+    mas.append(dentro);
+    sec.append(mas);
   }
 
   // franja de cifras de hoy arriba del mapa (lee lo que ya calculan gerencia.js y gps.js)
@@ -139,7 +159,7 @@
     const off = [...document.querySelectorAll(".gps-panel .cm-chip")].find((c) => /^Desconectado/.test(c.textContent.trim()));
     if (off && off.getAttribute("aria-pressed") === "true") off.click();
     for (const id of APAGAR_AL_ABRIR) {
-      const c = document.querySelector(`#capas input[data-capa="${id}"]`);
+      const c = document.querySelector(`#lateral input[data-capa="${id}"]`);
       if (c && c.checked) { c.checked = false; c.dispatchEvent(new Event("change")); }
     }
   }

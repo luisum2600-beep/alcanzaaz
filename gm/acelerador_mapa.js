@@ -47,13 +47,17 @@
     if (!mapa.getSource("acel-planos")) return;
     const v = vendedores(), hoy = st.datos && st.datos.hoy;
     const ver = (x) => !st.sel || x.dni === st.sel;
-    mapa.getSource("acel-planos").setData(!st.ver ? VACIO : { type: "FeatureCollection", features: v.filter(ver).flatMap((x) =>
+    // solo en la pestaña En campo; sin señal no se dibuja salvo que se pida (como los desconectados de En campo)
+    const tab = document.getElementById("gl-tab-campo");
+    const on = st.ver && (!tab || tab.getAttribute("aria-selected") === "true");
+    const conPunto = (x) => estado(x) !== "sin" || st.sel === x.dni || st.filtro === "sin";
+    mapa.getSource("acel-planos").setData(!on ? VACIO : { type: "FeatureCollection", features: v.filter(ver).flatMap((x) =>
       x.planos.map((p) => ({ type: "Feature", geometry: p.geom, properties: { o: String(p.orden), sel: st.sel ? 1 : 0 } }))) });
-    mapa.getSource("acel-ellos").setData(!st.ver || !hoy ? VACIO : { type: "FeatureCollection", features: v.filter((x) => x.ahora && ver(x)).map((x) => ({
+    mapa.getSource("acel-ellos").setData(!on || !hoy ? VACIO : { type: "FeatureCollection", features: v.filter((x) => x.ahora && ver(x) && conPunto(x)).map((x) => ({
       type: "Feature", geometry: { type: "Point", coordinates: [x.ahora.lng, x.ahora.lat] },
       properties: { e: estado(x), n: String(x.nombre).split(",")[0] } })) });
     ["acel-planos-fondo", "acel-planos-borde", "acel-planos-num", "acel-ellos-pts", "acel-ellos-nom"].forEach((id) =>
-      mapa.setLayoutProperty(id, "visibility", st.ver ? "visible" : "none"));
+      mapa.setLayoutProperty(id, "visibility", on ? "visible" : "none"));
   }
 
   function enfocar(x) {
@@ -163,6 +167,8 @@
       "text-field": ["get", "n"], "text-font": ["Montserrat SemiBold", "Open Sans Bold", "Noto Sans Regular"], "text-size": 11, "text-offset": [0, 1.4], "text-anchor": "top" },
       paint: { "text-color": "#F8C32C", "text-halo-color": "#0d0c22", "text-halo-width": 1.6 } });
   }
+
+  document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest(".gl-tab")) setTimeout(() => { try { pintarMapa(); } catch (x) { /* aún sin mapa */ } }, 0); });
 
   Paquete.listo.then((p) => {
     if (!p.ubicaciones) return;   // solo gerencia (token de lectura)

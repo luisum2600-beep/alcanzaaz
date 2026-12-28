@@ -57,7 +57,7 @@
         <div><b>${n0(suma("inst_u30"))}</b><span>instaladas en 30 días${cambio(suma("inst_u30"), suma("inst_p30"))}</span></div>
         <div><b>${pc(v30 ? v30p / v30 : null, 0)}</b><span>de la venta es Pangea (objetivo 30%)</span></div>
       </div>
-      <div class="hoy-nota">Las fichas de cada plano traen su base y su venta de hoy. El resto del mapa es la foto de octubre.</div>`;
+      <div class="hoy-nota">Clic en un plano: su base y su venta de hoy.</div>`;
     const cab = document.querySelector("#lateral header");
     cab.after(d);
     const volver = document.createElement("a");
