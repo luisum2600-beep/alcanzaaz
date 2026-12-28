@@ -1097,6 +1097,14 @@
   .ub-manual summary { cursor: pointer; color: var(--lavanda-cl); font-weight: 700; padding: 6px 0; }
   .ub-manual > div, .ub-manual p { margin-top: 8px; }
   .ub-estado { margin-top: 8px; font-size: 12px; font-weight: 700; color: var(--tenue); }
+  .ub-senal { margin: 0 0 10px; padding: 9px 12px; border-radius: 12px; font-size: 13px; font-weight: 700; line-height: 1.4;
+              background: rgba(255, 255, 255, .08); border-left: 4px solid var(--tenue); }
+  .ub-senal.ok { border-left-color: #3DDC84; background: rgba(61, 220, 132, .12); }
+  .ub-senal.med { border-left-color: var(--amarillo); background: rgba(248, 195, 44, .12); }
+  .ub-senal.mal { border-left-color: #FF6B5A; background: rgba(255, 107, 90, .14); }
+  .ub-dejar { margin-top: 12px; font: inherit; font-size: 12px; padding: 4px 0; border: 0; background: none; color: var(--tenue);
+              text-decoration: underline; cursor: pointer; }
+  .ub-dejar:focus-visible { outline: 2px solid var(--blanco); outline-offset: 2px; }
   .ub-ger { margin-top: 12px; border-top: 1px solid var(--borde); padding-top: 10px; }
   .ub-ger a { color: var(--amarillo); font-weight: 800; }
   .avs-miembros { margin-top: 8px; } .avs-miembros td b { font-size: 13px; }
@@ -1365,7 +1373,7 @@
   <div class="der"><button id="salir" class="salir-top" hidden>Salir</button></div>
 </header>
 <div class="marco"><main id="app"><div class="vacio">Cargando tu partida…</div></main><aside id="lado"></aside></div>
-<script src="app.js?v=bde0a7bc41" defer></script>
+<script src="app.js?v=54e35a1153" defer></script>
 <script src="ruta.js?v=d25a73cfe5" defer></script>
 <script src="acelerador.js?v=83149f1033" defer></script>
 <script src="panel.js?v=e904fabcee" defer></script>

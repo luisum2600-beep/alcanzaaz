@@ -2099,14 +2099,34 @@ function bloqueUbicacion(d) {
   const estado = el("div", "ub-estado");
   const btn = el("button", "ub-btn"); btn.type = "button";
   const pasos = el("div", "ub-pasos");
-  const aceptado = () => { try { return localStorage.getItem(TRACCAR_OK) === "1"; } catch (e) { return false; } };
+  // 28.12.2026: la aceptación se lee del servidor (gps_mi_estado), no del celular. La marca vieja era por celular y en un
+  // celular compartido mostraba "aceptado" a quien nunca aceptó. Si el servidor no responde, se usa una marca por persona.
+  const claveOk = TRACCAR_OK + ":" + String(d.yo.usuario).toLowerCase();
+  try { localStorage.removeItem(TRACCAR_OK); } catch (e) { /* nada */ }
+  let srv = null;
+  const aceptado = () => {
+    if (srv) return !!srv.acepta;
+    try { return localStorage.getItem(claveOk) === "1"; } catch (e) { return false; }
+  };
+  const senal = el("div", "ub-senal");
+  const dejar = el("button", "ub-dejar", "Dejar de compartir mi ruta"); dejar.type = "button";
+  const leerEstado = async () => {
+    const r = await llamarBuzon(d, "gps_mi_estado", { p_usuario: d.yo.usuario, p_firma: d.yo.firma });
+    if (r && typeof r === "object") srv = r;
+    return srv;
+  };
   const copiar = (texto, rot) => { const c = el("button", "ub-copiar", rot); c.type = "button";
     c.addEventListener("click", async () => { try { await navigator.clipboard.writeText(texto); c.textContent = "Copiado"; } catch (e) { c.textContent = "Cópialo a mano"; } setTimeout(() => { c.textContent = rot; }, 2500); });
     return c; };
   const pintar = () => {
     const on = aceptado();
-    btn.textContent = on ? "Dejar de compartir mi ruta" : "Acepto configurar mi celular";
-    btn.classList.toggle("on", on);
+    btn.textContent = "Acepto configurar mi celular";
+    btn.hidden = on;
+    dejar.hidden = !on;
+    const [tono, texto] = on ? textoSenal(srv) : ["", ""];
+    senal.className = "ub-senal" + (tono ? " " + tono : "");
+    senal.textContent = texto;
+    senal.hidden = !texto;
     pasos.replaceChildren();
     if (!on) { estado.textContent = ""; return; }
     // configuración con un toque (enlace oficial de Traccar Client: org.traccar.client://config); en Android va como intent,
@@ -2145,17 +2165,66 @@ function bloqueUbicacion(d) {
       manual);
     estado.textContent = "";
   };
-  btn.addEventListener("click", async () => {
-    const acepta = !aceptado();
+  const registrar = async (acepta) => {
     const ok = await llamarBuzon(d, "registrar_consentimiento_ubicacion", { p_usuario: d.yo.usuario, p_firma: d.yo.firma, p_acepta: acepta, p_dispositivo: "traccar" });
     if (!ok) { estado.textContent = "No se pudo registrar. Revisa tu conexión e inténtalo otra vez."; return; }
-    try { if (acepta) localStorage.setItem(TRACCAR_OK, "1"); else localStorage.removeItem(TRACCAR_OK); } catch (e) { /* nada */ }
+    try { if (acepta) localStorage.setItem(claveOk, "1"); else localStorage.removeItem(claveOk); } catch (e) { /* nada */ }
+    if (srv) srv = { ...srv, acepta };
     pintar();
     if (!acepta) estado.textContent = "Listo, ya no se comparte tu ruta. Puedes apagar Traccar en la app.";
+    await leerEstado();
+    pintar();
+    if (!acepta) estado.textContent = "Listo, ya no se comparte tu ruta. Puedes apagar Traccar en la app.";
+  };
+  btn.addEventListener("click", () => registrar(true));
+  // dejar de compartir va aparte, chico y con confirmación: el botón grande que cambiaba de sentido hacía que la gente se
+  // retirara sin querer (274 retiros del 10 al 28.12, 111 deshechos en menos de 2 minutos)
+  dejar.addEventListener("click", () => {
+    if (!window.confirm("¿Seguro que quieres dejar de compartir tu ruta? Mientras no vuelvas a aceptar, no apareces en el mapa.")) return;
+    registrar(false);
   });
-  b.append(txt, btn, estado, pasos);
+  b.append(txt, senal, btn, estado, pasos, dejar);
   pintar();
+  leerEstado().then(pintar);
+  // la línea de estado se refresca sola cada 2 minutos mientras la página está abierta
+  const reloj = setInterval(() => {
+    if (!b.isConnected) { clearInterval(reloj); return; }
+    if (document.visibilityState === "visible") leerEstado().then(pintar);
+  }, 120000);
   return b;
+}
+
+// Lo que el servidor recibe de verdad de este vendedor, en una línea. Jornada: lunes a sábado de 08:00 a 19:30 (gps.config).
+function textoSenal(s) {
+  if (!s) return ["", ""];
+  if (!s.catalogo) return ["mal", "Tu celular todavía no está habilitado para la ruta. Avísale a tu supervisor."];
+  const lima = (t) => new Date(new Date(t).toLocaleString("en-US", { timeZone: "America/Lima" }));
+  const ahora = lima(s.ahora || Date.now());
+  const minDia = ahora.getHours() * 60 + ahora.getMinutes();
+  const enJornada = ahora.getDay() !== 0 && minDia >= 8 * 60 && minDia <= 19 * 60 + 30;
+  const fuera = enJornada ? "" : " Fuera de la jornada (lunes a sábado, de 8:00 a 19:30) no se guarda nada.";
+  const hhmm = (t) => String(t.getHours()).padStart(2, "0") + ":" + String(t.getMinutes()).padStart(2, "0");
+  const mismoDia = (a, b) => a.toDateString() === b.toDateString();
+  const ult = s.ultima ? lima(s.ultima) : null;
+  const rech = s.rechazo_at ? lima(s.rechazo_at) : null;
+  const acepto = s.acepta_at ? lima(s.acepta_at) : null;
+  // un rechazo cuenta solo si es de hoy, posterior a la aceptación y a la última ubicación guardada
+  const rechVale = rech && mismoDia(rech, ahora) && (!acepto || rech > acepto) && (!ult || rech > ult);
+  if (rechVale && s.rechazo === "sin_ubicacion")
+    return ["mal", "Tu Traccar se conecta, pero no manda tu ubicación. Dale permiso de ubicación «todo el tiempo», con ubicación precisa, y prende el GPS (paso 3)."];
+  if (ult && mismoDia(ult, ahora)) {
+    const hace = Math.round((ahora - ult) / 60000);
+    if (hace <= 15) return ["ok", "Te estamos recibiendo bien: tu última ubicación llegó a las " + hhmm(ult) + "."];
+    return [enJornada ? "med" : "ok", "Tu última ubicación llegó hoy a las " + hhmm(ult) + "." +
+      (enJornada ? " Si estás en ruta, abre Traccar y revisa que siga activo (paso 4)." : fuera)];
+  }
+  if (ult) {
+    const dia = String(ult.getDate()).padStart(2, "0") + "." + String(ult.getMonth() + 1).padStart(2, "0");
+    return [enJornada ? "mal" : "med", "Hoy todavía no llega tu ubicación (la última fue el " + dia + " a las " + hhmm(ult) + ")." +
+      (enJornada ? " Abre Traccar y actívalo (paso 4); si sigue sin llegar, revisa los permisos (paso 3)." : fuera)];
+  }
+  if (!s.app) return [enJornada ? "mal" : "med", "Aún no recibimos nada de tu celular. Sigue los pasos 1 a 4." + fuera];
+  return [enJornada ? "mal" : "med", "Tu Traccar ya está configurado, pero todavía no manda tu ubicación. Actívalo (paso 4) y revisa los permisos (paso 3)." + fuera];
 }
 
 // gerencia: quién compartió hoy, su última posición y su recorrido en el mapa
