@@ -836,29 +836,34 @@
       items.push({ dim: f.dim, act: f.im === mes, g: f.gp });
     }
     if (!items.length) return null;
-    // una columna por grupo: el % del mes y su cambio contra el mes anterior en la misma celda (Luis, 27.12.2026: "se entiende menos")
-    const COLS = [{ nom: "Ir ya", es: g => g === 0, bueno: 1 }, { nom: "Sostener", es: g => g === 1, bueno: 1 },
-      { nom: "Se está gastando", es: g => g === 2, bueno: -1 }, { nom: "Pangea", es: g => g === 4, bueno: -1 },
-      { nom: "Baja prioridad y sin plano", es: g => g === 3 || g === -1, bueno: 0 }];
-    const linea = (nom, l, cls) => {
-      const A = l.filter(x => x.act), B = l.filter(x => !x.act), chica = A.length < 10 || B.length < 10;
-      const sh = (L, cl) => L.length ? L.filter(x => cl.es(x.g)).length / L.length : null;
-      return fila([{ t: nom, cls: "izq" }, { t: n0(A.length), cls: "st" },
-        ...COLS.map(cl => { const a = sh(A, cl), b = sh(B, cl), d = a !== null && b !== null ? Math.round((a - b) * 100) : null;
-          const flecha_ = chica || d === null || d === 0 ? "" : (d > 0 ? "  ▲" : "  ▼") + Math.abs(d);
-          const tono_ = chica || !d || !cl.bueno ? "" : (d * cl.bueno > 0 ? "ok" : "mal");
-          return { t: pc(a) + flecha_, cls: tono_, tip: mb + ": " + pc(b) + " · " + ma + ": " + pc(a) }; })], cls); };
+    // Luis, 28.12.2026: "difícil de entender". Solo dos preguntas: ¿instalamos donde están las casas por ganar? y ¿cuánto es
+    // Pangea? Cada una con el mes anterior y el actual lado a lado, en el mismo tramo de días. Sin flechas ni cinco grupos.
+    const OPO = g => g === 0 || g === 1, PAN = g => g === 4;
     const ma = MESC[parte(mes)[1]], mb = MESC[parte(mB)[1]];
+    const sh = (L, es) => L.length ? L.filter(x => es(x.g)).length / L.length : null;
+    const par = (A, B, es, bueno) => {
+      const a = sh(A, es), b = sh(B, es), chica = A.length < 10 || B.length < 10;
+      const d = a !== null && b !== null ? a - b : null;
+      const tono_ = chica || d === null || Math.abs(d) < 0.01 ? "" : (d * bueno > 0 ? "ok" : "mal");
+      return [{ t: pc(b), cls: "tenue" }, { t: pc(a), cls: ("st " + tono_).trim() }];
+    };
+    const linea = (nom, l, cls) => {
+      const A = l.filter(x => x.act), B = l.filter(x => !x.act);
+      return fila([{ t: nom, cls: "izq" }, { t: n0(A.length), cls: "st" }, ...par(A, B, OPO, 1), ...par(A, B, PAN, -1)], cls); };
     const filas = conJerarquia({ C: items }, (k, sb) => linea(k, sb.C), sb => sb.C.filter(x => x.act).length)
       .concat([linea("Total", items, "total")]);
-    const cab = [[{ t: "Canal › jefe › supervisor", cls: "izq" }, { t: "Instaladas " + ma.toLowerCase(), cls: "st" }, ...COLS.map(cl => ({ t: cl.nom }))]];
-    const act = items.filter(x => x.act), shT = cl => act.length ? act.filter(x => cl.es(x.g)).length / act.length : null;
-    const titulo = "Solo " + pc(shT(COLS[0])) + " de lo instalado en " + nomMes(mes) + " va a planos con mucha oportunidad (Ir ya); " + pc(shT(COLS[3])) + " es Pangea, sobre el 30% objetivo";
+    const tramo = S.d1 + " al " + w.tope;
+    const cab = [[{ t: "Canal › jefe › supervisor", cls: "izq", rows: 2 }, { t: "Instaladas " + ma.toLowerCase(), cls: "st", rows: 2 },
+      { t: "% en planos con muchas casas por ganar", span: 2 }, { t: "% en Pangea (objetivo 30%)", span: 2 }],
+      [{ t: mb }, { t: ma, cls: "st" }, { t: mb }, { t: ma, cls: "st" }]];
+    const act = items.filter(x => x.act), nO = act.filter(x => OPO(x.g)).length, nP = act.filter(x => PAN(x.g)).length;
+    const shP = act.length ? nP / act.length : 0;
+    const titulo = "Del " + tramo + " de " + nomMes(mes) + ", " + n0(nO) + " de " + n0(act.length) + " instaladas fueron a planos con muchas casas por ganar y "
+      + n0(nP) + " a Pangea (" + pc(shP) + (shP > 0.3 ? ", sobre el 30% objetivo)" : ")");
     return tarjeta(titulo, tabla("n", cab, filas),
-      "Qué parte de las instaladas de cada canal cae en cada tipo de plano (mapa de mando), del " + S.d1 + " al " + w.tope + " de " + nomMes(mes)
-      + "; la flecha es el cambio en puntos contra el mismo tramo de " + nomMes(mB) + " (verde si sube Ir ya o Sostener, o si bajan Se está gastando o Pangea). "
-      + "Ir ya: muchas casas por ganar y poca venta nuestra. Sostener: muchas casas por ganar y buena venta. Se está gastando: pocas casas por ganar y mucha venta. "
-      + "Pangea va aparte por su red (la mezcla objetivo es 70% Fiberlux y 30% Pangea). Sin flecha con menos de 10 instaladas en algún mes.");
+      "Planos con muchas casas por ganar: los de la red Fiberlux que juntan el 70% de las casas por ganar (Ir ya y Sostener del mapa de mando). "
+      + "Pangea va aparte por su red: la mezcla objetivo es 70% Fiberlux y 30% Pangea. Mismo tramo de días en " + nomMes(mB) + " y " + nomMes(mes)
+      + ". Verde si mejora contra " + nomMes(mB) + " (más en planos con casas por ganar, menos en Pangea); sin color con menos de 10 instaladas.");
   }
 
   // 5 · dónde se cae la instalación: Lima y Callao por zona, y las regiones por departamento
@@ -895,11 +900,12 @@
       for (const k of rutaZona(f)) { nd = bajar(nd, k); nd.v[j]++; }
     }
     if (!raiz.h.size) return null;
+    // Luis, 28.12.2026: "difícil de entender": solo el mes anterior y el actual (sep y oct eran ruido) y un título que dice qué cae
     const iA = msRef.length - 1, iB = msRef.length - 2;
+    const dos = v => [iB, iA].map(j => ({ t: v[j] ? n0(v[j]) : "·", cls: j === iA ? "st" : "tenue" }));
     const linea = (nom, v, nivel, id, hijos, cls) => {
       const d = v[iA] - v[iB];
-      return fila([{ t: nom, cls: "izq", nodo: { id, nivel, hijos, ab: abierto(id) } },
-        ...v.map((x, j) => ({ t: x ? n0(x) : "·", cls: j === iA ? "st" : "tenue" })),
+      return fila([{ t: nom, cls: "izq", nodo: { id, nivel, hijos, ab: abierto(id) } }, ...dos(v),
         { t: sg(d), cls: d > 0 ? "ok" : d < 0 ? "mal" : "" }, v[iB] >= 5 ? vcel(varP(v[iA], v[iB])) : { t: "—" }], cls);
     };
     const filas = [];
@@ -912,13 +918,24 @@
       }
     };
     rec(raiz, [], 0);
-    filas.push(fila([{ t: "Total", cls: "izq" }, ...raiz.v.map((x, j) => ({ t: n0(x), cls: j === iA ? "st" : "tenue" })),
+    filas.push(fila([{ t: "Total", cls: "izq" }, ...dos(raiz.v),
       { t: sg(raiz.v[iA] - raiz.v[iB]), cls: raiz.v[iA] >= raiz.v[iB] ? "ok" : "mal" }, vcel(varP(raiz.v[iA], raiz.v[iB]))], "total"));
-    const cab = [[{ t: "Lima y Callao › zona › distrito", cls: "izq" }, ...msRef.map(m => ({ t: MESC[parte(m)[1]] })),
-      { t: "Dif. vs " + MESC[parte(msRef[iB])[1]].toLowerCase() }, { t: "Var." }]];
-    return tarjeta("Dónde se cae y dónde crece la instalación", tabla("n sin-orden", cab, filas),
-      "Instaladas en el mismo tramo de días de cada mes. Se abre con el triángulo: Lima y Callao por zona y las regiones por departamento, y dentro, el distrito. "
-      + "Primero lo que más cae. Sin variación cuando el mes anterior tiene menos de 5 instaladas.");
+    const tramo = S.d1 + " al " + w.tope, mA = MESC[parte(msRef[iA])[1]], mB = MESC[parte(msRef[iB])[1]];
+    const cab = [[{ t: "Lima y Callao › zona › distrito", cls: "izq", rows: 2 }, { t: "Instaladas del " + tramo, span: 2 },
+      { t: "Diferencia", rows: 2 }, { t: "Var.", rows: 2 }],
+      [{ t: mB }, { t: mA, cls: "st" }]];
+    // el título nombra las dos zonas (o regiones) que más explican la diferencia
+    const dif = nd => nd.v[iA] - nd.v[iB], dt = dif(raiz), cand = [];
+    const lc = raiz.h.get("Lima y Callao");
+    if (lc) for (const [k, h] of lc.h) cand.push([k, dif(h)]);
+    for (const [k, h] of raiz.h) if (k !== "Lima y Callao") cand.push([k, dif(h)]);
+    const top = cand.filter(x => dt < 0 ? x[1] < 0 : x[1] > 0).sort((p, q) => dt < 0 ? p[1] - q[1] : q[1] - p[1]).slice(0, 2);
+    const quien = top.map(([k, x]) => k + " (" + sg(x) + ")").join(" y ");
+    const titulo = "Del " + tramo + " instalamos " + (dt === 0 ? "lo mismo que" : n0(Math.abs(dt)) + (dt < 0 ? " menos" : " más") + " que")
+      + " en " + nomMes(msRef[iB]) + (quien ? (dt < 0 ? "; lo que más cae: " : "; lo que más crece: ") + quien : "");
+    return tarjeta(titulo, tabla("n sin-orden", cab, filas),
+      "Instaladas del " + tramo + " de cada mes, a la misma hora de corte. Ábrelo con el triángulo: Lima y Callao por zona y las regiones por departamento; dentro, el distrito. "
+      + "Arriba lo que más cae. Sin % cuando el mes anterior tiene menos de 5 instaladas.");
   }
 
   // ---------------------------------------------------------------- página: meta y avance
