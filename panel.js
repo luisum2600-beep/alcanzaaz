@@ -63,14 +63,19 @@
                vm: mk(a.y, a.m), vd: a.d, vh: a.h, vmin: a.h * 60 + a.mi, vw: dow(mk(a.y, a.m), a.d), iw: b ? dow(mk(b.y, b.m), b.d) : null, im: b ? mk(b.y, b.m) : null, idd: b ? b.d : null, ih: b ? b.h : null, imin: b ? b.h * 60 + b.mi : null };
     });
     // bk, bs y ba vienen del backlog del SIG (script 73): por qué no se instaló y de quién es la pelota
-    const pre = (B.pre || []).map(([v, tr, ev, ec, sc, fi, mo, cl, tval, tobs, xe, tcu = -1, tci = -1, tin = -1, rp = 0, rg = 0, g = -1, va = 0, oi = 0, uo = -1, tul = -1, bk = -1, bs = -1, ba = -1]) => {
+    const pre = (B.pre || []).map(([v, tr, ev, ec, sc, fi, mo, cl, tval, tobs, xe, tcu = -1, tci = -1, tin = -1, rp = 0, rg = 0, g = -1, va = 0, oi = 0, uo = -1, tul = -1, bk = -1, bs = -1, ba = -1, lc = -1]) => {
       const a = fh(tr);
-      return { dim: dims[v], z: zona(g), tr, ev, ec, sc, fi, tcu, tci, tin, rp, rg, va, oi, tul,
+      return { dim: dims[v], z: zona(g), tr, ev, ec, sc, fi, tcu, tci, tin, rp, rg, va, oi, tul, lc,
                bk: (B.motivos_bk || [])[bk] || "", bs: (B.submotivos_bk || [])[bs] || "", ba: (B.areas_bk || [])[ba] || "",
                uo: (B.tipos_obs || [])[uo] || "", gu: (B.grupos_uo || [])[uo] || "", mo: (B.motivos_pre || [])[mo] || "", gm: (B.grupos_mo || [])[mo] || "", xe: (B.excepciones_pre || [])[xe] || "", gx: (B.grupos_ex || [])[xe] || "", cl, tval, tobs, vm: mk(a.y, a.m), vd: a.d, vh: a.h, vmin: a.h * 60 + a.mi, vw: dow(mk(a.y, a.m), a.d) };
     });
     const mesesPre = [...new Set(pre.map(f => f.vm))].sort();
-    return { B, dims, filas, pre, mesesPre, ci: fh(B.corte_inst), cv: fh(B.corte_venta), cp: B.corte_pre !== undefined ? fh(B.corte_pre) : null };
+    // leads de Call center (Botmaker, script 76): una fila por sesión de la línea de ventas con su contacto (número
+    // correlativo), el asesor que la atendió y si habló un asesor
+    const agBm = (B.agentes_bm || []).map(([n, v]) => ({ n, dim: v >= 0 ? dims[v] : null }));
+    const leads = (B.leads || []).map(([cto, t, a, h]) => { const x = fh(t); const m = mk(x.y, x.m);
+      return { c: cto, a, h, ag: a >= 0 ? agBm[a] : null, vm: m, vd: x.d, vmin: x.h * 60 + x.mi, vw: dow(m, x.d) }; });
+    return { B, dims, filas, pre, mesesPre, leads, agBm, ci: fh(B.corte_inst), cv: fh(B.corte_venta), cp: B.corte_pre !== undefined ? fh(B.corte_pre) : null };
   }
 
   // ---------------------------------------------------------------- estado y filtros
@@ -1003,6 +1008,136 @@
     const msRef = mesesPanel(X.B.meses_inst).filter(m => m <= mes).slice(-4);
     const cods = codigosPeriodo(mes, U, V, I, ult, conCuota, msRef);
     for (const t of [tablaCeros(cods, mes), tablaDeciles(mes, cods), conCuota ? tablaGap(cods, mes) : null, tablaPlanos(mes, msRef), tablaZonas(mes, msRef)]) if (t) cuerpo.append(t);
+    for (const t of seccionCall(mes)) cuerpo.append(t);
+  }
+
+  // ---------------------------------------------------------------- Call center: de lead a instalada (28.12.2026)
+  // Luis: "es el canal que vamos a apalancar para que crezca: seguimiento exhaustivo del aprovechamiento de leads". Lead =
+  // contacto único que escribió a la línea de ventas de WhatsApp (6420055) en el período: la cifra "Usuarios" de Botmaker
+  // (Milena). Conversión = preventas, ventas o instaladas de Call center ÷ leads del mismo tramo de días. Por asesor: los
+  // leads que atendió en Botmaker y sus propias preventas, ventas e instaladas. Siempre contra el mes anterior en el mismo
+  // tramo de días calendario.
+  const CALL = "Call center";
+  const pts = (a, b) => a === null || b === null || !isFinite(a) || !isFinite(b) ? { t: "—" } :
+    { t: (Math.abs(a - b) < 0.0005 ? "" : a - b > 0 ? "+" : "−") + Math.abs((a - b) * 100).toFixed(1) + " pts", cls: a - b >= 0.0005 ? "ok" : a - b <= -0.0005 ? "mal" : "" };
+  const div = (a, b) => b ? a / b : null;
+  const pc1 = x => x === null || !isFinite(x) ? "—" : (x * 100).toFixed(1) + "%";
+  function semanaDe(mes, d) { let w = 0; for (let k = 2; k <= d; k++) if (dow(mes, k) === 1) w++; return w; }
+
+  function seccionCall(mes) {
+    if (!X.leads || !X.leads.length) return [];
+    if (S.canal.length && !S.canal.includes(CALL)) return [];
+    // solo días cerrados (Botmaker se baja cada hora y el día en curso entra a medias); el mes anterior, los mismos días
+    const enCurso = !!X.cv && mk(X.cv.y, X.cv.m) === mes;
+    const tope = Math.min(S.d2, enCurso ? X.cv.d - 1 : diasMes(mes));
+    if (tope < S.d1) return [];
+    const wv = { dentro: d => d >= S.d1 && d <= tope }, wi = wv;
+    const mp = mesesPanel(X.B.meses_venta).filter(m => m < mes).slice(-1)[0] || null;
+    const filtraEquipo = S.jefe.length || S.sup.length || S.vend.length;
+    const okLead = l => !filtraEquipo || (l.ag && l.ag.dim && pasa(l.ag.dim));
+    const ok = (m, d, min, w, win) => win.dentro(d, min) && okDia(m, d) && okHora(min) && okW(w);
+    // todo lo del mes m que cae en la ventana, con un filtro de días adicional (dd = lista de días o null)
+    const datos = (m, dd) => {
+      const enD = d => !dd || dd.includes(d);
+      const L = X.leads.filter(l => l.vm === m && enD(l.vd) && ok(m, l.vd, l.vmin, l.vw, wv) && okLead(l));
+      const P = X.pre.filter(f => f.dim.canal === CALL && f.vm === m && enD(f.vd) && pasa(f.dim) && ok(m, f.vd, f.vmin, f.vw, wv));
+      const V = X.filas.filter(f => f.e !== 2 && f.dim.canal === CALL && f.vm === m && enD(f.vd) && pasa(f.dim) && ok(m, f.vd, f.vmin, f.vw, wv));
+      const I = X.filas.filter(f => f.e === 0 && f.dim.canal === CALL && f.im === m && enD(f.idd) && pasa(f.dim) && ok(m, f.idd, f.imin, f.iw, wi));
+      return { L, P, V, I };
+    };
+    const unicos = (L, fn) => new Set((fn ? L.filter(fn) : L).map(l => l.c)).size;
+    const medir = x => { const leads = unicos(x.L), at = unicos(x.L, l => l.h === 1 || !!l.ag), bot = leads - at;
+      return { leads, at, bot, pre: x.P.length, preL: x.P.filter(f => f.lc >= 0).length, vent: x.V.length, inst: x.I.length }; };
+    const dias = [];
+    for (let d = S.d1; d <= tope; d++) if (okDia(mes, d) && okW(dow(mes, d))) dias.push(d);
+    const tot = medir(datos(mes, null)), totP = mp ? medir(datos(mp, null)) : null;
+
+    // indicadores del período
+    const kp = c("div", "pn-kpis");
+    const vs = (a, b) => b ? " · vs " + MESC[parte(mp)[1]].toLowerCase() + " " + flecha(varP(a, b)) : "";
+    kp.append(kpi("Leads", n0(tot.leads), "Contactos únicos en WhatsApp de ventas" + vs(tot.leads, totP && totP.leads), ""),
+      kpi("Atendidos por un asesor", pc(div(tot.at, tot.leads)), n0(tot.bot) + " leads solo con el bot", ""),
+      kpi("Preventas por cada 100 leads", pc1(div(tot.pre, tot.leads)), n0(tot.pre) + " preventas" + (totP ? " · " + pts(div(tot.pre, tot.leads), div(totP.pre, totP.leads)).t + " vs " + MESC[parte(mp)[1]].toLowerCase() : ""), ""),
+      kpi("Instaladas por cada 100 leads", pc1(div(tot.inst, tot.leads)), n0(tot.inst) + " instaladas" + (totP ? " · " + pts(div(tot.inst, tot.leads), div(totP.inst, totP.leads)).t : ""), ""));
+
+    // tabla por semana, con los días adentro
+    const cabD = [[{ t: "Semana › día", cls: "izq", rows: 2 }, { t: nomMes(mes), span: 8 }, ...(mp ? [{ t: "Contra " + nomMes(mp).toLowerCase() + ", mismos días", span: 4 }] : [])],
+      [{ t: "Leads", cls: "st" }, { t: "% con asesor" }, { t: "Preventas" }, { t: "Preventa ÷ lead", cls: "st" }, { t: "Ventas" }, { t: "Instaladas" }, { t: "Instalada ÷ lead", cls: "st" }, { t: "Preventas con su lead" },
+       ...(mp ? [{ t: "Leads" }, { t: "Var. leads" }, { t: "Preventa ÷ lead" }, { t: "Dif." }] : [])]];
+    const lineaD = (nom, a, b, cls) => fila([{ t: nom, cls: "izq" }, { t: n0(a.leads), cls: "st" }, { t: pc(div(a.at, a.leads)) }, { t: n0(a.pre) },
+      { t: pc1(div(a.pre, a.leads)), cls: "st" }, { t: n0(a.vent) }, { t: n0(a.inst) }, { t: pc1(div(a.inst, a.leads)), cls: "st" }, { t: n0(a.preL), cls: "tenue" },
+      ...(mp ? (b ? [{ t: n0(b.leads), cls: "tenue" }, vcel(varP(a.leads, b.leads)), { t: pc1(div(b.pre, b.leads)), cls: "tenue" }, pts(div(a.pre, a.leads), div(b.pre, b.leads))]
+                  : [{ t: "—" }, { t: "—" }, { t: "—" }, { t: "—" }]) : [])], cls);
+    const semanas = new Map();
+    for (const d of dias) { const w = semanaDe(mes, d); if (!semanas.has(w)) semanas.set(w, []); semanas.get(w).push(d); }
+    const filasD = [];
+    for (const [w, ds] of semanas) {
+      const id = "call-sem › " + mes + " › " + w, ab = abierto(id);
+      const prevDs = mp ? ds.filter(d => d <= diasMes(mp)) : [];
+      const r = lineaD("S" + (w + 1) + " · " + ds[0] + " al " + ds[ds.length - 1], medir(datos(mes, ds)), mp && prevDs.length ? medir(datos(mp, prevDs)) : null, "");
+      r.celdas[0] = { ...r.celdas[0], nodo: { id, nivel: 0, hijos: true, ab } }; r.cls = "n0" + (ab ? " abierta" : ""); filasD.push(r);
+      if (!ab) continue;
+      for (const d of ds) {
+        const rd = lineaD(DL[dow(mes, d)].slice(0, 3) + " " + ddmm(mes, d), medir(datos(mes, [d])), mp && d <= diasMes(mp) ? medir(datos(mp, [d])) : null, "sub n1");
+        rd.celdas[0] = { ...rd.celdas[0], nodo: { id: id + " › " + d, nivel: 1, hijos: false, ab: false } }; filasD.push(rd);
+      }
+    }
+    filasD.push(lineaD("Total", tot, totP, "total"));
+    const notaD = "Lead = contacto único que escribió a la línea de ventas de WhatsApp (6420055); es la cifra «Usuarios» de Botmaker, filtrada por esa línea. "
+      + "Una semana o el total cuentan a cada contacto una sola vez, así que no son la suma de sus días. Preventas, ventas e instaladas son las de Call center en los mismos días "
+      + "(ventas sin anuladas; instaladas por fecha de instalación). «Preventas con su lead»: el teléfono del titular escribió a la línea en los 30 días anteriores; "
+      + "uno de cada cinco contactos llega a Botmaker con un código de WhatsApp en lugar de su número y no se puede unir. Clic en una semana para ver sus días.";
+    const c1 = c("div"); c1.append(kp, tabla("n sin-orden", cabD, filasD));
+    const card1 = tarjeta("Call center: de lead a instalada, " + nomMes(mes).toLowerCase() + " al " + ddmm(mes, tope), c1, notaD);
+
+    // por supervisor y asesor: leads que atendió en Botmaker contra sus propias preventas, ventas e instaladas
+    const porAsesor = m => {
+      const x = datos(m, null), g = new Map();
+      const de = (sup, n) => { const k = sup + "|" + n; if (!g.has(k)) g.set(k, { sup, n, L: [], P: [], V: [], I: [] }); return g.get(k); };
+      for (const l of x.L) { if (!l.ag) continue; const dm = l.ag.dim; de(dm ? dm.sup : "Asesores sin código en el tablero", dm ? dm.n : l.ag.n).L.push(l); }
+      for (const [k, arr] of [["P", x.P], ["V", x.V], ["I", x.I]]) for (const f of arr) de(f.dim.sup, f.dim.n || "(a nombre del supervisor)")[k].push(f);
+      const conH = new Set(x.L.filter(l => l.h === 1).map(l => l.c)), conAg = new Set(x.L.filter(l => l.ag).map(l => l.c));
+      const todos = new Set(x.L.map(l => l.c));
+      return { g, bot: [...todos].filter(k => !conH.has(k) && !conAg.has(k)).length, sinReg: [...conH].filter(k => !conAg.has(k)).length };
+    };
+    const A = porAsesor(mes), Ap = mp ? porAsesor(mp) : null;
+    const med2 = o => o ? { leads: unicos(o.L), pre: o.P.length, vent: o.V.length, inst: o.I.length } : null;
+    const juntar = os => ({ L: os.flatMap(o => o.L), P: os.flatMap(o => o.P), V: os.flatMap(o => o.V), I: os.flatMap(o => o.I) });
+    const cabA = [[{ t: "Supervisor › asesor", cls: "izq", rows: 2 }, { t: nomMes(mes), span: 6 }, ...(mp ? [{ t: "Contra " + nomMes(mp).toLowerCase() + ", mismos días", span: 4 }] : [])],
+      [{ t: "Leads atendidos", cls: "st" }, { t: "Preventas" }, { t: "Preventa ÷ lead", cls: "st" }, { t: "Ventas" }, { t: "Instaladas" }, { t: "Instalada ÷ lead", cls: "st" },
+       ...(mp ? [{ t: "Leads atendidos" }, { t: "Var. leads" }, { t: "Preventa ÷ lead" }, { t: "Dif." }] : [])]];
+    const lineaA = (nom, a, b, cls) => fila([{ t: nom, cls: "izq" }, { t: n0(a.leads), cls: "st" }, { t: n0(a.pre) }, { t: pc1(div(a.pre, a.leads)), cls: "st" },
+      { t: n0(a.vent) }, { t: n0(a.inst) }, { t: pc1(div(a.inst, a.leads)), cls: "st" },
+      ...(mp ? (b && (b.leads || b.pre) ? [{ t: n0(b.leads), cls: "tenue" }, vcel(varP(a.leads, b.leads)), { t: pc1(div(b.pre, b.leads)), cls: "tenue" }, pts(div(a.pre, a.leads), div(b.pre, b.leads))]
+                  : [{ t: "—" }, { t: "—" }, { t: "—" }, { t: "—" }]) : [])], cls);
+    const sups = new Map();
+    for (const o of A.g.values()) { if (!sups.has(o.sup)) sups.set(o.sup, []); sups.get(o.sup).push(o); }
+    const filasA = [];
+    const orden = [...sups].sort((a, b) => unicos(juntar(b[1]).L) - unicos(juntar(a[1]).L));
+    // la primera vez se abre el equipo de venta (hoy un solo supervisor); se puede cerrar con clic
+    if (!S.callIni) { S.callIni = true; for (const [sup] of orden) if (!sup.startsWith("Asesores sin")) S.abiertos.add("call-sup › " + sup); }
+    for (const [sup, os] of orden) {
+      const id = "call-sup › " + sup, ab = abierto(id);
+      const pj = Ap ? juntar([...Ap.g.values()].filter(o => o.sup === sup)) : null;
+      const r = lineaA(sup, med2(juntar(os)), med2(pj), "");
+      r.celdas[0] = { ...r.celdas[0], nodo: { id, nivel: 0, hijos: true, ab } }; r.cls = "n0" + (ab ? " abierta" : ""); filasA.push(r);
+      if (!ab) continue;
+      for (const o of os.sort((a, b) => unicos(b.L) - unicos(a.L) || b.P.length - a.P.length)) {
+        const ra = lineaA(o.n, med2(o), Ap ? med2(Ap.g.get(o.sup + "|" + o.n)) : null, "sub n1");
+        ra.celdas[0] = { ...ra.celdas[0], nodo: { id: id + " › " + o.n, nivel: 1, hijos: false, ab: false } }; filasA.push(ra);
+      }
+    }
+    const rb = fila([{ t: "Solo con el bot (sin asesor)", cls: "izq" }, { t: n0(A.bot), cls: "st" }, ...Array(5).fill({ t: "" }),
+      ...(mp ? [{ t: n0(Ap.bot), cls: "tenue" }, vcel(varP(A.bot, Ap.bot)), { t: "" }, { t: "" }] : [])], "subtotal");
+    const rs = fila([{ t: "Atendidos, sin asesor en el registro", cls: "izq" }, { t: n0(A.sinReg), cls: "st" }, ...Array(5).fill({ t: "" }),
+      ...(mp ? [{ t: n0(Ap.sinReg), cls: "tenue" }, vcel(varP(A.sinReg, Ap.sinReg)), { t: "" }, { t: "" }] : [])], "subtotal");
+    filasA.push(rs, rb, lineaA("Total", { leads: tot.leads, pre: tot.pre, vent: tot.vent, inst: tot.inst },
+      totP ? { leads: totP.leads, pre: totP.pre, vent: totP.vent, inst: totP.inst } : null, "total"));
+    const notaA = "Leads atendidos: contactos únicos a los que el asesor les respondió en la cola de ventas de Botmaker. Preventas, ventas e instaladas: las suyas en el SIG y en Scord, "
+      + "vengan o no de un lead (por eso alguno puede pasar el 100%). Un contacto que hablaron dos asesores cuenta en los dos; el total cuenta a cada contacto una vez. "
+      + "«Asesores sin código en el tablero»: atienden en Botmaker pero no figuran como vendedores de Call center en el tablero (soporte, ATC o retirados).";
+    const card2 = tarjeta("Conversión por supervisor y asesor", tabla("n sin-orden", cabA, filasA.filter(Boolean)), notaA);
+    return [card1, card2];
   }
 
   // ---------------------------------------------------------------- cuota por etapa
