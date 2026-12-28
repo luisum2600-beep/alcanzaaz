@@ -1071,49 +1071,43 @@
       const xs = porDia.filter(x => sm.dias.includes(x.d)), ds = xs.map(x => x.d), dp = mp ? ds.filter(d => d <= diasMes(mp)) : [];
       return { nombre: sm.nombre, xs, n: xs.length || 1, a: medir(datos(mes, ds)), b: dp.length ? medir(datos(mp, dp)) : null };
     }).filter(sm => sm.xs.length);
-    const suma = (xs, k, lado) => xs.reduce((s, x) => s + ((x[lado] || {})[k] || 0), 0);
-    // cada fila: valor del día, valor del mes (únicos), valor de la semana (promedio por día) y del mes por día
-    const R = [
-      { n: "Leads", dia: x => ({ t: n0(x.a.leads), cls: "st" }), mesC: { t: n0(tot.leads), cls: "st" },
-        sem: sm => ({ t: n0(Math.round(suma(sm.xs, "leads", "a") / sm.n)), cls: "st" }), prom: { t: n0(Math.round(suma(porDia, "leads", "a") / (porDia.length || 1))), cls: "st" } },
-      ...(mp ? [
-        { n: "Leads " + MP, dia: x => ({ t: x.b ? n0(x.b.leads) : "", cls: "tenue" }), mesC: { t: totP ? n0(totP.leads) : "", cls: "tenue" },
-          sem: sm => ({ t: n0(Math.round(suma(sm.xs, "leads", "b") / sm.n)), cls: "tenue" }), prom: { t: n0(Math.round(suma(porDia, "leads", "b") / (porDia.length || 1))), cls: "tenue" } },
-        { n: "Var. leads", dia: x => x.b ? vcel(varP(x.a.leads, x.b.leads)) : { t: "" }, mesC: totP ? vcel(varP(tot.leads, totP.leads)) : { t: "" },
-          sem: sm => vcel(varP(suma(sm.xs, "leads", "a"), suma(sm.xs, "leads", "b"))), prom: vcel(varP(suma(porDia, "leads", "a"), suma(porDia, "leads", "b"))) }] : []),
-      { n: "% con asesor", dia: x => ({ t: pc(div(x.a.at, x.a.leads)) }), mesC: { t: pc(div(tot.at, tot.leads)) },
-        sem: sm => ({ t: pc(div(sm.a.at, sm.a.leads)) }), prom: { t: "" } },
-      { n: "Preventas registradas", dia: x => ({ t: n0(x.a.reg), cls: "tenue" }), mesC: { t: n0(tot.reg), cls: "tenue" },
-        sem: sm => ({ t: n0(Math.round(sm.a.reg / sm.n)), cls: "tenue" }), prom: { t: n0(Math.round(tot.reg / (porDia.length || 1))), cls: "tenue" } },
-      { n: "Pasaron a venta", dia: x => ({ t: n0(x.a.pre) }), mesC: { t: n0(tot.pre), cls: "st" },
-        sem: sm => ({ t: n0(Math.round(sm.a.pre / sm.n)) }), prom: { t: n0(Math.round(tot.pre / (porDia.length || 1))) } },
-      { n: "Preventa ÷ lead", dia: x => ({ t: pc1(div(x.a.pre, x.a.leads)), cls: "st" }), mesC: { t: pc1(div(tot.pre, tot.leads)), cls: "st" },
-        sem: sm => ({ t: pc1(div(sm.a.pre, sm.a.leads)), cls: "st" }), prom: { t: "" } },
-      ...(mp ? [
-        { n: "Preventa ÷ lead " + MP, dia: x => ({ t: x.b ? pc1(div(x.b.pre, x.b.leads)) : "", cls: "tenue" }), mesC: { t: totP ? pc1(div(totP.pre, totP.leads)) : "", cls: "tenue" },
-          sem: sm => ({ t: sm.b ? pc1(div(sm.b.pre, sm.b.leads)) : "", cls: "tenue" }), prom: { t: "" } },
-        { n: "Dif. vs " + MP, dia: x => x.b ? pts(div(x.a.pre, x.a.leads), div(x.b.pre, x.b.leads)) : { t: "" },
-          mesC: totP ? pts(div(tot.pre, tot.leads), div(totP.pre, totP.leads)) : { t: "" },
-          sem: sm => sm.b ? pts(div(sm.a.pre, sm.a.leads), div(sm.b.pre, sm.b.leads)) : { t: "" }, prom: { t: "" } }] : []),
-      { n: "Instaladas", dia: x => ({ t: n0(x.a.inst) }), mesC: { t: n0(tot.inst) },
-        sem: sm => ({ t: n0(Math.round(sm.a.inst / sm.n)) }), prom: { t: n0(Math.round(tot.inst / (porDia.length || 1))) } },
-      { n: "Instalada ÷ lead", total: true, dia: x => ({ t: pc1(div(x.a.inst, x.a.leads)) }), mesC: { t: pc1(div(tot.inst, tot.leads)) },
-        sem: sm => ({ t: pc1(div(sm.a.inst, sm.a.leads)) }), prom: { t: "" } }];
-    const conDom = (x, cel) => ({ ...cel, cls: ((x.dom ? "dom " : "") + (cel.cls || "")).trim() });
-    const filasD = R.map(r => fila([{ t: r.n, cls: "izq" }, ...porDia.map(x => conDom(x, r.dia(x))), { ...r.mesC, cls: ((r.mesC.cls || "") + " st").trim() },
-      ...sems.map((sm, k) => { const cl = r.sem(sm); return { ...cl, cls: ("sem " + (cl.cls || "") + (k ? "" : " sem1")).trim() }; }),
-      { ...r.prom, cls: ("sem " + (r.prom.cls || "")).trim() }], r.total ? "total" : ""));
+    // composición acordada con Luis (28.12.2026): embudo en filas (cada paso y debajo su % sobre los leads), días en columnas,
+    // contra el mes anterior por color en cada día (verde le gana al mismo día, rojo pierde) y en tres columnas Mes · Nov · Var.
+    const suma = (xs, k) => xs.reduce((s, x) => s + (x.a[k] || 0), 0);
+    const tono2 = (a, b) => a === null || b === null || !isFinite(a) || !isFinite(b) ? "" : a > b + 1e-9 ? "ok" : a < b - 1e-9 ? "mal" : "";
+    const pasos = [
+      { n: "Leads", k: "leads" },
+      { n: "% con asesor", k: "at", pct: true, fmt: pc },
+      { n: "Preventas", k: "reg" },
+      { n: "% de los leads", k: "reg", pct: true },
+      { n: "Pasaron a venta", k: "pre", fuerte: true },
+      { n: "% de los leads", k: "pre", pct: true, fuerte: true },
+      { n: "Instaladas", k: "inst" },
+      { n: "% de los leads", k: "inst", pct: true }];
+    const valor = (p, a) => !a ? null : p.pct ? div(a[p.k], a.leads) : a[p.k];
+    const texto = (p, v) => v === null || v === undefined ? "—" : p.pct ? (p.fmt || pc1)(v) : n0(v);
+    const filasD = pasos.map(p => {
+      const base = p.pct ? "tenue" : "";
+      const dias_ = porDia.map(x => { const v = valor(p, x.a), b = valor(p, x.b);
+        return { t: texto(p, v), cls: ((x.dom ? "dom " : "") + (p.pct ? (x.b ? tono2(v, b) : base) : "") + (p.fuerte && p.pct ? " st" : "")).trim(),
+                 tip: x.b ? MP + " " + x.d + ": " + texto(p, b) : "" }; });
+      const vM = valor(p, tot), vN = valor(p, totP);
+      const varC = !totP ? { t: "" } : p.pct ? pts(vM, vN) : vcel(varP(vM, vN));
+      const semC = sems.map((sm, i) => ({ t: p.pct ? texto(p, valor(p, sm.a)) : n0(Math.round(suma(sm.xs, p.k) / sm.n)),
+        cls: ("sem " + base + (i ? "" : " sem1")).trim(), tip: p.pct ? "Sobre los leads únicos de la semana" : "Promedio por día" }));
+      return fila([{ t: p.pct ? "   " + p.n : p.n, cls: "izq" + (p.pct ? " tenue" : "") }, ...dias_,
+        { t: texto(p, vM), cls: "st corte" }, { t: totP ? texto(p, vN) : "—", cls: "tenue" }, varC, ...semC], p.fuerte && !p.pct ? "" : "");
+    });
     const cabD = [[{ t: nombreMes(mes), cls: "izq" },
       ...porDia.map(x => ({ t: String(x.d), cls: x.dom ? "dom" : "", tip: cap(DL[dow(mes, x.d)]) + " " + ddmm(mes, x.d) })),
-      { t: "Mes", cls: "st", tip: "Del " + ddmm(mes, S.d1) + " al " + ddmm(mes, tope) + "; cada contacto una vez" },
-      ...sems.map((sm, k) => ({ t: sm.nombre + " · " + sm.xs[0].d + "-" + sm.xs[sm.xs.length - 1].d, cls: "sem" + (k ? "" : " sem1"), tip: "Promedio por día; los % sobre los leads únicos de la semana" })),
-      { t: "Prom. mes", cls: "sem", tip: "Promedio por día de lo que va del mes" }]];
+      { t: "Mes", cls: "st corte", tip: "Del " + ddmm(mes, S.d1) + " al " + ddmm(mes, tope) + "; cada contacto una vez" },
+      { t: mp ? MESC[parte(mp)[1]] : "—", tip: mp ? "Del " + S.d1 + " al " + Math.min(tope, diasMes(mp)) + " de " + nomMes(mp).toLowerCase() : "" }, { t: "Var." },
+      ...sems.map((sm, k) => ({ t: sm.nombre + " · " + sm.xs[0].d + "-" + sm.xs[sm.xs.length - 1].d, cls: "sem" + (k ? "" : " sem1"), tip: "Promedio por día; los % sobre los leads de la semana" }))]];
     const notaD = "Lead = contacto único que escribió a la línea de ventas de WhatsApp (6420055); es la cifra «Usuarios» de Botmaker, filtrada por esa línea. "
-      + "Cada día cuenta a sus contactos; la columna Mes los cuenta una sola vez (un contacto que escribe dos días cuenta en los dos días), por eso el mes no es la suma de los días. "
-      + "S1 a S5 y Prom. mes: promedio por día (todos los días, el WhatsApp atiende también domingos); sus % van sobre los leads únicos de la semana. "
-      + "Preventas de Call center por día de registro; «Pasaron a venta»: validadas y con orden en Scord, sin anuladas (las de los últimos días todavía están en revisión, así que su % sube los días siguientes). Preventa ÷ lead = pasaron a venta ÷ leads. Instaladas por fecha de instalación. " + (mp ? "Debajo de cada cifra, " + MP + " en el mismo número de día. " : "")
-      + "Solo días cerrados.";
-    const c1 = c("div"); kp.style.marginBottom = "16px"; c1.append(kp, tabla("n pn-horiz sin-orden", cabD, filasD));
+      + "Cada paso del embudo lleva debajo su % sobre los leads. «Pasaron a venta»: preventas validadas y con orden en Scord, sin anuladas (las de los últimos días todavía están en revisión, así que su % sube los días siguientes). "
+      + "Instaladas por fecha de instalación. " + (mp ? "Cada % va en verde si le gana a " + MP + " el mismo día y en rojo si pierde (el mouse muestra " + MP + "). " : "")
+      + "La columna Mes cuenta a cada contacto una vez, así que no es la suma de los días. S1 a S4: promedio por día; sus % van sobre los leads de la semana. Solo días cerrados.";
+    const c1 = c("div"); kp.style.marginBottom = "16px"; c1.append(kp, tabla("n pn-horiz callmx sin-orden", cabD, filasD));
     const card1 = tarjeta("Call center: de lead a instalada, " + nomMes(mes).toLowerCase() + " al " + ddmm(mes, tope), c1, notaD);
 
     // ---- por supervisor y asesor, mes a mes (Luis, 28.12.2026: "una vista así con lead, conversión y preventas por asesor"):
