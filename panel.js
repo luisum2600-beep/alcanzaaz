@@ -1117,33 +1117,56 @@
     { const a = emb(mes, diasDe(mes)), b = mp ? emb(mp, diasDe(mp)) : null;   // misma cuenta que la tabla
       kp.append(kpi("Ya instaladas por cada 100 leads", pc1(div(a.inst, a.leads)), n0(a.inst) + " de las " + n0(a.pre) + " que pasaron a venta" +
         (b ? " · " + pts(div(a.inst, a.leads), div(b.inst, b.leads)).t + " vs " + MESC[parte(mp)[1]].toLowerCase() : ""), "")); }
-    if (!S.callArbol) { S.callArbol = true; S.abiertos.add("callm › " + mes); }
-    const filasE = [];
-    for (const m of [...MS].reverse()) {
-      const ma = MESA(m), dm = diasDe(m), id = "callm › " + m, ab = abierto(id);
-      const r = fila([{ t: nombreMes(m) + " · 1 al " + dm[dm.length - 1], cls: "izq", nodo: { id, nivel: 0, hijos: true, ab } },
-        ...celdasE(emb(m, dm), ma ? emb(ma, diasDe(ma)) : null)], "n0" + (ab ? " abierta" : ""));
-      filasE.push(r);
-      if (!ab) continue;
+    // transpuesta (Luis, 28.12.2026: "al revés"): el embudo en filas y el tiempo en columnas, del mes más antiguo al último;
+    // cada mes se abre con + en sus semanas y cada semana en sus días (mismo mecanismo que el embudo de validación)
+    const perAb = S.perAb || {};
+    const abM = m => ("callM|" + m) in perAb ? perAb["callM|" + m] : m === mes;
+    const abS = k => !!perAb["callS|" + k];
+    const colsE = [], r1 = [], r2 = [], r3 = [];
+    let haySem = false, hayDia = false;
+    for (const m of MS) {
+      const ma = MESA(m), dm = diasDe(m); if (!dm.length) continue;
+      const tot = { m, dd: dm, ma, ddA: ma ? diasDe(ma) : [], cls: "mesg" };
+      const rotM = nombreMes(m) + " · 1 al " + dm[dm.length - 1];
+      if (!abM(m)) { colsE.push(tot); r1.push({ t: rotM, hasta: 1, perTg: { id: "callM|" + m, ab: false }, cls: "mesg" }); continue; }
+      haySem = true; let span = 0;
       for (const sm of semanas(m, dm[0], dm[dm.length - 1])) {
         const ds = sm.dias.filter(d => dm.includes(d)); if (!ds.length) continue;
-        const ids = id + " › " + sm.nombre, abS = abierto(ids);
-        const dsA = ma ? ds.filter(d => d <= diasMes(ma)) : [];
-        filasE.push(fila([{ t: sm.nombre + " · " + ddmm(m, ds[0]) + " al " + ddmm(m, ds[ds.length - 1]), cls: "izq", nodo: { id: ids, nivel: 1, hijos: true, ab: abS },
-          tip: ma ? "Contra los mismos días de " + nomMes(ma).toLowerCase() : "" }, ...celdasE(emb(m, ds), emb(ma, dsA))], "sub n1" + (abS ? " abierta" : "")));
-        if (!abS) continue;
-        for (const d of ds) {
-          const a = emb(m, [d]), b = ma && d <= diasMes(ma) ? emb(ma, [d]) : null;
-          filasE.push(fila([{ t: cap(DL[dow(m, d)]) + " " + ddmm(m, d), cls: "izq" + (esVenta(m, d) ? "" : " tenue"), nodo: { id: ids + " › " + d, nivel: 2, hijos: false, ab: false },
-            tip: ma ? "Contra el " + d + " de " + nomMes(ma).toLowerCase() : "" }, ...celdasE(a, b && b.leads ? b : null)], "sub n2"));
-        }
+        const dsA = ma ? ds.filter(d => d <= diasMes(ma)) : [], k = m + "|" + sm.nombre;
+        const rotS = sm.nombre + " · " + ds[0] + " al " + ds[ds.length - 1];
+        const colS = { m, dd: ds, ma, ddA: dsA, cls: "semg" };
+        if (!abS(k)) { colsE.push(colS); r2.push({ t: rotS, hasta: 2, perTg: { id: "callS|" + k, ab: false }, cls: "semg" }); span++; continue; }
+        hayDia = true;
+        for (const d of ds) { const dom = dow(m, d) === 0 ? "dom" : "";
+          colsE.push({ m, dd: [d], ma, ddA: ma && d <= diasMes(ma) ? [d] : [], cls: dom + (esVenta(m, d) ? "" : " tenue") });
+          r3.push({ t: DS[dow(m, d)] + " " + pad(d), cls: dom }); }
+        colsE.push(colS); r3.push({ t: "Total " + sm.nombre, cls: "semg" });
+        r2.push({ t: rotS, span: ds.length + 1, perTg: { id: "callS|" + k, ab: true }, cls: "semg" });
+        span += ds.length + 1;
       }
+      colsE.push(tot); r2.push({ t: "Total " + MESC[parte(m)[1]].toLowerCase(), hasta: 2, cls: "mesg" });
+      r1.push({ t: rotM, span: span + 1, perTg: { id: "callM|" + m, ab: true }, cls: "mesg" });
     }
-    const cabE = [[{ t: "Mes ▸ semana ▸ día", cls: "izq" }, { t: "Leads" }, { t: "% con asesor" }, { t: "Preventas" },
-      { t: "Pasaron a venta", cls: "corte" }, { t: "Conversión", tip: "Pasaron a venta ÷ leads" }, { t: "vs mes ant.", tip: "Conversión contra el mismo tramo del mes anterior, en puntos" },
-      { t: "Ya instaladas", cls: "corte", tip: "De las que pasaron a venta, las que ya se instalaron" }, { t: "Instaladas por 100 leads" }]];
+    const vals = colsE.map(cl => { const a = emb(cl.m, cl.dd), b = cl.ma && cl.ddA.length ? emb(cl.ma, cl.ddA) : null; return { a, b: b && b.leads ? b : null }; });
+    const FILAS_E = [
+      ["Leads", "st", v => n0(v.a.leads)],
+      ["% con asesor", "tenue", v => pc(div(v.a.at, v.a.leads))],
+      ["Preventas", "", v => n0(v.a.reg)],
+      ["Pasaron a venta", "st", v => n0(v.a.pre)],
+      ["Conversión", "st", v => pc1(div(v.a.pre, v.a.leads)), "Pasaron a venta ÷ leads"],
+      ["vs mes anterior", "", v => v.b && v.b.leads >= 30 ? pts(div(v.a.pre, v.a.leads), div(v.b.pre, v.b.leads)) : { t: "—", cls: "tenue" }, "Conversión contra los mismos días del mes anterior, en puntos"],
+      ["Ya instaladas", "", v => n0(v.a.inst), "De las que pasaron a venta, las que ya se instalaron"],
+      ["Instaladas por 100 leads", "tenue", v => pc1(div(v.a.inst, v.a.leads))]];
+    const filasE = FILAS_E.map(([nom, cl, fn, tip], r) => fila([{ t: nom, cls: "izq" + (cl === "st" ? " st" : ""), tip: tip || "" },
+      ...vals.map((v, k) => { const x = fn(v), o = typeof x === "object" ? x : { t: x };
+        return { ...o, cls: [o.cls || cl, colsE[k].cls].filter(Boolean).join(" ") }; })], r === 3 || r === 6 ? "corte-f" : ""));
+    const nfE = hayDia ? 3 : haySem ? 2 : 1;
+    const abajoE = h => h.hasta ? { ...h, hasta: undefined, rows: nfE - h.hasta + 1 } : h;
+    const cabE = [[{ t: "Embudo", cls: "izq", rows: nfE }, ...r1.map(abajoE)]];
+    if (nfE > 1) cabE.push(r2.map(abajoE));
+    if (nfE > 2) cabE.push(r3);
     const notaE = "Lead = contacto único que escribió a la línea de ventas de WhatsApp (6420055): la cifra «Usuarios» de Botmaker. "
-      + "Cada mes va del día 1 al último día cerrado, para comparar el mismo tramo; ábrelo con ▸ para ver sus semanas (lunes a domingo) y cada semana para ver sus días. "
+      + "Cada mes va del día 1 al último día cerrado, para comparar el mismo tramo; ábrelo con + para ver sus semanas (lunes a domingo) y cada semana con + para ver sus días. "
       + "Conversión = preventas que pasaron a venta (validadas y con orden en Scord, sin anuladas) ÷ leads. «Ya instaladas» son de esas mismas preventas, por eso nunca pasan a las ventas; "
       + "las de los últimos días todavía se están instalando. «vs mes ant.»: la conversión contra los mismos días del mes anterior (el día, contra el mismo número de día). "
       + "Cada lead cuenta una sola vez, el primer día del mes en que escribió: los días suman la semana y las semanas suman el mes.";
