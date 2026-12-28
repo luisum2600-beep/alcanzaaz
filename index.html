@@ -785,6 +785,20 @@
   .adherencia td.dia { font-weight: 800; font-size: 15px; padding-left: 6px; padding-right: 6px; } .adherencia td.dia.ok { color: #1E9E5A; } .adherencia td.dia.mal { color: #D64535; } .adherencia td.dia.medio { color: #B88A0B; } .adherencia.senal td.dia { font-size: 13px; }
   .pn-mx.pn-horiz td, .pn-mx.pn-horiz th { padding: 5px 7px; min-width: 38px; } .pn-mx.pn-horiz td.dom, .pn-mx.pn-horiz th.dom { background-color: #F6F6FA; color: #A3A1B8; }
   .pn-mx td.hc { font-weight: 700; color: #2E2A62; background-color: #F6F6FB; }
+  /* día a día (27.12.2026): lo proyectado va difuminado; semanas a la derecha con borde de separación */
+  .pn-mx td.proy { color: #A9A6C8; font-style: italic; font-weight: 500; }
+  .pn-mx thead th.proy { opacity: 0.55; }
+  .pn-mx td.sem, .pn-mx th.sem { background-color: #F7F6FC; }
+  .pn-mx thead th.sem { background-color: #3A3580; }
+  .pn-mx td.sem1, .pn-mx th.sem1 { border-left: 2px solid #F8C32C; }
+  .pn-mx tr.prom td { font-size: 11px; color: #6E6B94; }
+  /* gap (27.12.2026): barra partida en van lento y en cero */
+  .pn-mx td.pn-c-barra, .pn-mx th.pn-c-barra { min-width: 180px; text-align: left; }
+  .pn-gbar { display: flex; width: 100%; height: 12px; border-radius: 3px; overflow: hidden; background: #F0EFF7; }
+  .pn-gbar span { display: block; flex: none; height: 100%; }
+  .pn-b-lento, .pn-mx th .pn-b-lento { background: #443F8F; }
+  .pn-b-cero { background: #D64535; }
+  .pn-mx thead th.pn-h-lento { box-shadow: inset 0 -4px 0 #8F8BC9; } .pn-mx thead th.pn-h-cero { box-shadow: inset 0 -4px 0 #D64535; }
   .pn-mx.pn-emb td.izq, .pn-mx.pn-emb th.izq { min-width: 340px; max-width: none; white-space: nowrap; overflow: visible; text-overflow: clip; }
   .emb-flujo { display: flex; align-items: stretch; gap: 0; background: #fff; border-radius: 16px; padding: 18px; margin: 0 0 16px; box-shadow: 0 2px 10px rgba(46, 42, 98, .07); }
   .emb-paso { flex: 1; min-width: 130px; background: #F3F2FA; border-radius: 12px; padding: 12px 10px; text-align: center; display: flex; flex-direction: column; justify-content: center; }
@@ -1353,6 +1367,6 @@
 <script src="app.js?v=bde0a7bc41" defer></script>
 <script src="ruta.js?v=d25a73cfe5" defer></script>
 <script src="acelerador.js?v=83149f1033" defer></script>
-<script src="panel.js?v=3000078402" defer></script>
+<script src="panel.js?v=3406d7ffaa" defer></script>
 </body>
 </html>
