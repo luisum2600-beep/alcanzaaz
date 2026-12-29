@@ -63,9 +63,9 @@
                vm: mk(a.y, a.m), vd: a.d, vh: a.h, vmin: a.h * 60 + a.mi, vw: dow(mk(a.y, a.m), a.d), iw: b ? dow(mk(b.y, b.m), b.d) : null, im: b ? mk(b.y, b.m) : null, idd: b ? b.d : null, ih: b ? b.h : null, imin: b ? b.h * 60 + b.mi : null };
     });
     // bk, bs y ba vienen del backlog del SIG (script 73): por qué no se instaló y de quién es la pelota
-    const pre = (B.pre || []).map(([v, tr, ev, ec, sc, fi, mo, cl, tval, tobs, xe, tcu = -1, tci = -1, tin = -1, rp = 0, rg = 0, g = -1, va = 0, oi = 0, uo = -1, tul = -1, bk = -1, bs = -1, ba = -1, lc = -1]) => {
+    const pre = (B.pre || []).map(([v, tr, ev, ec, sc, fi, mo, cl, tval, tobs, xe, tcu = -1, tci = -1, tin = -1, rp = 0, rg = 0, g = -1, va = 0, oi = 0, uo = -1, tul = -1, bk = -1, bs = -1, ba = -1, lc = -1, rd = -1]) => {
       const a = fh(tr);
-      return { dim: dims[v], z: zona(g), tr, ev, ec, sc, fi, tcu, tci, tin, rp, rg, va, oi, tul, lc,
+      return { dim: dims[v], z: zona(g), tr, ev, ec, sc, fi, tcu, tci, tin, rp, rg, va, oi, tul, lc, red: rd === 1 ? "Pangea" : rd === 0 ? "Fiberlux" : null,
                bk: (B.motivos_bk || [])[bk] || "", bs: (B.submotivos_bk || [])[bs] || "", ba: (B.areas_bk || [])[ba] || "",
                uo: (B.tipos_obs || [])[uo] || "", gu: (B.grupos_uo || [])[uo] || "", mo: (B.motivos_pre || [])[mo] || "", gm: (B.grupos_mo || [])[mo] || "", xe: (B.excepciones_pre || [])[xe] || "", gx: (B.grupos_ex || [])[xe] || "", cl, tval, tobs, vm: mk(a.y, a.m), vd: a.d, vh: a.h, vmin: a.h * 60 + a.mi, vw: dow(mk(a.y, a.m), a.d) };
     });
@@ -75,7 +75,7 @@
     const agBm = (B.agentes_bm || []).map(([n, v]) => ({ n, dim: v >= 0 ? dims[v] : null }));
     const leads = (B.leads || []).map(([cto, t, a, h]) => { const x = fh(t); const m = mk(x.y, x.m);
       return { c: cto, a, h, ag: a >= 0 ? agBm[a] : null, vm: m, vd: x.d, vmin: x.h * 60 + x.mi, vw: dow(m, x.d) }; });
-    return { B, dims, filas, pre, mesesPre, leads, agBm, ci: fh(B.corte_inst), cv: fh(B.corte_venta), cp: B.corte_pre !== undefined ? fh(B.corte_pre) : null };
+    return { B, dims, filas, pre, filasT: filas, preT: pre, mesesPre, leads, agBm, ci: fh(B.corte_inst), cv: fh(B.corte_venta), cp: B.corte_pre !== undefined ? fh(B.corte_pre) : null };
   }
 
   // ---------------------------------------------------------------- estado y filtros
@@ -278,6 +278,7 @@
     if (S.diasSel.length) p.push(S.diasSel.length <= 6 ? S.diasSel.map(k => k.slice(8, 10) + "." + k.slice(5, 7)).join(" ") : S.diasSel.length + " días");
     if (S.dows.length < 7) p.push(S.dows.map(w => DS[w]).join(" "));
     if (S.horas.length) p.push(horasTxt());
+    if (S.red.length === 1) p.push(S.red[0]);
     for (const v of [S.canal, S.jefe, S.sup, S.vend]) if (v.length) p.push(v.length <= 3 ? v.join(", ") : v.length + " seleccionados");
     return p.join(" · ");
   }
@@ -3745,12 +3746,13 @@
     for (const m of S.meses) { const tope = m === mesCorte ? X.cv.d : m > mesCorte ? 0 : diasMes(m); for (let d = 1; d <= tope; d++) opDias.push([m + "-" + pad(d), DS[dow(m, d)] + " " + ddmm(m, d), nombreMes(m)]); }
     const horas = Array.from({ length: 24 }, (_, i) => [i, pad2(i) + ":00 a " + pad2(i) + ":59"]);
     const reset = c("button", "pn-limpiar", "Limpiar"); reset.type = "button";
-    reset.addEventListener("click", () => { Object.assign(S, { canal: [], jefe: [], sup: [], vend: [], diasSel: [], rangoD: null, fechaPulso: null, horas: [], dows: [0, 1, 2, 3, 4, 5, 6], multiAb: null }); pintar(); });
+    reset.addEventListener("click", () => { Object.assign(S, { red: [], canal: [], jefe: [], sup: [], vend: [], diasSel: [], rangoD: null, fechaPulso: null, horas: [], dows: [0, 1, 2, 3, 4, 5, 6], multiAb: null }); pintar(); });
     const lista = arr => arr.map(k => [k, k]);
     // el seguimiento del acelerador no obedece los filtros a propósito (el grupo es fijo y la comparación tiene que ser la
     // misma todos los días): se ocultan para que nadie los mueva esperando que cambie el cuadro
     if (S.pag === "bono") { filtrosEl.replaceChildren(); return; }
     filtrosEl.replaceChildren(
+      multi("red", "Red", S.red, [["Fiberlux", "Fiberlux"], ["Pangea", "Pangea"]], v => { S.red = v.length === 2 ? [] : v; pintar(); }),
       ...(S.pag === "pulso" ? [] : [rangoDias()]),
       multi("meses", "Meses", selMes.length === disp.length ? [] : selMes, disp.map(m => [m, nombreMes(m)]),
         v => { S.meses = (v.length ? v : disp).slice().sort(); S.mes = S.meses[S.meses.length - 1]; pintar(); }),
@@ -3842,6 +3844,10 @@
   }
 
   function pintar() {
+    // filtro Red (Luis, 29.12.2026): Fiberlux o Pangea en todo el panel. Ventas e instaladas por el plano de la orden;
+    // preventas por el plano de su orden o, si no tiene, el del SIG. La cuota y el objetivo no se parten por red.
+    X.filas = S.red.length ? X.filasT.filter(f => S.red.includes(f.red)) : X.filasT;
+    X.pre = S.red.length ? X.preT.filter(f => S.red.includes(f.red)) : X.preT;
     if (S.rangoD) S.diasSel = diasDelRango(S.meses);
     S.diasSel = S.diasSel.filter(k => S.meses.includes(k.slice(0, 7)));
     if (S.fechaPulso && !S.meses.includes(S.fechaPulso.slice(0, 7))) S.fechaPulso = null;
@@ -3854,6 +3860,7 @@
     const pag = PAGINAS.find(p => p[0] === S.pag);
     subtitulo.textContent = pag[1];
     cuerpo.replaceChildren();
+    if (S.red.length === 1) cuerpo.append(c("p", "pn-nota", "Solo " + S.red[0] + ". La cuota y el objetivo siguen siendo del total: no se parten por red."));
     const fn = { pulso: pagPulso, meta: pagMeta, venta: x => pagDiaria(x, "vent"), inst: x => pagDiaria(x, "inst"), efect: pagEfect, proceso: pagProceso, embudo: pagEmbudo, tiempo: pagTiempo, zona: pagZona, backlog: pagBacklog, planes: pagPlanes, bono: pagBono }[S.pag];
     try { fn(cuerpo); } catch (e) { console.error(e); cuerpo.append(c("div", "vacio", "No se pudo armar esta página. Intenta con otros filtros.")); }
     requestAnimationFrame(fijarCabeceras);
@@ -3885,7 +3892,7 @@
     try { B = await cargar(); } catch (e) { B = null; }
     if (!B) { app.replaceChildren(c("div", "vacio", "No pudimos cargar el tablero. Intenta otra vez en un momento.")); return; }
     X = preparar(B);
-    S = { pag: "pulso", mes: B.mes, meses: [...new Set([...B.meses_venta, ...X.mesesPre])].sort(), horas: [], dows: [0, 1, 2, 3, 4, 5, 6], d1: 1, d2: 31, diasSel: [], fechaPulso: null, canal: [], jefe: [], sup: [], vend: [], multiAb: null, mesAb: {}, seg: "canal", modo: "dia", mirada: "vent", vistaEmb: "rech", grT: null, vistaDia: "agrupado", abiertos: new Set(), cerrados: new Set(), todo: false };
+    S = { pag: "pulso", mes: B.mes, meses: [...new Set([...B.meses_venta, ...X.mesesPre])].sort(), horas: [], dows: [0, 1, 2, 3, 4, 5, 6], d1: 1, d2: 31, diasSel: [], fechaPulso: null, red: [], canal: [], jefe: [], sup: [], vend: [], multiAb: null, mesAb: {}, seg: "canal", modo: "dia", mirada: "vent", vistaEmb: "rech", grT: null, vistaDia: "agrupado", abiertos: new Set(), cerrados: new Set(), todo: false };
     raiz = c("div", "pn");
     if (!window.__pnMultiCerrar) {  // un clic fuera de la lista o Esc la cierra
       window.__pnMultiCerrar = true;
