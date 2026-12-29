@@ -457,10 +457,11 @@ function vistaEquipo(d) {
   nodos.push(cab);
   const avisoE = d.pendiente ? el("div", "aviso ancha", "El avance de " + d.mes.toLowerCase() + " se carga apenas llegue el primer reporte de instalaciones. Las cuotas y los niveles ya están listos.") : null;
   const filaAv = filaAvance(d, avanceEquipo(d), avisoE);
-  const bonoEq = bloqueBonoEquipo(d);
-  if (filaAv && bonoEq) filaAv.append(bonoEq);
   if (filaAv) nodos.push(filaAv); else if (avisoE) nodos.push(avisoE);
-  if (!filaAv && bonoEq) nodos.push(bonoEq);
+  // Luis (29.12.2026): los tres incentivos juntos, con alcance, avance y la apertura jefe › supervisor › vendedor
+  // (incentivos.js). Reemplaza la tabla suelta del acelerador de los mejores; el mapa de los planos sigue abajo.
+  const incEq = typeof Incentivos !== "undefined" ? Incentivos.bloqueEquipo(d) : bloqueBonoEquipo(d);
+  if (incEq) nodos.push(incEq);
   const acEq = bloqueAceleradorEquipo(d);
   if (acEq) nodos.push(acEq);
   nodos.push(resumenEquipo(d));
@@ -757,6 +758,7 @@ function mostrar(d, ops) {
   botonBuzon(d);
   botonTablero(d);
   if (d.tipo === "vendedor") vistaVendedor(d); else vistaEquipo(d);
+  if (d.tipo === "vendedor" && typeof Incentivos !== "undefined") Incentivos.recordatorioVendedor(d);   // una vez al día (29.12.2026)
   if (d.tipo === "vendedor" && typeof MiRuta !== "undefined") {
     // los 30 del acelerador (22.12.2026) ven sus 3 planos del acelerador en lugar de la ruta de la semana
     const conAcelerador = typeof Acelerador !== "undefined" ? Acelerador.montar(d).catch(() => false) : Promise.resolve(false);

@@ -1,0 +1,304 @@
+// ------------------------------------------------------------------------------------- incentivos en juego (29.12.2026)
+// Luis: "en la vista de gerencia, 3 secciones para los 3 incentivos que están en juego: alcances y avances, el de inicio
+// de mes, el de quincena y el de los planos", con la apertura jefe › supervisor › vendedor como la de inicio de mes, y
+// "que cada día salga un recordatorio del incentivo de cada uno y qué tan cerca están de lograrlo".
+// Usa los mismos datos que ya trae el paquete: vendedores (niveles), bono_equipo (los mejores) y acelerador_equipo (planos).
+// Gerencia, jefes y supervisores ven las tres secciones con su alcance; el vendedor ve una vez al día "Tus incentivos de hoy".
+const Incentivos = (() => {
+  const sinTilde = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z ]/g, "").replace(/\s+/g, " ").trim();
+  // "APELLIDO1 APELLIDO2, NOMBRES" (acelerador) y "Nombre Apellido" (padrón) quedan como "nombre apellido1"
+  const clave = n => {
+    const s = String(n || "");
+    if (s.includes(",")) { const [ap, no] = s.split(","); return sinTilde(no.trim().split(/\s+/)[0] + " " + ap.trim().split(/\s+/)[0]); }
+    return sinTilde(s);
+  };
+  const corto = n => String(n || "").includes(",") ? nombreAc(n) : n;
+  const primerNombre = n => corto(n).split(" ")[0];
+  const WEB = "https://luisum2600-beep.github.io/alcanzaaz/";
+
+  // "31.12" ya pasó? (el año no viene: diciembre visto desde enero es del año anterior)
+  function terminado(ddmm) {
+    if (!ddmm) return false;
+    const [dd, mm] = ddmm.split(".").map(Number);
+    const hoy = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Lima" }));
+    let y = hoy.getFullYear();
+    if (mm - (hoy.getMonth() + 1) > 6) y--;
+    return hoy > new Date(y, mm - 1, dd, 23, 59, 59);
+  }
+
+  // ------------------------------------------------------------------ cada incentivo: alcance, avance y columnas
+  // Cada fila de vendedor lleva: nombre, supervisor, jefe, gana (bool), cerca (bool), monto y las celdas de su incentivo.
+  function defNiveles(d) {
+    const filas = (d.vendedores || []).map(v => {
+      const sobre = v.instalaciones > v.cuota, falta = Math.max(0, v.cuota + 1 - v.instalaciones);
+      return { nombre: v.nombre, supervisor: v.supervisor, jefe: v.jefe, gana: sobre, cerca: !sobre && falta <= 2,
+        monto: v.ganado_total || 0, fib: sobre && v.cumple_fiberlux, inst: v.instalaciones, cuota: v.cuota, falta,
+        nivel: (esVert(v) ? "G" : "N") + v.nivel, unitario: v.unitario, pctF: v.instalaciones ? v.pct_fiberlux : null, v };
+    });
+    return {
+      id: "niveles", corto: "inicio de mes", titulo: "Acelerador de inicio de mes", ico: "trofeo",
+      cuando: d.mes, alcance: "Todos los vendedores con cuota. Cada instalada sobre su cuota paga S/ 20 a S/ 50 según su nivel, más S/ 20 si es del plan de S/ 99. 8 de cada 10 tienen que ser Fiberlux. Se paga la primera semana del mes siguiente.",
+      filas, kpiGana: "pasaron su cuota", kpiCerca: "a 1 o 2 instaladas de su cuota",
+      extraKpi: l => [l.filter(x => x.fib).length + " de " + l.filter(x => x.gana).length, "de los que pasaron cumplen Fiberlux"],
+      cols: [["Instaladas / cuota", l => sum(l, "inst") + " / " + sum(l, "cuota"), x => x.inst + " / " + x.cuota],
+        ["Le falta", null, x => x.gana ? "pasó" : x.falta],
+        ["Nivel", null, x => x.nivel + " · " + soles(x.unitario)],
+        ["Fiberlux", l => l.filter(x => x.fib).length + " de " + l.filter(x => x.gana).length + " cumplen", x => x.pctF == null ? "—" : pct(x.pctF), x => x.gana && !x.fib ? "mal" : ""]],
+      montoRot: "Lleva",
+    };
+  }
+
+  function defMejores(d) {
+    const b = d.bono_equipo;
+    if (!b) return null;
+    const filas = b.asesores.map(a => ({ nombre: a.nombre, supervisor: a.supervisor, jefe: a.jefe, gana: a.extra > 0,
+      cerca: !a.extra && a.faltan <= 2, monto: a.ganado || 0, meta: a.meta, lleva: a.lleva, extra: a.extra, falta: a.faltan }));
+    return {
+      id: "mejores", corto: "los mejores", titulo: b.titulo + " (quincena)", ico: "fuego", fin: b.hasta,
+      cuando: "Del " + b.desde + " al " + b.hasta, alcance: "Los " + filas.length + " invitados a la reunión del 14.12. Cada instalada que pasa su meta personal paga " + soles(b.bono) + ". Se paga en enero; cada venta se paga una sola vez (no se suma al de inicio de mes). 8 de cada 10 tienen que ser Fiberlux.",
+      filas, kpiGana: "pasaron su meta", kpiCerca: "a 1 o 2 instaladas de su meta",
+      extraKpi: l => [sum(l, "lleva") + " / " + sum(l, "meta"), "instaladas contra la suma de metas"],
+      cols: [["Lleva / meta", l => sum(l, "lleva") + " / " + sum(l, "meta"), x => x.lleva + " / " + x.meta],
+        ["Le falta", null, x => x.gana ? "pasó" : x.falta],
+        ["Sobre la meta", l => sum(l, "extra"), x => x.extra || "—"]],
+      montoRot: "Ganado",
+    };
+  }
+
+  function defPlanos(d) {
+    const b = d.acelerador_equipo;
+    if (!b || !b.vendedores || !b.vendedores.length) return null;
+    const tot = v => Object.values(v.dias || {}).reduce((a, x) => a.map((y, i) => y + (x[i] || 0)), [0, 0, 0, 0]);
+    const filas = b.vendedores.map(v => {
+      const s = tot(v);
+      return { nombre: v.nombre, supervisor: v.supervisor, jefe: v.jefe, gana: (v.instaladas || 0) > 0,
+        cerca: !(v.instaladas > 0) && (s[0] > 0 || s[2] > 0), monto: v.hasta || 0, pre: s[0], ven: s[2], ins: v.instaladas || 0,
+        planos: (v.planos || []).map(q => q.id), v };
+    });
+    return {
+      id: "planos", corto: "planos, hasta", titulo: "Acelerador de fin de año (planos)", ico: "rayo", fin: b.hasta,
+      cuando: "Del " + b.desde + " al " + b.hasta, alcance: "Los " + filas.length + " vendedores con más horas de ubicación, cada uno con 3 planos nuevos cerca de donde vende. S/ 20 (500 Mbps) o S/ 40 (1000 Mbps o más) por instalada en sus planos, por Yape al cierre del día, con Traccar encendido toda la jornada. Suma a los otros dos.",
+      filas, kpiGana: "con instalada en sus planos", kpiCerca: "con preventa o venta en sus planos, aún sin instalada",
+      extraKpi: l => [sum(l, "pre") + " · " + sum(l, "ven"), "preventas · ventas en sus planos"],
+      cols: [["Preventas", l => sum(l, "pre"), x => x.pre || "—"], ["Ventas", l => sum(l, "ven"), x => x.ven || "—"],
+        ["Instaladas", l => sum(l, "ins"), x => x.ins || "—"]],
+      montoRot: "Lleva hasta", mapaAbajo: true,
+    };
+  }
+
+  const sum = (l, k) => l.reduce((s, x) => s + (x[k] || 0), 0);
+
+  // ------------------------------------------------------------------ apertura jefe › supervisor › vendedor
+  function arbol(d, def, mensajes) {
+    const jefeDeSup = {};
+    for (const s of d.supervisores || []) jefeDeSup[s.supervisor] = s.jefe;
+    const jefe = x => x.jefe || jefeDeSup[x.supervisor] || "Sin jefe";
+    const grupos = new Map();
+    for (const x of def.filas) {
+      const j = jefe(x), s = x.supervisor || "Sin supervisor";
+      if (!grupos.has(j)) grupos.set(j, new Map());
+      const g = grupos.get(j);
+      if (!g.has(s)) g.set(s, []);
+      g.get(s).push(x);
+    }
+    const conJefes = grupos.size > 1, conSup = [...grupos.values()].some(g => g.size > 1) || conJefes;
+    const cab = [["", "izq"], ["Participan", "c"], ["Ya ganan", "c"], ["Cerca", "c"]].concat(def.cols.map(c => [c[0], "c"]))
+      .concat([[def.montoRot, "c"], ["", "c"]]);
+    const filas = [];
+    const ordenV = (a, b) => (b.gana - a.gana) || (b.monto - a.monto) || (b.cerca - a.cerca) || String(a.nombre).localeCompare(b.nombre);
+    const ordenG = (a, b) => (sum(b[1], "monto") - sum(a[1], "monto")) || (b[1].filter(x => x.gana).length - a[1].filter(x => x.gana).length) || a[0].localeCompare(b[0]);
+    const filaGrupo = (nombre, lista, nivel, padre, waTxt) => {
+      const f = el("tr", "inc-g inc-n" + nivel);
+      if (padre) { f.dataset.padre = padre; f.hidden = true; }
+      const id = (padre || "") + "|" + nombre;
+      f.dataset.id = id;
+      const bt = el("button", "inc-tg", "▸ " + nombre);
+      bt.type = "button";
+      bt.addEventListener("click", () => alternar(f, bt));
+      const g = lista.filter(x => x.gana).length, c = lista.filter(x => x.cerca).length;
+      f.append(td(bt, "izq"), td(lista.length, "c"), td(g || "—", "c" + (g ? " fuerte" : "")), td(c || "—", "c"),
+        ...def.cols.map(col => td(col[1] ? col[1](lista) : "", "c")), td(soles(sum(lista, "monto")), "c fuerte"), td(waTxt ? wa(waTxt, "Equipo") : "", "c"));
+      filas.push(f);
+      return id;
+    };
+    const filaVend = (x, padre) => {
+      const f = el("tr", "inc-v" + (x.gana ? " inc-gana" : x.cerca ? " inc-cerca" : ""));
+      f.dataset.padre = padre; f.hidden = conSup;
+      const quien = el("div", "inc-quien");
+      quien.append(el("b", null, corto(x.nombre)));
+      if (def.id === "planos" && x.planos.length) quien.append(el("small", null, x.planos.join(" · ")));
+      f.append(td(quien, "izq"), td("", "c"), td(x.gana ? "✓" : "", "c fuerte"), td(x.cerca ? "●" : "", "c inc-punto"),
+        ...def.cols.map(col => td(col[2](x), "c " + (col[3] ? col[3](x) : ""))), td(x.monto ? soles(x.monto) : "—", "c"),
+        td(wa(mensajes(x), "Recordar"), "c"));
+      filas.push(f);
+    };
+    const jefes = [...grupos.entries()].map(([j, g]) => [j, [...g.values()].flat(), g]).sort(ordenG);
+    for (const [j, todos, g] of jefes) {
+      const pj = conJefes ? filaGrupo(j, todos, 0, null) : null;
+      const sups = [...g.entries()].sort(ordenG);
+      for (const [s, lista] of sups) {
+        const ps = conSup ? filaGrupo(s, lista, 1, pj, mensajeEquipo(def, lista)) : null;
+        lista.slice().sort(ordenV).forEach(x => filaVend(x, ps || ""));
+      }
+    }
+    const tot = el("tr", "total");
+    const l = def.filas;
+    tot.append(td("Total"), td(l.length, "c"), td(l.filter(x => x.gana).length, "c fuerte"), td(l.filter(x => x.cerca).length, "c"),
+      ...def.cols.map(col => td(col[1] ? col[1](l) : "", "c")), td(soles(sum(l, "monto")), "c fuerte"), td("", "c"));
+    filas.push(tot);
+    const t = tablaSimple(cab, filas);
+    t.classList.add("inc-tabla");
+    if (!conSup) t.classList.add("inc-sola");
+    const w = el("div", "inc-tabla-w");
+    w.append(t);
+    return w;
+
+    function alternar(f, bt) {
+      const abrir = bt.textContent.startsWith("▸");
+      bt.textContent = (abrir ? "▾ " : "▸ ") + bt.textContent.slice(2);
+      const tb = f.parentNode, id = f.dataset.id;
+      const hijos = r => [...tb.querySelectorAll("tr")].filter(x => x.dataset.padre === r);
+      const cerrar = r => { for (const h of hijos(r)) { h.hidden = true; const b = h.querySelector(".inc-tg"); if (b) { b.textContent = "▸ " + b.textContent.slice(2); cerrar(h.dataset.id); } } };
+      if (abrir) for (const h of hijos(id)) h.hidden = false; else cerrar(id);
+    }
+  }
+
+  function wa(texto, rot) {
+    const a = el("a", "inc-wa", rot);
+    a.href = "https://wa.me/?text=" + encodeURIComponent(texto);
+    a.target = "_blank"; a.rel = "noopener";
+    a.title = "Abrir WhatsApp con el recordatorio de hoy";
+    return a;
+  }
+
+  // ------------------------------------------------------------------ textos de qué tan cerca está cada uno
+  // Animan, no reclaman (Luis): lo que falta y cuánto paga; nada de montos que aún no están cerrados.
+  function lineaNiveles(v, d) {
+    const meta = esVert(v) ? "tu meta" : "tu cuota";
+    if (v.instalaciones <= v.cuota) {
+      const f = v.cuota + 1 - v.instalaciones;
+      return "Acelerador de inicio de mes: llevas " + v.instalaciones + " de " + v.cuota + ". Te " + (f === 1 ? "falta 1 instalada" : "faltan " + f + " instaladas") +
+        " para pasar " + meta + "; desde ahí cada una te paga " + soles(v.unitario) + ".";
+    }
+    let t = "Acelerador de inicio de mes: ¡ya pasaste " + meta + "! Llevas " + (v.instalaciones - v.cuota) + " sobre ella (" + soles(v.ganado_total) + ").";
+    if (!v.cumple_fiberlux) t += " Para cobrarlo, 8 de cada 10 tienen que ser Fiberlux: hoy vas en " + pct(v.pct_fiberlux) + ".";
+    return t;
+  }
+  function lineaMejores(b) {
+    if (b.extra > 0) return "Acelerador de los mejores: ¡pasaste tu meta! Llevas " + b.lleva + " de " + b.meta + " y " + soles(b.ganado) + " ganados. Cada instalada más suma " + soles(b.bono) + ".";
+    return "Acelerador de los mejores: llevas " + b.lleva + " de tu meta de " + b.meta + ". Te " + (b.faltan === 1 ? "falta 1 instalada" : "faltan " + b.faltan + " instaladas") +
+      " para empezar a cobrar " + soles(b.bono) + " por cada una, hasta el " + b.hasta + ".";
+  }
+  function lineaPlanos(ins, hasta) {
+    return "Acelerador de fin de año: vende en tus 3 planos" + (hasta ? " hasta el " + hasta : "") + ". " +
+      (ins ? "Ya llevas " + ins + (ins === 1 ? " instalada" : " instaladas") + " en ellos. " : "") + "S/ 20 o S/ 40 por instalada, por Yape al cierre del día, con Traccar encendido.";
+  }
+
+  // un mensaje por vendedor con todos los incentivos en los que está (lo arma su supervisor desde la tabla)
+  function indice(d) {
+    const ix = { niveles: new Map(), mejores: new Map(), planos: new Map() };
+    for (const v of d.vendedores || []) ix.niveles.set(clave(v.nombre), v);
+    for (const a of (d.bono_equipo && d.bono_equipo.asesores) || []) ix.mejores.set(clave(a.nombre), a);
+    for (const v of (d.acelerador_equipo && d.acelerador_equipo.vendedores) || []) ix.planos.set(clave(v.nombre), v);
+    return ix;
+  }
+  function mensajeVendedor(d, ix, nombre) {
+    const k = clave(nombre), lineas = [];
+    const v = ix.niveles.get(k), a = ix.mejores.get(k), p = ix.planos.get(k), be = d.bono_equipo, ae = d.acelerador_equipo;
+    if (v) lineas.push(lineaNiveles(v, d));
+    if (a && !terminado(be.hasta)) lineas.push(lineaMejores({ ...a, bono: be.bono, hasta: be.hasta }));
+    if (p && !terminado(ae.hasta)) {
+      lineas.push(lineaPlanos(p.instaladas || 0, ae.hasta));
+      for (const [i, q] of (p.planos || []).entries()) lineas.push("   " + (i + 1) + ". " + q.id + " · " + q.distrito + " " + mapaPlanoAc(q));
+    }
+    return "Buen día, " + primerNombre(nombre) + " 👋\n\nAsí vas hoy con tus incentivos:\n\n" + lineas.map(x => x.startsWith("   ") ? x : "• " + x).join("\n") +
+      "\n\n¡Vamos por más! Mira tu avance en tu AlcanZAAZ: " + WEB;
+  }
+  function mensajeEquipo(def, lista) {
+    const cerca = lista.filter(x => x.cerca), gana = lista.filter(x => x.gana);
+    const nom = xs => xs.map(x => corto(x.nombre)).join(", ");
+    return "Buen día, equipo 👋\n\n" + def.titulo + " (" + def.cuando.toLowerCase() + "):\n" +
+      (gana.length ? "✅ Ya ganan: " + nom(gana) + "\n" : "") +
+      (cerca.length ? "🔥 Están muy cerca: " + nom(cerca) + "\n" : "") +
+      "\nCada uno ve cuánto le falta en su AlcanZAAZ: " + WEB;
+  }
+
+  // ------------------------------------------------------------------ vista de gerencia, jefes y supervisores
+  function seccion(d, def, ix) {
+    const s = el("div", "inc-sec inc-" + def.id);
+    const cab = el("div", "inc-cab");
+    const t = el("h3");
+    t.append(icono(def.ico), document.createTextNode(def.titulo));
+    const fin = def.fin && terminado(def.fin);
+    cab.append(t, el("span", "chip" + (fin ? "" : " bien"), fin ? "Terminó el " + def.fin : def.cuando));
+    const l = def.filas;
+    const kp = el("div", "ac-kpis inc-kpis");
+    const k = (v, r, cls) => { const x = el("div", "ac-kpi" + (cls ? " " + cls : "")); x.append(el("b", null, v), el("span", null, r)); return x; };
+    const [ev, er] = def.extraKpi(l);
+    kp.append(k(String(l.length), "participan"), k(l.filter(x => x.gana).length + " de " + l.length, def.kpiGana, "k-ins"),
+      k(String(l.filter(x => x.cerca).length), def.kpiCerca, "k-pre"), k(ev, er), k(soles(sum(l, "monto")), def.montoRot.toLowerCase()));
+    s.append(cab, el("p", "nota inc-alcance", def.alcance), kp, arbol(d, def, x => mensajeVendedor(d, ix, x.nombre)));
+    return s;
+  }
+
+  function bloqueEquipo(d) {
+    const defs = [defNiveles(d), defMejores(d), defPlanos(d)].filter(x => x && x.filas.length);
+    if (!defs.length) return null;
+    const ix = indice(d);
+    const caja = bloque("ancha incentivos", "Incentivos en juego", "regalo");
+    const total = defs.reduce((s, x) => s + sum(x.filas, "monto"), 0);
+    const partes = defs.map(x => x.corto + " " + soles(sum(x.filas, "monto")));
+    const enVarios = [...ix.niveles.keys()].filter(k => ix.mejores.has(k) && ix.planos.has(k)).length;
+    caja.append(el("div", "inc-total", "Llevan " + soles(total) + " entre los " + defs.length + " incentivos: " + partes.join(" · ")),
+      el("div", "nota", "Ya ganan = pasaron su cuota o meta (o tienen instalada en sus planos). Cerca = a 1 o 2 instaladas de lograrlo. " +
+        (enVarios ? enVarios + " vendedores están en los tres. " : "") + "Toca ▸ para abrir de jefe a supervisor y a vendedor; " +
+        "\"Recordar\" abre WhatsApp con el mensaje de hoy de esa persona, con todos sus incentivos y cuánto le falta."));
+    for (const def of defs) caja.append(seccion(d, def, ix));
+    return caja;
+  }
+
+  // ------------------------------------------------------------------ recordatorio del día para el vendedor
+  // Una vez al día, al entrar: en qué incentivos está y qué tan cerca está de cada uno.
+  function recordatorioVendedor(d) {
+    const v = d.vendedor;
+    if (!v || d.tipo !== "vendedor") return;
+    const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" });
+    const llave = "inc-hoy-" + ((d.yo && d.yo.usuario) || v.nombre);
+    try { if (localStorage.getItem(llave) === hoy) return; } catch (e) { /* sin almacenamiento: se muestra igual */ }
+    const tarjetas = [];
+    const tarjeta = (ico, titulo, linea, valor, total, ok) => {
+      const c = el("div", "inc-hoy-t" + (ok ? " ok" : ""));
+      const h = el("div", "inc-hoy-h");
+      h.append(icono(ico), el("b", null, titulo));
+      const txt = linea.replace(/^[^:]+: /, "");
+      c.append(h, el("p", null, txt.charAt(0).toUpperCase() + txt.slice(1)));
+      if (total) c.append(barraXP(valor, total, ok ? "lleno fino" : "fino"));
+      return c;
+    };
+    const sobre = v.instalaciones > v.cuota;
+    tarjetas.push(tarjeta("trofeo", "Acelerador de inicio de mes", lineaNiveles(v, d), v.instalaciones, v.cuota + 1, sobre));
+    const b = d.bono;
+    if (b && !terminado(b.hasta)) tarjetas.push(tarjeta("fuego", "Acelerador de los mejores", lineaMejores(b), b.lleva, b.meta + 1, b.extra > 0));
+    const a = d.acelerador;
+    if (a && a.hasta && !terminado(ddmmIso(a.hasta))) {
+      const ins = (a.instaladas || []).length;
+      tarjetas.push(tarjeta("rayo", "Acelerador de fin de año", lineaPlanos(ins, ddmmIso(a.hasta)), 0, 0, ins > 0));
+    }
+    const fondo = el("div", "modal inc-hoy");
+    fondo.id = "inc-hoy";
+    const caja = el("div", "modal-caja inc-hoy-caja");
+    const cerrar = () => { try { localStorage.setItem(llave, hoy); } catch (e) { /* nada */ } fondo.remove(); };
+    const bt = el("button", "inv-si", "¡A vender!");
+    bt.type = "button";
+    bt.addEventListener("click", cerrar);
+    fondo.addEventListener("click", e => { if (e.target === fondo) cerrar(); });
+    caja.append(el("h3", null, "Tus incentivos de hoy"), el("p", "inc-hoy-sub", "Así vas, " + primerNombre(v.nombre) + ". Cada instalada te acerca."), ...tarjetas, bt);
+    fondo.append(caja);
+    // si hay una invitación abierta, espera a que se cierre
+    const mostrarlo = () => { if (document.getElementById("inv-modal")) { setTimeout(mostrarlo, 1500); return; } if (!document.getElementById("inc-hoy")) document.body.append(fondo); };
+    setTimeout(mostrarlo, 1200);
+  }
+  const ddmmIso = iso => String(iso).slice(8, 10) + "." + String(iso).slice(5, 7);
+
+  return { bloqueEquipo, recordatorioVendedor };
+})();
