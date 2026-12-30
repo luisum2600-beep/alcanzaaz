@@ -120,7 +120,7 @@ function login(error) {
       const clave = c.value.trim().replace(/\s+/g, "");
       const llave = await llaveDe(usuario, /^\d+$/.test(clave) ? clave.replace(/^0+(?=\d)/, "") : clave);
       const d = await abrir(llave);
-      if (!d) return login("Usuario o clave incorrectos. Revisa con tu supervisor.");
+      if (!d) return login("Usuario no encontrado.");
       guardarSesion({ k: aB64(llave) });
       llaveActual = llave;
       mostrar(d);
