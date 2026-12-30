@@ -86,6 +86,80 @@ const Incentivos = (() => {
     };
   }
 
+  // Bono diario de fin de año (30.12.2026, Luis: "adicional a todo", Terreno y Verticales): por día de venta, 2 instaladas
+  // pagan S/ 50 y cada una más del mismo día S/ 30; cuentan las ventas del 30 y del 31 que se instalen hasta el 04.01.
+  const pagoDia = (b, n) => n < b.minimo ? 0 : b.base + b.adicional * (n - b.minimo);
+  const hoyIso = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" });
+  const ddmm = iso => String(iso).slice(8, 10) + "." + String(iso).slice(5, 7);
+  const vi = (v, dia) => (v.por_dia && v.por_dia[dia]) || [0, 0];
+  const alcanceDia = b => "Terreno y Verticales. Cada día que hagan " + b.minimo + " ventas o más: " + soles(b.base) + " con " + b.minimo +
+    " y " + soles(b.adicional) + " por cada venta más del mismo día. Cuentan las ventas del " + b.dias.map(ddmm).join(" y del ") +
+    " que se instalen hasta el " + ddmm(b.inst_hasta) + ", cada día por separado. Se paga por Yape y es adicional a todo. Antes de pagar se revisan las ventas agrupadas.";
+
+  function defDia(d) {
+    const b = d.bono_dia_equipo;
+    if (!b || !b.vendedores || !b.vendedores.length) return null;
+    const [d1, d2] = b.dias;
+    const filas = b.vendedores.map(v => ({ nombre: v.nombre, supervisor: v.supervisor, jefe: v.jefe, gana: v.ganado > 0,
+      cerca: !(v.ganado > 0) && (v.hasta > 0 || b.dias.some(x => vi(v, x)[0] === 1)), monto: v.ganado || 0, hasta: v.hasta || 0,
+      ven: v.ventas || 0, ins: v.instaladas || 0, a: vi(v, d1), b: vi(v, d2) }));
+    const vxi = (l, k) => l.reduce((s, x) => s + x[k][0], 0) + " · " + l.reduce((s, x) => s + x[k][1], 0);
+    return {
+      id: "dia", corto: "diario", titulo: b.titulo, ico: "regalo", fin: ddmm(d2),
+      cuando: ddmm(d1) + " y " + ddmm(d2), alcance: alcanceDia(b),
+      filas, kpiGana: "ya ganan (" + b.minimo + " instaladas en un día)", kpiCerca: "con 1 venta en el día o con ventas por instalar",
+      extraKpi: l => [sum(l, "ven") + " · " + sum(l, "ins"), "ventas · ya instaladas"],
+      cols: [[ddmm(d1) + " ventas · inst.", l => vxi(l, "a"), x => x.a[0] ? x.a[0] + " · " + x.a[1] : "—"],
+        [ddmm(d2) + " ventas · inst.", l => vxi(l, "b"), x => x.b[0] ? x.b[0] + " · " + x.b[1] : "—"],
+        ["Si se instalan todas", l => soles(sum(l, "hasta")), x => x.hasta ? soles(x.hasta) : "—"]],
+      montoRot: "Ganado",
+    };
+  }
+  function lineaDia(b) {
+    const hoy = hoyIso(), r = "Bono diario de fin de año: ";
+    if (b.dias.includes(hoy)) {
+      const [n, i] = vi(b, hoy);
+      const sig = n < b.minimo ? "Con " + (b.minimo - n) + (b.minimo - n === 1 ? " venta más" : " ventas más") + " hoy llegas a " + soles(b.base)
+        : "Vas por " + soles(pagoDia(b, n)) + " si se instalan; la próxima de hoy suma " + soles(b.adicional);
+      const prev = b.dias.filter(x => x < hoy).map(x => vi(b, x)[1] >= b.minimo ? " Del " + ddmm(x) + " ya ganaste " + soles(pagoDia(b, vi(b, x)[1])) + "." : "").join("");
+      return r + "hoy llevas " + n + (n === 1 ? " venta" : " ventas") + (i ? " (" + i + " ya instalada" + (i === 1 ? "" : "s") + ")" : "") + ". " + sig + "." + prev;
+    }
+    if (b.ganado || b.hasta) {
+      return r + (b.ganado ? "ya ganaste " + soles(b.ganado) + " con tus ventas instaladas" : "aún no tienes " + b.minimo + " instaladas de un mismo día") +
+        (b.hasta > b.ganado ? "; llegas a " + soles(b.hasta) + " si se instalan las que faltan hasta el " + ddmm(b.inst_hasta) : "") + ". Te pagamos por Yape.";
+    }
+    return r + "cada día que hagas " + b.minimo + " ventas ganas " + soles(b.base) + " y " + soles(b.adicional) + " por cada una más.";
+  }
+
+  // bloque del vendedor en su AlcanZAAZ, arriba de su avance
+  function bloqueDia(d) {
+    const x = d.bono_dia;
+    if (!x || d.tipo !== "vendedor") return null;
+    const hoy = hoyIso(), enJuego = x.dias.includes(hoy);
+    if (!enJuego && !x.ventas && hoy > x.dias[x.dias.length - 1]) return null;
+    const caja = bloque("ancha bono-top bono-dia");
+    const fila = el("div", "xp-cab");
+    const nHoy = enJuego ? vi(x, hoy)[0] : 0;
+    const tit = enJuego ? (nHoy >= x.minimo ? "¡Hoy vas por " + soles(pagoDia(x, nHoy)) + " si se instalan!" : nHoy ? "¡1 venta más hoy y llegas a " + soles(x.base) + "!" : "Hoy, con " + x.minimo + " ventas ganas " + soles(x.base))
+      : x.ganado ? "¡Ganaste " + soles(x.ganado) + "!" : "Tus ventas del " + x.dias.map(ddmm).join(" y ");
+    fila.append(el("div", "xp-titulo", tit), el("div", "xp-cuenta", enJuego ? nHoy + " / " + x.minimo : soles(x.ganado)));
+    caja.append(el("div", "bono-cinta", x.titulo + " · " + x.dias.map(ddmm).join(" y ") + " de diciembre"), fila);
+    if (enJuego) caja.append(barraXP(nHoy, x.minimo, nHoy >= x.minimo ? "lleno" : ""));
+    caja.append(el("div", "xp-nota", x.dias.map(dia => { const [n, i] = vi(x, dia); return ddmm(dia) + ": " + n + (n === 1 ? " venta" : " ventas") + ", " + i + " instalada" + (i === 1 ? "" : "s") + (pagoDia(x, i) ? " = " + soles(pagoDia(x, i)) : ""); }).join(" · ")));
+    const stats = el("div", "stats");
+    for (const [n, r] of [[x.ventas, "ventas del " + x.dias.map(ddmm).join(" y ")], [soles(x.ganado), "ganado (ya instaladas)"], [soles(x.hasta), "si se instalan todas"]]) {
+      const s = el("div"); s.append(el("b", null, String(n)), el("span", null, r)); stats.append(s);
+    }
+    const reglas = el("ul", "bono-reglas");
+    for (const r of [x.minimo + " ventas en el día: " + soles(x.base) + ". Cada venta más del mismo día: +" + soles(x.adicional) + ".",
+      "Cuentan las ventas del " + x.dias.map(ddmm).join(" y del ") + ", cada día por separado. Puedes ganar los dos días.",
+      "Suman las que se instalen hasta el " + ddmm(x.inst_hasta) + ". Una venta por cliente y con contrato firmado.",
+      "Antes de pagar revisamos las ventas agrupadas: las pasadas entre compañeros o juntadas para llegar al bono no suman.",
+      "Te pagamos por Yape. Es adicional a tu comisión y a los otros incentivos."]) reglas.append(el("li", null, r));
+    caja.append(stats, reglas);
+    return caja;
+  }
+
   const sum = (l, k) => l.reduce((s, x) => s + (x[k] || 0), 0);
 
   // ------------------------------------------------------------------ apertura jefe › supervisor › vendedor
@@ -196,15 +270,18 @@ const Incentivos = (() => {
 
   // un mensaje por vendedor con todos los incentivos en los que está (lo arma su supervisor desde la tabla)
   function indice(d) {
-    const ix = { niveles: new Map(), mejores: new Map(), planos: new Map() };
+    const ix = { niveles: new Map(), mejores: new Map(), planos: new Map(), dia: new Map() };
     for (const v of d.vendedores || []) ix.niveles.set(clave(v.nombre), v);
     for (const a of (d.bono_equipo && d.bono_equipo.asesores) || []) ix.mejores.set(clave(a.nombre), a);
     for (const v of (d.acelerador_equipo && d.acelerador_equipo.vendedores) || []) ix.planos.set(clave(v.nombre), v);
+    for (const v of (d.bono_dia_equipo && d.bono_dia_equipo.vendedores) || []) ix.dia.set(clave(v.nombre), v);
     return ix;
   }
   function mensajeVendedor(d, ix, nombre) {
     const k = clave(nombre), lineas = [];
     const v = ix.niveles.get(k), a = ix.mejores.get(k), p = ix.planos.get(k), be = d.bono_equipo, ae = d.acelerador_equipo;
+    const bd = ix.dia.get(k), de = d.bono_dia_equipo;
+    if (bd && (!terminado(ddmm(de.dias[de.dias.length - 1])) || bd.ganado || bd.hasta)) lineas.push(lineaDia({ ...de, ...bd }));
     if (v) lineas.push(lineaNiveles(v, d));
     if (a && !terminado(be.hasta)) lineas.push(lineaMejores({ ...a, bono: be.bono, hasta: be.hasta }));
     if (p && !terminado(ae.hasta)) {
@@ -242,7 +319,7 @@ const Incentivos = (() => {
   }
 
   function bloqueEquipo(d) {
-    const defs = [defNiveles(d), defMejores(d), defPlanos(d)].filter(x => x && x.filas.length);
+    const defs = [defDia(d), defNiveles(d), defMejores(d), defPlanos(d)].filter(x => x && x.filas.length);
     if (!defs.length) return null;
     const ix = indice(d);
     const caja = bloque("ancha incentivos", "Incentivos en juego", "regalo");
@@ -251,7 +328,7 @@ const Incentivos = (() => {
     const enVarios = [...ix.niveles.keys()].filter(k => ix.mejores.has(k) && ix.planos.has(k)).length;
     caja.append(el("div", "inc-total", "Llevan " + soles(total) + " entre los " + defs.length + " incentivos: " + partes.join(" · ")),
       el("div", "nota", "Ya ganan = pasaron su cuota o meta (o tienen instalada en sus planos). Cerca = a 1 o 2 instaladas de lograrlo. " +
-        (enVarios ? enVarios + " vendedores están en los tres. " : "") + "Toca ▸ para abrir de jefe a supervisor y a vendedor; " +
+        (enVarios ? enVarios + " vendedores están en el de inicio de mes, el de los mejores y el de planos. " : "") + "Toca ▸ para abrir de jefe a supervisor y a vendedor; " +
         "\"Recordar\" abre WhatsApp con el mensaje de hoy de esa persona, con todos sus incentivos y cuánto le falta."));
     for (const def of defs) caja.append(seccion(d, def, ix));
     return caja;
@@ -275,6 +352,11 @@ const Incentivos = (() => {
       if (total) c.append(barraXP(valor, total, ok ? "lleno fino" : "fino"));
       return c;
     };
+    const bd = d.bono_dia;
+    if (bd && (bd.dias.includes(hoy) || ((bd.ganado || bd.hasta) && !terminado(ddmm(bd.inst_hasta))))) {
+      const nh = bd.dias.includes(hoy) ? vi(bd, hoy)[0] : 0;
+      tarjetas.push(tarjeta("regalo", bd.titulo, lineaDia(bd), nh, bd.dias.includes(hoy) ? bd.minimo : 0, bd.ganado > 0 || nh >= bd.minimo));
+    }
     const sobre = v.instalaciones > v.cuota;
     tarjetas.push(tarjeta("trofeo", "Acelerador de inicio de mes", lineaNiveles(v, d), v.instalaciones, v.cuota + 1, sobre));
     const b = d.bono;
@@ -300,5 +382,5 @@ const Incentivos = (() => {
   }
   const ddmmIso = iso => String(iso).slice(8, 10) + "." + String(iso).slice(5, 7);
 
-  return { bloqueEquipo, recordatorioVendedor };
+  return { bloqueEquipo, recordatorioVendedor, bloqueDia };
 })();
