@@ -23,6 +23,7 @@ const Incentivos = (() => {
     const hoy = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Lima" }));
     let y = hoy.getFullYear();
     if (mm - (hoy.getMonth() + 1) > 6) y--;
+    else if ((hoy.getMonth() + 1) - mm > 6) y++;   // enero visto desde diciembre es del año siguiente
     return hoy > new Date(y, mm - 1, dd, 23, 59, 59);
   }
 
@@ -115,6 +116,65 @@ const Incentivos = (() => {
       montoRot: "Ganado",
     };
   }
+  // Incentivo semanal de enero 2027 (Luis, 30 y 31.12.2026; deck "Incentivo semanal Enero 2027-Gerencia Comercial"):
+  // Terreno, Verticales y Call directo; meta de instaladas por semana según el grupo; cada instalada sobre la meta paga
+  // por grupo y plan, S/ 10 más si es Fiberlux. Los datos los arma agregar_semanal del script 36 (semanal_equipo).
+  const grupoTxt = v => (v.canal === "Call directo" ? "Call" : v.canal) + " " + v.grupo;
+  const semanaDe = b => {
+    const hoy = hoyIso();
+    const i = b.semanas.findIndex(s => hoy <= s.hasta);
+    return { i: i < 0 ? b.semanas.length - 1 : i, empezo: hoy >= b.desde };
+  };
+  function montosSemanal(b) {
+    const vistos = new Map();
+    for (const v of b.vendedores) {
+      const k = grupoTxt(v), x = vistos.get(k) || { u: v.unitarios, metas: new Set() };
+      x.metas.add(v.meta); vistos.set(k, x);
+    }
+    const orden = k => ["Terreno", "Verticales", "Call"].indexOf(k.split(" ")[0]) * 1000 + k.split(" ")[1].charCodeAt(0);
+    return [...vistos.entries()].sort((a, b) => orden(a[0]) - orden(b[0])).map(([k, x]) => {
+      const m = [...x.metas].sort((a, b) => a - b);
+      return k + " S/ " + x.u.join(" · ") + " (meta " + (m.length > 1 ? m[0] + " a " + m[m.length - 1] : m[0]) + ")";
+    }).join("; ");
+  }
+  function defSemanal(d) {
+    const b = d.semanal_equipo;
+    if (!b || !b.vendedores || !b.vendedores.length) return null;
+    const { i, empezo } = semanaDe(b), s = b.semanas[i], n = i + 1;
+    const filas = b.vendedores.map(v => {
+      const [ins, pasan, monto] = v.semanas[i] || [0, 0, 0], falta = Math.max(0, v.meta + 1 - ins);
+      return { nombre: v.nombre, supervisor: v.supervisor, jefe: v.jefe, gana: pasan > 0, cerca: !(pasan > 0) && falta <= 2,
+        monto: v.ganado || 0, ins, meta: v.meta, pasan, sem: monto, falta, grupo: grupoTxt(v) };
+    });
+    return {
+      id: "semanal", corto: "semanal", titulo: b.titulo, ico: "diana", fin: ddmm(b.hasta),
+      cuando: empezo ? "Semana " + n + " · " + ddmm(s.desde) + " al " + ddmm(s.hasta) : "Empieza el " + ddmm(b.desde),
+      alcance: "Terreno, Verticales y Call directo, cada uno en su grupo según su cuota de enero. Cada semana, de lunes a domingo por fecha de instalación " +
+        "(la 1 va del " + ddmm(b.semanas[0].desde) + " al " + ddmm(b.semanas[0].hasta) + "), tiene una meta de instaladas; cada instalada que pasa la meta paga según el grupo y el plan (" +
+        b.planes.join(" · ") + ") y " + soles(b.fiberlux) + " más si es Fiberlux. Cada semana empieza de cero y se paga el lunes siguiente por Yape. " +
+        "Al mes 3 se revierte el 100% de lo pagado por cada venta cuyo cliente no pagó 2 recibos; las ventas agrupadas no suman. Es adicional a la comisión. " +
+        "Montos por plan: " + montosSemanal(b) + ".",
+      filas, kpiGana: "pasan su meta en la semana " + n, kpiCerca: "a 1 o 2 instaladas de pasar su meta",
+      extraKpi: l => [sum(l, "ins") + " / " + sum(l, "meta"), "instaladas de la semana " + n + " contra la suma de metas"],
+      cols: [["Grupo · meta", null, x => x.grupo + " · " + x.meta],
+        ["Semana " + n + ": inst. / meta", l => sum(l, "ins") + " / " + sum(l, "meta"), x => x.ins + " / " + x.meta],
+        ["Le falta", null, x => x.gana ? "pasó" : x.falta],
+        ["Pasan la meta", l => sum(l, "pasan") || "—", x => x.pasan || "—"],
+        ["Semana " + n + " paga", l => soles(sum(l, "sem")), x => x.sem ? soles(x.sem) : "—"]],
+      montoRot: "Ganado en enero",
+    };
+  }
+  function lineaSemanal(b, v) {   // b = cabecera (fechas de las semanas), v = el vendedor
+    const { i, empezo } = semanaDe(b), r = "Incentivo semanal de enero: ";
+    const u = "S/ " + v.unitarios[0] + " a S/ " + v.unitarios[2] + " según el plan (" + soles(b.fiberlux) + " más si es Fiberlux)";
+    if (!empezo) return r + "desde el " + ddmm(b.desde) + ", cada semana tu meta es " + v.meta + " instaladas; cada una que la pase te paga " + u + ".";
+    const [ins, pasan, monto] = v.semanas[i] || [0, 0, 0];
+    const antes = v.ganado - monto > 0 ? " En las semanas anteriores ya ganaste " + soles(v.ganado - monto) + "." : "";
+    if (pasan > 0) return r + "esta semana llevas " + ins + " instaladas y pasaste tu meta de " + v.meta + ": vas " + soles(monto) + "; cada una más te paga " + u + "." + antes;
+    const f = v.meta + 1 - ins;
+    return r + "esta semana llevas " + ins + " de tu meta de " + v.meta + "; con " + f + (f === 1 ? " instalada más" : " instaladas más") + " ya cobras " + u + "." + antes;
+  }
+
   function lineaDia(b) {
     const hoy = hoyIso(), r = "Bono diario de fin de año: ";
     if (b.dias.includes(hoy)) {
@@ -270,11 +330,12 @@ const Incentivos = (() => {
 
   // un mensaje por vendedor con todos los incentivos en los que está (lo arma su supervisor desde la tabla)
   function indice(d) {
-    const ix = { niveles: new Map(), mejores: new Map(), planos: new Map(), dia: new Map() };
+    const ix = { niveles: new Map(), mejores: new Map(), planos: new Map(), dia: new Map(), semanal: new Map() };
     for (const v of d.vendedores || []) ix.niveles.set(clave(v.nombre), v);
     for (const a of (d.bono_equipo && d.bono_equipo.asesores) || []) ix.mejores.set(clave(a.nombre), a);
     for (const v of (d.acelerador_equipo && d.acelerador_equipo.vendedores) || []) ix.planos.set(clave(v.nombre), v);
     for (const v of (d.bono_dia_equipo && d.bono_dia_equipo.vendedores) || []) ix.dia.set(clave(v.nombre), v);
+    for (const v of (d.semanal_equipo && d.semanal_equipo.vendedores) || []) ix.semanal.set(clave(v.nombre), v);
     return ix;
   }
   function mensajeVendedor(d, ix, nombre) {
@@ -282,6 +343,8 @@ const Incentivos = (() => {
     const v = ix.niveles.get(k), a = ix.mejores.get(k), p = ix.planos.get(k), be = d.bono_equipo, ae = d.acelerador_equipo;
     const bd = ix.dia.get(k), de = d.bono_dia_equipo;
     if (bd && (!terminado(ddmm(de.dias[de.dias.length - 1])) || bd.ganado || bd.hasta)) lineas.push(lineaDia({ ...de, ...bd }));
+    const sm = ix.semanal.get(k), se = d.semanal_equipo;
+    if (sm && !terminado(ddmm(se.hasta))) lineas.push(lineaSemanal(se, sm));
     if (v) lineas.push(lineaNiveles(v, d));
     if (a && !terminado(be.hasta)) lineas.push(lineaMejores({ ...a, bono: be.bono, hasta: be.hasta }));
     if (p && !terminado(ae.hasta)) {
@@ -319,7 +382,8 @@ const Incentivos = (() => {
   }
 
   function bloqueEquipo(d) {
-    const defs = [defDia(d), defNiveles(d), defMejores(d), defPlanos(d)].filter(x => x && x.filas.length);
+    const defs = [defDia(d), defNiveles(d), defMejores(d), defPlanos(d), defSemanal(d)].filter(x => x && x.filas.length)
+      .map((x, j) => [x, j]).sort((a, b) => (terminado(a[0].fin) - terminado(b[0].fin)) || a[1] - b[1]).map(x => x[0]);
     if (!defs.length) return null;
     const ix = indice(d);
     const caja = bloque("ancha incentivos", "Incentivos en juego", "regalo");
