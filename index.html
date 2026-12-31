@@ -367,6 +367,16 @@
   .inc-hoy-h .ico { color: var(--amarillo); font-size: 18px; }
   .inc-hoy-t p { margin: 6px 0; font-size: 14px; }
   .inc-hoy-caja .inv-si { width: 100%; padding: 12px; border: 0; border-radius: 12px; font-weight: 800; font-size: 15px; cursor: pointer; }
+  /* aviso de cierre de mes (31.12.2026) */
+  .cierre-mes .xp-nota { margin-top: 6px; }
+  .jugador > .cierre-mes { flex: 1 1 100%; margin: 4px 0 0; }
+  .cierre-ver { margin-top: 10px; padding: 8px 16px; border-radius: 999px; border: 1px solid rgba(248, 195, 44, .6);
+                background: rgba(248, 195, 44, .12); color: var(--amarillo); font: inherit; font-weight: 800; cursor: pointer; }
+  .cierre-ver:hover { background: rgba(248, 195, 44, .25); }
+  .cierre-cuenta { color: var(--tenue); font-size: 12.5px; }
+  .inc-hoy-caja .cierre-linea { margin: 8px 2px; font-size: 14px; line-height: 1.4; }
+  .inc-hoy-caja .cierre-luego { width: 100%; margin-top: 8px; padding: 10px; background: none; border: 1px solid var(--borde);
+                                border-radius: 12px; color: var(--tenue); font: inherit; font-weight: 700; cursor: pointer; }
   /* acelerador de los mejores (14.12.2026) */
   .bono-top { background: linear-gradient(135deg, var(--indigo-osc), #4A1F5E); border-color: rgba(248, 195, 44, .55); }
   .bono-cinta { display: inline-block; margin-bottom: 8px; padding: 4px 11px; border-radius: 999px;
@@ -1408,8 +1418,8 @@
   <div class="der"><button id="salir" class="salir-top" hidden>Salir</button></div>
 </header>
 <div class="marco"><main id="app"><div class="vacio">Cargando tu partida…</div></main><aside id="lado"></aside></div>
-<script src="incentivos.js?v=e24f89de57" defer></script>
-<script src="app.js?v=f3018145a7" defer></script>
+<script src="incentivos.js?v=95f0514667" defer></script>
+<script src="app.js?v=2541fce6d5" defer></script>
 <script src="ruta.js?v=d25a73cfe5" defer></script>
 <script src="acelerador.js?v=83149f1033" defer></script>
 <script src="panel.js?v=fb4f3f6b25" defer></script>

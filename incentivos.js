@@ -441,10 +441,123 @@ const Incentivos = (() => {
     caja.append(el("h3", null, "Tus incentivos de hoy"), el("p", "inc-hoy-sub", "Así vas, " + primerNombre(v.nombre) + ". Cada instalada te acerca."), ...tarjetas, bt);
     fondo.append(caja);
     // si hay una invitación abierta, espera a que se cierre
-    const mostrarlo = () => { if (document.getElementById("inv-modal")) { setTimeout(mostrarlo, 1500); return; } if (!document.getElementById("inc-hoy")) document.body.append(fondo); };
+    // si hay una invitación o el aviso de cierre de mes abiertos, espera a que se cierren
+    const mostrarlo = () => { if (document.getElementById("inv-modal") || document.getElementById("inc-cierre")) { setTimeout(mostrarlo, 1500); return; } if (!document.getElementById("inc-hoy")) document.body.append(fondo); };
     setTimeout(mostrarlo, 1200);
   }
   const ddmmIso = iso => String(iso).slice(8, 10) + "." + String(iso).slice(5, 7);
 
-  return { bloqueEquipo, recordatorioVendedor, bloqueDia };
+  // ------------------------------------------------------------------ cierre de mes (31.12.2026)
+  // Luis: "una alerta a todos los vendedores que estaban cerca de llegar a su cuota, que al ingresar a su AlcanZAAZ le
+  // salga qué tan cerca están para cuota y/o aceleradores". Sale los dos últimos días del mes a quien está a 1, 2 o 3
+  // instaladas de su cuota, o ya la cumplió y está a 1 o 2 de empezar a cobrar el acelerador. El último día la cuota solo
+  // se mueve con lo que se instala: por eso el aviso nombra sus programadas pendientes.
+  const CERCA_CUOTA = 3, CERCA_ACEL = 2, DIAS_AVISO = 2;
+  const ahoraLima = () => new Date(new Date().toLocaleString("en-US", { timeZone: "America/Lima" }));
+  const instTxt = n => n === 1 ? "1 instalada" : n + " instaladas";
+
+  function estadoCierre(d) {
+    const v = d.vendedor;
+    if (!v || d.tipo !== "vendedor" || d.pendiente) return null;
+    const hoy = ahoraLima();
+    const mesHoy = hoy.toLocaleString("es-PE", { month: "long" }).toLowerCase();
+    if (!String(d.mes || "").toLowerCase().startsWith(mesHoy)) return null;   // el paquete ya es del mes siguiente
+    const quedan = new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0).getDate() - hoy.getDate() + 1;   // incluye hoy
+    if (quedan > DIAS_AVISO) return null;
+    const cuotaMes = v.cuota_mes || v.cuota;
+    const fCuota = cuotaMes - v.instalaciones, fAcel = v.cuota + 1 - v.instalaciones;
+    const cercaCuota = fCuota >= 1 && fCuota <= CERCA_CUOTA;
+    const cercaAcel = fCuota <= 0 && fAcel >= 1 && fAcel <= CERCA_ACEL;
+    if (!cercaCuota && !cercaAcel) return null;
+    const hoyDdmm = String(hoy.getDate()).padStart(2, "0") + "." + String(hoy.getMonth() + 1).padStart(2, "0");
+    const pend = (v.programadas || []).filter(x => x.pendiente);
+    return { v, quedan, cuotaMes, fCuota, fAcel, cercaCuota, pend, pendHoy: pend.filter(x => x.programada === hoyDdmm).length,
+      mes: String(d.mes).split(" ")[0].toLowerCase() };
+  }
+
+  // textos: lo que falta, con qué se logra y cuánto paga lo que viene; animan, no reclaman
+  function textosCierre(d, e) {
+    const v = e.v, cuando = e.quedan === 1 ? "Hoy" : "Mañana", hasta = e.quedan === 1 ? "hoy" : "hoy o mañana";
+    const titulo = cuando + " cierra " + e.mes;
+    const grande = e.cercaCuota ? "Te " + (e.fCuota === 1 ? "falta 1 instalada" : "faltan " + e.fCuota + " instaladas") + " para tu cuota"
+      : "¡Ya cumpliste tu cuota! Con " + instTxt(e.fAcel) + " más empiezas a cobrar tu acelerador";
+    const cuenta = e.cercaCuota ? [v.instalaciones, e.cuotaMes] : [v.instalaciones, v.cuota + 1];
+    const lineas = [];
+    if (e.pend.length) {
+      lineas.push("Tienes " + e.pend.length + (e.pend.length === 1 ? " programada" : " programadas") + " por instalar" +
+        (e.pendHoy ? " (" + e.pendHoy + " para hoy)" : "") + ". Llama a tus clientes para que estén en casa y, si alguna se cae, pide a tu supervisor reprogramarla " + hasta + "." +
+        (e.cercaCuota && e.pend.length >= e.fCuota ? " Con ellas llegas a tu cuota." : ""));
+    } else {
+      lineas.push("Para " + e.mes + " cuentan las que se instalen " + hasta + ". Revisa con tu supervisor si alguna venta de estos días puede instalarse a tiempo.");
+    }
+    lineas.push(e.cercaCuota ? "Y desde la instalada " + (v.cuota + 1) + ", cada una te paga " + soles(v.unitario) + " con el acelerador de inicio de mes."
+      : "Desde la instalada " + (v.cuota + 1) + ", cada una te paga " + soles(v.unitario) + "." +
+        (v.cumple_fiberlux ? "" : " Para cobrarlo, 8 de cada 10 tienen que ser Fiberlux: hoy vas en " + pct(v.pct_fiberlux) + "."));
+    const bd = d.bono_dia, hoyI = hoyIso();
+    if (bd && bd.dias.includes(hoyI)) lineas.push("Además, hoy corre el bono diario: con " + bd.minimo + " ventas hoy ganas " + soles(bd.base) +
+      ", y cuentan si se instalan hasta el " + ddmm(bd.inst_hasta) + ".");
+    return { titulo, grande, cuenta, lineas };
+  }
+
+  function abrirProgramadas() {
+    const p = document.querySelector(".prog-det");
+    if (!p) return;
+    p.open = true;
+    p.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  // franja fija arriba de su avance, mientras dure el cierre
+  function bloqueCierre(d) {
+    const e = estadoCierre(d);
+    if (!e) return null;
+    const t = textosCierre(d, e);
+    const caja = bloque("ancha bono-top cierre-mes");
+    const fila = el("div", "xp-cab");
+    fila.append(el("div", "xp-titulo", t.grande), el("div", "xp-cuenta", t.cuenta[0] + " / " + t.cuenta[1]));
+    caja.append(el("div", "bono-cinta", t.titulo), fila, barraXP(t.cuenta[0], t.cuenta[1], ""));
+    for (const l of t.lineas) caja.append(el("div", "xp-nota", l));
+    if (e.pend.length) {
+      const b = el("button", "cierre-ver", "Ver mis programadas");
+      b.type = "button";
+      b.addEventListener("click", abrirProgramadas);
+      caja.append(b);
+    }
+    return caja;
+  }
+
+  // ventana al entrar, una vez al día, antes de "Tus incentivos de hoy"
+  function alertaCierre(d) {
+    const e = estadoCierre(d);
+    if (!e) return;
+    const hoy = hoyIso(), llave = "inc-cierre-" + ((d.yo && d.yo.usuario) || e.v.nombre);
+    try { if (localStorage.getItem(llave) === hoy) return; } catch (err) { /* sin almacenamiento: se muestra igual */ }
+    const t = textosCierre(d, e);
+    const fondo = el("div", "modal inc-hoy");
+    fondo.id = "inc-cierre";
+    const caja = el("div", "modal-caja inc-hoy-caja");
+    const cerrar = () => { try { localStorage.setItem(llave, hoy); } catch (err) { /* nada */ } fondo.remove(); };
+    const tj = el("div", "inc-hoy-t");
+    const h = el("div", "inc-hoy-h");
+    h.append(icono("trofeo"), el("b", null, t.grande));
+    tj.append(h, barraXP(t.cuenta[0], t.cuenta[1], "fino"), el("p", "cierre-cuenta", e.cercaCuota ? "Llevas " + t.cuenta[0] + " de " + t.cuenta[1] : "Llevas " + t.cuenta[0] + " · la " + t.cuenta[1] + " ya te paga"));
+    const notas = t.lineas.map(l => el("p", "cierre-linea", l));
+    const botones = [];
+    if (e.pend.length) {
+      const bp = el("button", "inv-si", "Ver mis programadas");
+      bp.type = "button";
+      bp.addEventListener("click", () => { cerrar(); abrirProgramadas(); });
+      botones.push(bp);
+    }
+    const bt = el("button", e.pend.length ? "cierre-luego" : "inv-si", "¡Vamos!");
+    bt.type = "button";
+    bt.addEventListener("click", cerrar);
+    botones.push(bt);
+    fondo.addEventListener("click", ev => { if (ev.target === fondo) cerrar(); });
+    caja.append(el("h3", null, t.titulo), el("p", "inc-hoy-sub", primerNombre(e.v.nombre) + ", estás muy cerca."), tj, ...notas, ...botones);
+    fondo.append(caja);
+    const mostrarlo = () => { if (document.getElementById("inv-modal")) { setTimeout(mostrarlo, 1500); return; } if (!document.getElementById("inc-cierre")) document.body.append(fondo); };
+    setTimeout(mostrarlo, 900);
+  }
+
+  return { bloqueEquipo, recordatorioVendedor, bloqueDia, bloqueCierre, alertaCierre };
 })();

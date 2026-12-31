@@ -208,6 +208,8 @@ function vistaVendedor(d) {
   }
   jug.append(quien, proximoNivel(d, v), nivel);
   nodos.push(jug);
+  const avisoCierre = typeof Incentivos !== "undefined" && Incentivos.bloqueCierre ? Incentivos.bloqueCierre(d) : null;   // cierre de mes, a quien está cerca (31.12.2026)
+  if (avisoCierre) jug.append(avisoCierre);   // dentro de la ficha: no mueve la grilla del vendedor
   const bonoDia = typeof Incentivos !== "undefined" && Incentivos.bloqueDia ? Incentivos.bloqueDia(d) : null;   // bono diario de fin de año (30.12.2026)
   if (bonoDia) nodos.push(bonoDia);
   const avisoV = d.pendiente ? el("div", "aviso ancha", "Tu avance de " + d.mes.toLowerCase() + " se carga apenas llegue el primer reporte de instalaciones. Tu cuota y tu nivel ya están listos.") : null;
@@ -760,6 +762,7 @@ function mostrar(d, ops) {
   botonBuzon(d);
   botonTablero(d);
   if (d.tipo === "vendedor") vistaVendedor(d); else vistaEquipo(d);
+  if (d.tipo === "vendedor" && typeof Incentivos !== "undefined" && Incentivos.alertaCierre) Incentivos.alertaCierre(d);   // cierre de mes (31.12.2026), antes del de cada día
   if (d.tipo === "vendedor" && typeof Incentivos !== "undefined") Incentivos.recordatorioVendedor(d);   // una vez al día (29.12.2026)
   if (d.tipo === "vendedor" && typeof MiRuta !== "undefined") {
     // los 30 del acelerador (22.12.2026) ven sus 3 planos del acelerador en lugar de la ruta de la semana
