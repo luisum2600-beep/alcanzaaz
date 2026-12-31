@@ -175,6 +175,33 @@ const Incentivos = (() => {
     return r + "esta semana llevas " + ins + " de tu meta de " + v.meta + "; con " + f + (f === 1 ? " instalada más" : " instaladas más") + " ya cobras " + u + "." + antes;
   }
 
+  // franja del vendedor dentro de su ficha (31.12.2026, Luis: "ellos deben ver su cuota en AlcanZAAZ y desde ahí saber
+  // su acelerador"; el flyer de Call ya no dice "tu meta es tu cuota ÷ 4"). Su meta de la semana, cuánto lleva y cuánto paga
+  // cada instalada que la pasa. Datos: semanal del paquete (agregar_semanal del script 36; avance = [inst, pasan, S/, fiberlux]).
+  function bloqueSemanal(d) {
+    const x = d.semanal;
+    if (!x || d.tipo !== "vendedor" || !x.avance || !x.semanas || terminado(ddmm(x.hasta))) return null;
+    const { i, empezo } = semanaDe(x), s = x.semanas[i], n = i + 1;
+    const [ins, pasan, monto] = empezo ? (x.avance[i] || [0, 0, 0]) : [0, 0, 0];
+    const f = x.meta + 1 - ins, inst = k => k + (k === 1 ? " instalada" : " instaladas");
+    const caja = bloque("ancha bono-top semanal-v");
+    caja.append(el("div", "bono-cinta", "Incentivo semanal · " + (empezo ? "semana " + n + " · del " + ddmm(s.desde) + " al " + ddmm(s.hasta) : "empieza el " + ddmm(x.desde))));
+    const fila = el("div", "xp-cab");
+    const tit = !empezo ? "Tu meta de cada semana: " + inst(x.meta)
+      : pasan > 0 ? "¡Pasaste tu meta! Esta semana vas " + soles(monto)
+      : "Con " + f + (f === 1 ? " instalada más" : " instaladas más") + " empiezas a cobrar";
+    fila.append(el("div", "xp-titulo", tit), el("div", "xp-cuenta", empezo ? ins + " / " + x.meta : "meta " + x.meta));
+    caja.append(fila);
+    if (empezo) caja.append(barraXP(ins, x.meta + 1, pasan > 0 ? "lleno" : ""));
+    const pago = x.planes.map((p, j) => soles(x.unitarios[j]) + " (plan " + p + ")");
+    caja.append(el("div", "xp-nota", "Desde la " + (x.meta + 1) + ".ª instalada de la semana, cada una te paga " + pago.slice(0, -1).join(", ") +
+      " o " + pago[pago.length - 1] + ", y " + soles(x.fiberlux) + " más si es Fiberlux."));
+    const antes = x.avance.slice(0, empezo ? i : 0).map((a, j) => a[2] ? "semana " + (j + 1) + ": " + soles(a[2]) : null).filter(Boolean);
+    caja.append(el("div", "xp-nota", "Cuentan las instaladas de lunes a domingo y cada semana empieza de cero. Cobras el lunes " +
+      ddmm(s.pago) + ", aparte de tu comisión." + (antes.length ? " Ya ganaste " + antes.join(" · ") + "." : "")));
+    return caja;
+  }
+
   function lineaDia(b) {
     const hoy = hoyIso(), r = "Bono diario de fin de año: ";
     if (b.dias.includes(hoy)) {
@@ -421,6 +448,11 @@ const Incentivos = (() => {
       const nh = bd.dias.includes(hoy) ? vi(bd, hoy)[0] : 0;
       tarjetas.push(tarjeta("regalo", bd.titulo, lineaDia(bd), nh, bd.dias.includes(hoy) ? bd.minimo : 0, bd.ganado > 0 || nh >= bd.minimo));
     }
+    const sx = d.semanal;
+    if (sx && sx.avance && sx.semanas && !terminado(ddmm(sx.hasta))) {
+      const { i, empezo } = semanaDe(sx), [si, sp] = empezo ? (sx.avance[i] || [0, 0]) : [0, 0];
+      tarjetas.push(tarjeta("diana", "Incentivo semanal", lineaSemanal(sx, { ...sx, semanas: sx.avance, ganado: sx.ganado || 0 }), si, empezo ? sx.meta + 1 : 0, sp > 0));
+    }
     const sobre = v.instalaciones > v.cuota;
     tarjetas.push(tarjeta("trofeo", "Acelerador de inicio de mes", lineaNiveles(v, d), v.instalaciones, v.cuota + 1, sobre));
     const b = d.bono;
@@ -559,5 +591,5 @@ const Incentivos = (() => {
     setTimeout(mostrarlo, 900);
   }
 
-  return { bloqueEquipo, recordatorioVendedor, bloqueDia, bloqueCierre, alertaCierre };
+  return { bloqueEquipo, recordatorioVendedor, bloqueDia, bloqueCierre, alertaCierre, bloqueSemanal };
 })();
