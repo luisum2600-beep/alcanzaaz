@@ -68,10 +68,10 @@ async function llaveDe(usuario, clave) {
   return new Uint8Array(bits);
 }
 
-async function abrir(llave) {
+async function abrir(llave, carpeta) {
   const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", llave));
   const id = Array.from(hash, b => b.toString(16).padStart(2, "0")).join("").slice(0, 32);
-  const r = await fetch("data/" + id + ".json?t=" + Date.now(), { cache: "no-store" });  // ?t= evita la copia de 10 minutos del CDN
+  const r = await fetch((carpeta || "data/") + id + ".json?t=" + Date.now(), { cache: "no-store" });  // ?t= evita la copia de 10 minutos del CDN
   if (!r.ok) return null;
   const sobre = await r.json();
   const k = await crypto.subtle.importKey("raw", llave, "AES-GCM", false, ["decrypt"]);
@@ -385,10 +385,11 @@ function resumenEquipo(d) {
   izq.append(anillo(t.instalaciones, t.cuota), txt);
   const kpis = el("div", "kpis");
   const lista = [
-    ["trofeo", t.ganando + " de " + n, "ya cobran acelerador"],
-    ["escudo", d.pendiente ? "—" : t.cumplen_fiberlux + " de " + n, "cumplen el " + pct(d.reglas.min_fiberlux) + " Fiberlux"],
+    ESQ ? ["trofeo", t.ganando + " de " + n, "ya cobran comisión"] : ["trofeo", t.ganando + " de " + n, "ya cobran acelerador"],
+    ESQ ? ["escudo", (t.cumplen || 0) + " de " + n, "ya cumplen su cuota"]
+      : ["escudo", d.pendiente ? "—" : t.cumplen_fiberlux + " de " + n, "cumplen el " + pct(d.reglas.min_fiberlux) + " Fiberlux"],
     d.pendiente ? ["diana", String(t.cuota), "instalaciones de cuota en el mes"] : ["sube", (dif > 0 ? "+" : "") + dif, "esta semana vs la pasada"],
-    ["regalo", soles(ganado), "acelerador ganado"],
+    ["regalo", soles(ganado), ESQ ? "comisión estimada del mes" : "acelerador ganado"],
   ];
   if (d.dia_corte && t.hoy !== undefined) {
     const dif = t.hoy - t.ayer_hora;
@@ -414,7 +415,9 @@ function filaJugador(v, i, d, conSup) {
   const quien = el("div", "quien-fila");
   const tx = el("div");
   tx.append(el("b", null, v.nombre),
-    el("small", null, (conSup ? v.supervisor + " · " : "") + (esVert(v) ? "Grupo " : "Nivel ") + v.nivel + " · " + soles(v.unitario) + " por venta"));
+    el("small", null, (conSup ? v.supervisor + " · " : "") + (ESQ ? (v.comision && v.comision.total ? "Comisión estimada · " + soles(v.comision.unit) + " por instalada"
+      : v.comision && v.comision.nuevo ? "Nuevo · " + soles(v.comision.unit) + " por venta" : "Aún sin comisión")
+      : (esVert(v) ? "Grupo " : "Nivel ") + v.nivel + " · " + soles(v.unitario) + " por venta")));
   quien.append(el("div", "avatar " + MEDALLA[v.nivel][1], iniciales(v.nombre)), tx);
   const prog = el("div", "progreso");
   const cab = el("div", "progreso-cab");
@@ -422,8 +425,11 @@ function filaJugador(v, i, d, conSup) {
   prog.append(cab, barraXP(v.instalaciones, v.cuota, v.instalaciones >= v.cuota ? "lleno fino" : "fino"));
   const datos = el("div", "datos");
   if (!d.pendiente) datos.append(chipSemana(v.sem_act, v.sem_ant));
-  datos.append(v.instalaciones ? chip("Fiberlux " + pct(v.pct_fiberlux), v.cumple_fiberlux ? "bien" : "mal") : chip("Fiberlux —"));
-  if (v.plan99) datos.append(chip("S/ 99: " + v.plan99, "oro"));
+  if (ESQ) { if (v.comision && v.comision.mitad) datos.append(chip("Semana bajo 2", "mal")); }
+  else {
+    datos.append(v.instalaciones ? chip("Fiberlux " + pct(v.pct_fiberlux), v.cumple_fiberlux ? "bien" : "mal") : chip("Fiberlux —"));
+    if (v.plan99) datos.append(chip("S/ 99: " + v.plan99, "oro"));
+  }
   f.append(quien, prog, datos, el("div", "monto-fila", soles(v.ganado_total)));
   return f;
 }
@@ -444,7 +450,7 @@ function tarjetasGrupo(d, lista, nombreDe, subDe, verTxt, alElegir) {
     prog.append(pc, barraXP(s.instalaciones, s.cuota, "fino"));
     const datos = el("div", "datos");
     datos.append(chip(s.ganando + " de " + s.vendedores + " cobran", s.ganando ? "bien" : ""),
-      chip("Fiberlux " + (d.pendiente ? "—" : s.cumplen_fiberlux + " de " + s.vendedores)));
+      ESQ ? chip((s.cumplen || 0) + " en cuota", s.cumplen ? "bien" : "") : chip("Fiberlux " + (d.pendiente ? "—" : s.cumplen_fiberlux + " de " + s.vendedores)));
     if (!d.pendiente) datos.append(chipSemana(s.sem_act, s.sem_ant));
     c.append(cab, prog, datos, el("div", "sup-ver", verTxt));
     c.addEventListener("click", () => alElegir(nombreDe(s)));
@@ -459,7 +465,8 @@ function vistaEquipo(d) {
   const quien = el("div", "quien");
   const sub = d.mes + " · " + (d.supervisores && d.supervisores.length ? d.supervisores.length + " supervisores · " : "") + d.vendedores.length + " vendedores";
   quien.append(el("div", "hola", d.nombre), el("div", "sub", sub));
-  cab.append(quien, mezclaNiveles(d.vendedores));
+  cab.append(quien);
+  if (!ESQ) cab.append(mezclaNiveles(d.vendedores));
   nodos.push(cab);
   const avisoE = d.pendiente ? el("div", "aviso ancha", "El avance de " + d.mes.toLowerCase() + " se carga apenas llegue el primer reporte de instalaciones. Las cuotas y los niveles ya están listos.") : null;
   const filaAv = filaAvance(d, avanceEquipo(d), avisoE);
@@ -750,11 +757,70 @@ function filaAvance(d, eq, aviso) {
 }
 
 // ------------------------------------------------------------------------------------- oferta y niveles
+// ------------------------------------------------------------------------------------- mes a la vista (31.12.2026)
+// Luis: "mostrar arriba un mes para ver qué información se está mostrando; diciembre que quede como foto y un botón que
+// cambie a enero". El script 36 deja la copia de cada paquete en mes/<AAAA-MM>/ con el mismo nombre y la misma llave.
+let ESQ = null;           // mes del esquema de comisiones de 2027 del paquete a la vista ("2027-01"), o null
+let paqueteVivo = null;   // el paquete del mes en curso, para volver desde la foto
+const MESES_LARGOS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+const mesAnterior = am => { const [y, m] = am.split("-").map(Number); return m === 1 ? (y - 1) + "-12" : y + "-" + String(m - 1).padStart(2, "0"); };
+const rotuloMes = am => { const [y, m] = am.split("-").map(Number); const t = MESES_LARGOS[m - 1]; return t.charAt(0).toUpperCase() + t.slice(1) + " " + y; };
+
+function selectorMes(d, ops) {
+  const viejo = document.getElementById("mes-sel");
+  if (viejo) viejo.remove();
+  const foto = !!(ops && ops.foto);
+  if (!foto) paqueteVivo = d;
+  const vivo = paqueteVivo;
+  if (!vivo || !vivo.esquema || !llaveActual || vivo.solo_tablero) return;
+  const previo = mesAnterior(vivo.esquema);
+  const caja = el("div", "mes-sel ancha");
+  caja.id = "mes-sel";
+  const b1 = el("button", foto ? "activa" : null, rotuloMes(previo) + " · foto");
+  const b2 = el("button", foto ? null : "activa", rotuloMes(vivo.esquema));
+  b1.type = b2.type = "button";
+  b1.hidden = true;   // solo si existe la foto de ese mes para esta persona
+  caja.append(el("span", "mes-sel-t", "Mes a la vista"), b1, b2);
+  if (foto) caja.append(el("span", "mes-sel-n", "Foto al cierre de " + rotuloMes(previo).split(" ")[0].toLowerCase() + ": no cambia."));
+  const jug = app.querySelector(".jugador");
+  if (jug) jug.prepend(caja); else app.prepend(caja);
+  const llave = llaveActual;
+  const cargarFoto = () => abrir(llave, "mes/" + previo + "/").catch(() => null);
+  if (foto) b1.hidden = false; else cargarFoto().then(p => { if (p && document.getElementById("mes-sel") === caja) b1.hidden = false; });
+  b1.addEventListener("click", async () => {
+    if (foto) return;
+    b1.disabled = true;
+    const p = await cargarFoto();
+    b1.disabled = false;
+    if (p) { mostrar(p, { foto: true, sinRegistro: true }); window.scrollTo(0, 0); }
+  });
+  b2.addEventListener("click", () => { if (foto) { mostrar(vivo, { sinRegistro: true }); window.scrollTo(0, 0); } });
+}
+
+// equipos desde enero 2027: lo que se gana es la comisión estimada del mes (comision_mes del script 36), no el acelerador
+function adaptarEquipo27(d) {
+  const com = v => (v.comision && v.comision.total) || 0;
+  const vendedores = d.vendedores.map(v => ({ ...v, ganado_total: com(v), cuota: v.cuota_mes || v.cuota,
+    faltan: Math.max(0, (v.cuota_mes || v.cuota) - v.instalaciones) }));
+  const agrupar = (lista, clave) => (lista || []).map(s => {
+    const vs = vendedores.filter(v => v[clave] === s[clave]);
+    if (!vs.length) return s;
+    return { ...s, ganado: vs.reduce((a, v) => a + v.ganado_total, 0), ganando: vs.filter(v => v.ganado_total > 0).length,
+      cuota: vs.reduce((a, v) => a + v.cuota, 0), cumplen: vs.filter(v => v.instalaciones >= v.cuota).length };
+  });
+  const total = { ...d.total, cuota: vendedores.reduce((a, v) => a + v.cuota, 0), ganando: vendedores.filter(v => v.ganado_total > 0).length,
+    cumplen: vendedores.filter(v => v.instalaciones >= v.cuota).length };
+  return { ...d, vendedores, supervisores: agrupar(d.supervisores, "supervisor"), jefes: agrupar(d.jefes, "jefe"), total };
+}
+
 function mostrar(d, ops) {
   document.body.classList.remove("en-login");
   document.body.classList.remove("en-tablero");
-  if (!(ops && ops.sinRegistro)) registrarIngreso(d);
-  invitacion(d);
+  const foto = !!(ops && ops.foto);   // un mes cerrado, solo para mirar: sin registro, sin alertas ni ruta
+  if (foto) d = { ...d, semanal: null, bono_dia: null };   // la foto no muestra incentivos que siguen corriendo
+  ESQ = d.esquema || null;
+  if (!(ops && ops.sinRegistro) && !foto) registrarIngreso(d);
+  if (!foto) invitacion(d);
   if (d.solo_tablero) {   // jefe sin vendedores en el padrón de cuotas (p. ej. Call center y CCI): entra directo a su tablero
     botonTablero(d);
     document.body.classList.add("en-tablero");
@@ -763,25 +829,33 @@ function mostrar(d, ops) {
   }
   botonBuzon(d);
   botonTablero(d);
-  if (d.tipo === "vendedor") vistaVendedor(d); else vistaEquipo(d);
+  if (d.tipo === "vendedor") (ESQ && typeof Comision !== "undefined" ? Comision.vistaVendedor(d) : vistaVendedor(d)); else vistaEquipo(ESQ ? adaptarEquipo27(d) : d);
+  selectorMes(d, ops);
+  if (foto) { lado.replaceChildren(panelNiveles(d, d.tipo === "vendedor" ? d.vendedor.nivel : null)); if (d.canal === "Verticales") { aMeta(app); aMeta(lado); } return; }
   if (d.tipo === "vendedor" && typeof Incentivos !== "undefined" && Incentivos.alertaCierre) Incentivos.alertaCierre(d);   // cierre de mes (31.12.2026), antes del de cada día
   if (d.tipo === "vendedor" && typeof Incentivos !== "undefined") Incentivos.recordatorioVendedor(d);   // una vez al día (29.12.2026)
   if (d.tipo === "vendedor" && typeof MiRuta !== "undefined") {
     // los 30 del acelerador (22.12.2026) ven sus 3 planos del acelerador en lugar de la ruta de la semana
-    const conAcelerador = typeof Acelerador !== "undefined" ? Acelerador.montar(d).catch(() => false) : Promise.resolve(false);
+    // el de fin de año terminó el 31.12: desde enero 2027 solo si sigue vigente por fecha (si no, la ruta de la semana)
+    const hoyIso = new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" });
+    const acelVigente = !ESQ || !(d.acelerador && d.acelerador.hasta) || d.acelerador.hasta >= hoyIso;
+    const conAcelerador = typeof Acelerador !== "undefined" && acelVigente ? Acelerador.montar(d).catch(() => false) : Promise.resolve(false);
     conAcelerador.then((ok) => { if (ok) MiRuta.ventana(d); else MiRuta.montar(d); });
   }
   const nivel = d.tipo === "vendedor" ? d.vendedor.nivel : null;
   // en el celular: dos botones que abren la oferta y los niveles; en la computadora van en la columna derecha
   const botones = el("div", "botones-info ancha");
-  const opciones = (d.oferta ? [["Power-up del mes", () => panelOferta(d)]] : []).concat([["Tabla de niveles", () => panelNiveles(d, nivel)]]);
+  const escala = ESQ && d.tipo === "vendedor" && typeof Comision !== "undefined";   // desde enero 2027: la escala de comisión
+  const oferta = d.oferta && !ESQ;
+  const opciones = (oferta ? [["Power-up del mes", () => panelOferta(d)]] : [])
+    .concat(escala ? [["Tu escala de comisión", () => Comision.panelEscala(d)]] : ESQ ? [] : [["Tabla de niveles", () => panelNiveles(d, nivel)]]);
   for (const [txt, fn] of opciones) {
     const b = el("button", "late", txt);
     b.addEventListener("click", () => abrirModal(fn()));
     botones.append(b);
   }
-  app.insertBefore(botones, app.children[1] || null);
-  lado.replaceChildren(...(d.oferta ? [panelOferta(d)] : []), panelNiveles(d, nivel));
+  if (opciones.length) app.insertBefore(botones, app.children[1] || null);
+  lado.replaceChildren(...(oferta ? [panelOferta(d)] : []), ...(escala ? [Comision.panelEscala(d)] : ESQ ? [] : [panelNiveles(d, nivel)]));
   if (d.canal === "Verticales") { aMeta(app); aMeta(lado); }
   const der = document.querySelector("header .der");
   const viejo = document.getElementById("actualizado");

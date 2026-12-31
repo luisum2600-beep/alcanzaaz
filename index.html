@@ -371,6 +371,41 @@
   .cierre-mes .xp-nota { margin-top: 6px; }
   .jugador > .cierre-mes { flex: 1 1 100%; margin: 4px 0 0; }
   .semanal-v .xp-nota { margin-top: 6px; }
+  /* mes a la vista y comisión desde enero 2027 (31.12.2026) */
+  .jugador > .mes-sel { flex: 1 1 100%; order: -1; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 2px; }
+  .mes-sel-t { font-size: 11px; font-weight: 800; letter-spacing: .04em; color: var(--tenue); margin-right: 2px; }
+  .mes-sel button { font: inherit; font-size: 13px; font-weight: 800; padding: 6px 14px; border-radius: 999px; cursor: pointer;
+                    border: 1px solid rgba(211, 209, 238, .35); background: transparent; color: var(--lavanda-cl); transition: background .15s, color .15s; }
+  .mes-sel button:hover { background: rgba(211, 209, 238, .12); }
+  .mes-sel button:focus-visible { outline: 2px solid var(--amarillo); outline-offset: 2px; }
+  .mes-sel button.activa { background: var(--amarillo); border-color: var(--amarillo); color: var(--noche); }
+  .mes-sel-n { font-size: 12px; color: var(--tenue); }
+  .com-bloque { background: linear-gradient(135deg, var(--indigo-osc), #231F57); border-color: rgba(248, 195, 44, .45); }
+  .com-bloque .xp-nota { margin-top: 6px; }
+  .esc-tramos { display: grid; grid-template-columns: repeat(auto-fit, minmax(62px, 1fr)); gap: 6px; margin: 14px 0 6px; }
+  .esc-t { border: 1px solid rgba(211, 209, 238, .22); border-radius: 10px; padding: 7px 2px; text-align: center; min-width: 0; }
+  .esc-t b { display: block; font-size: 14px; font-weight: 900; white-space: nowrap; }
+  .esc-t span { display: block; font-size: 11px; color: var(--tenue); margin-top: 2px; }
+  .esc-t.paso { opacity: .55; }
+  .esc-t.en { background: var(--amarillo); border-color: var(--amarillo); color: var(--noche); box-shadow: 0 0 14px rgba(248, 195, 44, .35); }
+  .esc-t.en span { color: var(--noche); }
+  .esc-call { width: 100%; border-collapse: collapse; margin: 12px 0 6px; font-size: 12px; }
+  .esc-call th, .esc-call td { text-align: center; padding: 6px 3px; white-space: nowrap; border-bottom: 1px solid rgba(211, 209, 238, .14); }
+  .esc-call th { color: var(--tenue); font-weight: 800; }
+  .esc-call td:first-child, .esc-call th:first-child { text-align: left; white-space: normal; }
+  .esc-call .en, .esc-call tr.en td { background: rgba(248, 195, 44, .16); color: var(--amarillo); font-weight: 900; }
+  .esc-sem { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(211, 209, 238, .14); }
+  .esc-sem-t { font-size: 12px; font-weight: 800; color: var(--lavanda-cl); }
+  .esc-sem-fila { display: grid; grid-template-columns: repeat(auto-fit, minmax(80px, 1fr)); gap: 6px; margin-top: 8px; }
+  .esc-s { border-radius: 10px; padding: 7px 6px; text-align: center; border: 1px solid rgba(211, 209, 238, .22); }
+  .esc-s b { display: block; font-size: 15px; font-weight: 900; }
+  .esc-s span { display: block; font-size: 11px; color: var(--tenue); margin-top: 2px; }
+  .esc-s.ok { border-color: #4CC38A; } .esc-s.ok b { color: #4CC38A; }
+  .esc-s.mal { border-color: #FF6B6B; } .esc-s.mal b { color: #FF6B6B; }
+  .esc-s.va { border-color: var(--amarillo); } .esc-s.va b { color: var(--amarillo); }
+  .esc-s.fut { opacity: .5; }
+  .esc-sem-n { font-size: 12px; margin-top: 8px; color: var(--lavanda-cl); }
+  .esc-sem-n.mal { color: #FF9B9B; font-weight: 700; }
   .jugador > .semanal-v { flex: 1 1 100%; margin: 4px 0 0; }
   .cierre-ver { margin-top: 10px; padding: 8px 16px; border-radius: 999px; border: 1px solid rgba(248, 195, 44, .6);
                 background: rgba(248, 195, 44, .12); color: var(--amarillo); font: inherit; font-weight: 800; cursor: pointer; }
@@ -1420,8 +1455,9 @@
   <div class="der"><button id="salir" class="salir-top" hidden>Salir</button></div>
 </header>
 <div class="marco"><main id="app"><div class="vacio">Cargando tu partida…</div></main><aside id="lado"></aside></div>
-<script src="incentivos.js?v=39091d6ccf" defer></script>
-<script src="app.js?v=114d379db9" defer></script>
+<script src="incentivos.js?v=48e2443b9e" defer></script>
+<script src="comision.js?v=06c82394f9" defer></script>
+<script src="app.js?v=5ac7b52b6b" defer></script>
 <script src="ruta.js?v=d25a73cfe5" defer></script>
 <script src="acelerador.js?v=83149f1033" defer></script>
 <script src="panel.js?v=fb4f3f6b25" defer></script>

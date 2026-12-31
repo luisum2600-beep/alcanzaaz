@@ -409,7 +409,7 @@ const Incentivos = (() => {
   }
 
   function bloqueEquipo(d) {
-    const defs = [defDia(d), defNiveles(d), defMejores(d), defPlanos(d), defSemanal(d)].filter(x => x && x.filas.length)
+    const defs = [defDia(d), d.esquema ? null : defNiveles(d), defMejores(d), defPlanos(d), defSemanal(d)].filter(x => x && x.filas.length)
       .map((x, j) => [x, j]).sort((a, b) => (terminado(a[0].fin) - terminado(b[0].fin)) || a[1] - b[1]).map(x => x[0]);
     if (!defs.length) return null;
     const ix = indice(d);
@@ -453,8 +453,13 @@ const Incentivos = (() => {
       const { i, empezo } = semanaDe(sx), [si, sp] = empezo ? (sx.avance[i] || [0, 0]) : [0, 0];
       tarjetas.push(tarjeta("diana", "Incentivo semanal", lineaSemanal(sx, { ...sx, semanas: sx.avance, ganado: sx.ganado || 0 }), si, empezo ? sx.meta + 1 : 0, sp > 0));
     }
-    const sobre = v.instalaciones > v.cuota;
-    tarjetas.push(tarjeta("trofeo", "Acelerador de inicio de mes", lineaNiveles(v, d), v.instalaciones, v.cuota + 1, sobre));
+    if (d.esquema) {   // desde enero 2027: la comisión del mes en lugar del acelerador de niveles (comision.js)
+      const c = v.comision, lc = typeof Comision !== "undefined" ? Comision.lineaComision(d) : null;
+      if (c && lc) tarjetas.push(tarjeta("trofeo", "Tu comisión del mes", lc, c.inst, c.siguiente && c.siguiente.en ? c.siguiente.en : 0, c.total > 0));
+    } else {
+      const sobre = v.instalaciones > v.cuota;
+      tarjetas.push(tarjeta("trofeo", "Acelerador de inicio de mes", lineaNiveles(v, d), v.instalaciones, v.cuota + 1, sobre));
+    }
     const b = d.bono;
     if (b && !terminado(b.hasta)) tarjetas.push(tarjeta("fuego", "Acelerador de los mejores", lineaMejores(b), b.lleva, b.meta + 1, b.extra > 0));
     const a = d.acelerador;
@@ -499,7 +504,7 @@ const Incentivos = (() => {
     const cuotaMes = v.cuota_mes || v.cuota;
     const fCuota = cuotaMes - v.instalaciones, fAcel = v.cuota + 1 - v.instalaciones;
     const cercaCuota = fCuota >= 1 && fCuota <= CERCA_CUOTA;
-    const cercaAcel = fCuota <= 0 && fAcel >= 1 && fAcel <= CERCA_ACEL;
+    const cercaAcel = !d.esquema && fCuota <= 0 && fAcel >= 1 && fAcel <= CERCA_ACEL;
     if (!cercaCuota && !cercaAcel) return null;
     const hoyDdmm = String(hoy.getDate()).padStart(2, "0") + "." + String(hoy.getMonth() + 1).padStart(2, "0");
     const pend = (v.programadas || []).filter(x => x.pendiente);
