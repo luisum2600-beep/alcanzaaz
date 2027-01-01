@@ -780,13 +780,14 @@ function selectorMes(d, ops) {
   const b2 = el("button", foto ? null : "activa", rotuloMes(vivo.esquema));
   b1.type = b2.type = "button";
   b1.hidden = true;   // solo si existe la foto de ese mes para esta persona
+  caja.hidden = !foto; // sin foto (Call directo, ingresos nuevos) no hay nada que elegir: no sale el selector
   caja.append(el("span", "mes-sel-t", "Mes a la vista"), b1, b2);
   if (foto) caja.append(el("span", "mes-sel-n", "Foto al cierre de " + rotuloMes(previo).split(" ")[0].toLowerCase() + ": no cambia."));
   const jug = app.querySelector(".jugador");
   if (jug) jug.prepend(caja); else app.prepend(caja);
   const llave = llaveActual;
   const cargarFoto = () => abrir(llave, "mes/" + previo + "/").catch(() => null);
-  if (foto) b1.hidden = false; else cargarFoto().then(p => { if (p && document.getElementById("mes-sel") === caja) b1.hidden = false; });
+  if (foto) b1.hidden = false; else cargarFoto().then(p => { if (p && document.getElementById("mes-sel") === caja) b1.hidden = caja.hidden = false; });
   b1.addEventListener("click", async () => {
     if (foto) return;
     b1.disabled = true;
