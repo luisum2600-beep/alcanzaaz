@@ -71,7 +71,6 @@ const AvisoMes = (() => {
     const l = co.nuevo
       ? ["Tus dos primeros meses: " + sol(co.unit) + " por cada venta hasta la 7.ª.", "Con la 8.ª pasas a tu fijo de " + sol(co.siguiente.fijo) + " y a la escala: " + escala]
       : [escala.charAt(0).toUpperCase() + escala.slice(1)];
-    if (co.min_semana) l.push("Instala al menos " + co.min_semana + " cada semana para cobrarla completa.");
     return l;
   }
 
