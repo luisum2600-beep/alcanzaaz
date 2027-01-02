@@ -533,7 +533,7 @@ function vistaEquipo(d) {
     const opciones = (conJefes ? [["jefe", "Por jefe"]] : []).concat([["supervisor", "Por supervisor"], ["vendedor", "Por vendedor"]])
       .concat(d.lector || d.equipo ? [["senal", "Ubicación por día"], ["adherencia", "Adherencia"], ["traccar", "Traccar"], ["consultas", "Consultas"]] : [])
       .concat(d.convocatoria ? [["convocatoria", "Convocatoria"]] : [])
-      .concat(typeof AvisoMes !== "undefined" && AvisoMes.disponible(d) ? [["aviso", "Aviso del mes"]] : []);
+      .concat(typeof AvisoMes !== "undefined" && AvisoMes.disponible(d) ? [["aviso", "Aviso diario"]] : []);
     for (const [k, txt] of opciones) {
       const b = el("button", null, txt);
       b.type = "button";
@@ -552,7 +552,7 @@ function vistaEquipo(d) {
       if (clave === "vendedor") { caja.replaceChildren(listaJugadores(d)); return; }
       caja.replaceChildren(el("div", "vacio", "Cargando…"));
       const traccar = clave === "traccar", senal = clave === "senal", aviso = clave === "aviso";
-      const pedir = forzar => (aviso ? AvisoMes.leer(d) : traccar || senal ? leerTraccar(d, forzar) : leerPanel(d, forzar)).then(p => {
+      const pedir = forzar => (aviso ? AvisoMes.leer(d, forzar) : traccar || senal ? leerTraccar(d, forzar) : leerPanel(d, forzar)).then(p => {
         if (!pest.querySelector(".activa") || pest.querySelector(".activa").dataset.k !== clave) return;
         caja.replaceChildren(!p ? el("div", "vacio", "No pudimos cargar la información. Intenta en un momento.")
           : aviso ? AvisoMes.vistaEquipo(d, p, () => pedir(true))
@@ -561,7 +561,7 @@ function vistaEquipo(d) {
       pedir(false);
     };
     const pestSup = [["vendedor", "Por vendedor"], ["senal", "Ubicación por día"], ["adherencia", "Adherencia"], ["traccar", "Traccar"]]
-      .concat(typeof AvisoMes !== "undefined" && AvisoMes.disponible(d) ? [["aviso", "Aviso del mes"]] : []);
+      .concat(typeof AvisoMes !== "undefined" && AvisoMes.disponible(d) ? [["aviso", "Aviso diario"]] : []);
     for (const [k, txt] of pestSup) {
       const b = el("button", null, txt); b.type = "button"; b.dataset.k = k;
       b.addEventListener("click", () => pintarSup(k));

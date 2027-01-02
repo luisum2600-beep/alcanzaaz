@@ -2,10 +2,11 @@
 // Luis: "un recordatorio del inicio de mes y el incentivo que tiene cada uno, y un botón de leído para saber que están
 // viendo el incentivo, en los 3 canales". Y: "solo el incentivo de la semana 1; no comuniques más aceleradores, solo el
 // que está corriendo, que no sepan cómo serán las próximas semanas, ya que puede ir cambiando".
-// Sale al vendedor (Terreno, Verticales y Call directo) cada vez que entra hasta que toca "Leído": su cuota del mes, el
-// incentivo de la semana en curso (meta, montos por plan y día de cobro) y su comisión. El "Leído" se guarda en Supabase
-// por semana (convocatoria_respuestas, evento "aviso-AAAA-MM-sN", respuesta "leido"): cada semana nueva vuelve a salir.
-// Gerencia, jefes y supervisores ven quién lo leyó en la pestaña "Aviso del mes" (vistaEquipo).
+// Sale al vendedor (Terreno, Verticales y Call directo) al entrar hasta que toca "Leído": su cuota del mes, el
+// incentivo de la semana en curso (meta, montos por plan y día de cobro) y su comisión. Luis, 02.01.2027: "debe mostrarse
+// cada día la primera vez que entren y hay que medirlo así como medimos adherencia": el "Leído" se guarda por día
+// (convocatoria_respuestas, evento "aviso-AAAA-MM-DD", respuesta "leido"), así que cada día vuelve a salir.
+// Gerencia, jefes y supervisores lo ven día por día en la pestaña "Aviso diario" (leer_avisos + ingresos del panel).
 const AvisoMes = (() => {
   const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
   const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
@@ -24,7 +25,8 @@ const AvisoMes = (() => {
     const i = Math.max(0, x.semanas.findIndex(s => hoy <= s.hasta));
     return { i, n: i + 1, s: x.semanas[i] };
   }
-  const evento = (mesIso, n) => "aviso-" + mesIso + "-s" + n;
+  const eventoHoy = () => "aviso-" + hoyIsoLima();
+  const INICIO = "2027-01-02";   // primer día del aviso diario
 
   function tarjeta(ico, titulo) {
     const c = el("div", "inc-hoy-t aviso-t");
@@ -114,7 +116,7 @@ const AvisoMes = (() => {
     if (d.tipo !== "vendedor" || !d.vendedor || !d.vendedor.comision || !d.esquema || !d.yo || !d.buzon) return;
     const w = semanaVigente(d.semanal);
     if (!w) return;
-    const mesIso = d.semanal.desde.slice(0, 7), ev = evento(mesIso, w.n), local = "aviso-leido-" + d.yo.usuario + "-" + ev;
+    const mesIso = d.semanal.desde.slice(0, 7), ev = eventoHoy(), local = "aviso-leido-" + d.yo.usuario + "-" + ev;
     try { if (localStorage.getItem(local)) return; } catch (e) { /* sin almacenamiento: se pregunta al servidor */ }
     document.body.classList.add("aviso-espera");   // "Tus incentivos de hoy" espera a que esto se resuelva
     try {
@@ -128,47 +130,95 @@ const AvisoMes = (() => {
     }
   }
 
-  // ------------------------------------------------------------------ gerencia, jefes y supervisores: quién lo leyó
-  // mes del paquete ("Enero 2027") y semana vigente de la cabecera del incentivo del equipo
-  function eventoEquipo(d) {
-    const b = d.semanal_equipo, w = semanaVigente(b);
-    if (!w || !b.desde) return null;
-    return { ev: evento(b.desde.slice(0, 7), w.n), w };
-  }
-  function disponible(d) { return !!((d.lector || d.equipo) && d.esquema && eventoEquipo(d)); }
-  async function leer(d) {
-    const e = eventoEquipo(d);
-    if (!e) return null;
-    return d.lector ? llamarBuzon(d, "leer_convocatoria", { p_evento: e.ev, p_token: d.lector })
-      : d.equipo ? llamarBuzon(d, "leer_convocatoria", { p_evento: e.ev, p_usuarios: d.equipo.usuarios, p_firma: d.equipo.firma }) : null;
+  // ------------------------------------------------------------------ gerencia, jefes y supervisores: quién lo leyó, día por día
+  // Como la adherencia: ✓ tocó Leído ese día · ✗ entró a su AlcanZAAZ y no lo leyó · · no entró.
+  function disponible(d) { return !!((d.lector || d.equipo) && d.esquema && semanaVigente(d.semanal_equipo)); }
+  const desdeMes = () => { const h = hoyIsoLima(); return [INICIO, h.slice(0, 8) + "01"].sort()[1]; };
+  async function leer(d, forzar) {
+    const desde = desdeMes();
+    const av = d.lector ? llamarBuzon(d, "leer_avisos", { p_desde: desde, p_token: d.lector })
+      : d.equipo ? llamarBuzon(d, "leer_avisos", { p_desde: desde, p_usuarios: d.equipo.usuarios, p_firma: d.equipo.firma }) : null;
+    const [a, panel] = await Promise.all([av, leerPanel(d, forzar).catch(() => null)]);
+    return a ? { ...a, desde, ingresos: (panel && panel.ingresos) || [] } : null;
   }
 
   function vistaEquipo(d, p, alActualizar) {
-    const e = eventoEquipo(d), caja = el("div", "conv aviso-eq");
-    const leidos = new Map((p.respuestas || []).filter(r => r.respuesta === "leido").map(r => [r.usuario, r]));
+    const w = semanaVigente(d.semanal_equipo), hoy = hoyIsoLima();
+    const dias = [];
+    for (let t = new Date(p.desde + "T12:00:00Z"); t.toISOString().slice(0, 10) <= hoy && dias.length < 62; t = new Date(t.getTime() + 86400000)) dias.push(t.toISOString().slice(0, 10));
+    const leyo = new Map(), entro = new Map();
+    for (const r of p.leidos || []) { if (!leyo.has(r.usuario)) leyo.set(r.usuario, new Map()); leyo.get(r.usuario).set(r.dia, r.hora); }
+    for (const x of p.ingresos || []) entro.set(x.usuario, new Set(x.dias || []));
     const canal = new Map((d.vendedores || []).map(v => [v.nombre, v.canal]));
-    const lista = (d.directorio || []).filter(x => x.tipo === "Vendedor").map(x => ({ ...x, canal: canal.get(x.nombre) || "", r: leidos.get(x.usuario) }));
+    const dir = d.directorio || [];
+    const vend = dir.filter(x => x.tipo === "Vendedor").map(x => ({ ...x, canal: canal.get(x.nombre) || "" }));
+    const soloEquipo = !dir.some(x => x.tipo === "Jefe") && dir.filter(x => x.tipo === "Supervisor").length <= 1;
+    const leyoDia = (x, dia) => (leyo.get(x.usuario) || new Map()).get(dia);
+    const entroDia = (x, dia) => (entro.get(x.usuario) || new Set()).has(dia);
+    const nLeidos = x => dias.filter(dia => leyoDia(x, dia)).length;
+    const domingo = f => new Date(f + "T12:00:00Z").getUTCDay() === 0;
+    const DSEM = ["Do", "Lu", "Ma", "Mi", "Ju", "Vi", "Sá"];
+    const caja = el("div", "conv aviso-eq adherencia");
+
+    // hoy, por canal
     const resumen = el("div", "conv-resumen");
-    for (const c of [...new Set(lista.map(x => x.canal))].sort()) {
-      const g = lista.filter(x => x.canal === c), si = g.filter(x => x.r).length;
+    for (const c of [...new Set(vend.map(x => x.canal))].sort()) {
+      const g = vend.filter(x => x.canal === c), si = g.filter(x => leyoDia(x, hoy)).length;
+      const sinLeer = g.filter(x => !leyoDia(x, hoy) && entroDia(x, hoy)).length;
       const t = el("div", "conv-tarjeta");
-      t.append(el("b", null, (c || "Vendedores") + " · " + g.length), el("span", "conv-si", si + " lo leyeron"), el("span", "conv-pend", (g.length - si) + " pendientes"));
+      t.append(el("b", null, (c || "Vendedores") + " · " + g.length), el("span", "conv-si", si + " lo leyeron hoy"),
+        el("span", "conv-pend", sinLeer + " entraron y no lo leyeron"));
       resumen.append(t);
     }
-    lista.sort((a, b) => (!!a.r - !!b.r) || a.supervisor.localeCompare(b.supervisor) || a.nombre.localeCompare(b.nombre));
-    const filas = lista.map(x => {
-      const f = el("tr");
-      f.append(td(x.nombre), td(x.canal), td(x.supervisor), td(x.jefe), td(x.r ? "Leído" : "Pendiente", x.r ? "conv-si" : "conv-pend"),
-        td(x.r ? fmtFecha(x.r.creado) : "—"));
+
+    const celdaVend = (x, dia) => {
+      const h = leyoDia(x, dia);
+      if (h) { const c = td("✓", "c dia ok"); c.title = "Leído a las " + h; return c; }
+      if (entroDia(x, dia)) { const c = td("✗", "c dia mal"); c.title = "Entró y no tocó Leído"; return c; }
+      return td("·", "c dia tenue");
+    };
+    const filaVend = (x, nivel) => {
+      const f = el("tr", "vend-fila"), n = nLeidos(x), nom = td(x.nombre);
+      nom.style.paddingLeft = (10 + nivel * 20) + "px";
+      f.append(nom, td(x.canal, "tenue"), ...dias.map(dia => celdaVend(x, dia)), td(n + " de " + dias.length, "c " + (n ? "" : "mal")));
       return f;
-    });
+    };
+    const orden = (a, b) => nLeidos(a) - nLeidos(b) || a.nombre.localeCompare(b.nombre);
+    const filas = [];
+    if (soloEquipo) {
+      for (const x of [...vend].sort(orden)) filas.push(filaVend(x, 0));
+    } else {
+      const porSup = new Map();
+      for (const x of vend) { const k = x.supervisor || "Sin supervisor"; if (!porSup.has(k)) porSup.set(k, []); porSup.get(k).push(x); }
+      const tasaHoy = g => g.filter(x => leyoDia(x, hoy)).length / g.length;
+      for (const [sup, g] of [...porSup.entries()].sort((a, b) => tasaHoy(a[1]) - tasaHoy(b[1]) || a[0].localeCompare(b[0]))) {
+        const fs = el("tr", "sup-fila"), hijos = [...g].sort(orden).map(x => { const f = filaVend(x, 1); f.hidden = true; return f; });
+        const bt = el("button", "desplegar", "▸ " + sup + " · " + g.length);
+        bt.type = "button";
+        bt.addEventListener("click", () => {
+          const ab = bt.textContent.startsWith("▸");
+          bt.textContent = (ab ? "▾ " : "▸ ") + sup + " · " + g.length;
+          for (const f of hijos) f.hidden = !ab;
+        });
+        fs.append(td(bt), td([...new Set(g.map(x => x.canal))].join(" · "), "tenue"), ...dias.map(dia => {
+          const k = g.filter(x => leyoDia(x, dia)).length;
+          if (domingo(dia) && !k) return td("·", "c dia tenue");
+          return td(k + "/" + g.length, "c dia " + (k === g.length ? "ok" : k / g.length >= 0.7 ? "" : "mal"));
+        }), td(""));
+        filas.push(fs, ...hijos);
+      }
+    }
+    const cab = [[soloEquipo ? "Vendedor" : "Supervisor › vendedor"], ["Canal"],
+      ...dias.map(f => [DSEM[new Date(f + "T12:00:00Z").getUTCDay()] + " " + f.slice(8, 10) + "." + f.slice(5, 7), "c"]), ["Días leídos", "c"]];
+    const envolver = t => { const x = el("div", "tab-scroll"); x.append(t); return x; };
     const act = el("button", "avs-ver", "Actualizar");
     act.type = "button";
     act.addEventListener("click", alActualizar);
-    const total = lista.filter(x => x.r).length;
-    caja.append(el("div", "nota", "Aviso del incentivo de la semana " + e.w.n + " (del " + diaMes(e.w.s.desde) + " al " + diaMes(e.w.s.hasta) + "): " +
-      total + " de " + lista.length + " vendedores tocaron Leído. Sale al entrar a su AlcanZAAZ hasta que lo leen; hora de Lima."), resumen,
-      tablaSimple([["Vendedor"], ["Canal"], ["Supervisor"], ["Jefe"], ["Aviso"], ["Fecha"]], filas), act);
+    const si = vend.filter(x => leyoDia(x, hoy)).length;
+    caja.append(el("div", "nota", "Aviso del incentivo" + (w ? " de la semana " + w.n + " (del " + diaMes(w.s.desde) + " al " + diaMes(w.s.hasta) + ")" : "") +
+      ": hoy " + si + " de " + vend.length + " vendedores tocaron Leído. Sale cada día la primera vez que entran a su AlcanZAAZ, hasta que lo leen. " +
+      "Por día: ✓ tocó Leído (el mouse muestra la hora) · ✗ entró y no lo leyó · · no entró. Hora de Lima."), resumen,
+      envolver(tablaSimple(cab, filas)), act);
     return caja;
   }
 
