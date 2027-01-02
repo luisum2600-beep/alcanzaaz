@@ -149,9 +149,10 @@ const Incentivos = (() => {
     return {
       id: "semanal", corto: "semanal", titulo: b.titulo, ico: "diana", fin: ddmm(b.hasta),
       cuando: empezo ? "Semana " + n + " · " + ddmm(s.desde) + " al " + ddmm(s.hasta) : "Empieza el " + ddmm(b.desde),
-      alcance: "Terreno, Verticales y Call directo, cada uno en su grupo según su cuota de enero. Cada semana, de lunes a domingo por fecha de instalación " +
-        "(la 1 va del " + ddmm(b.semanas[0].desde) + " al " + ddmm(b.semanas[0].hasta) + "), tiene una meta de instaladas; cada instalada que pasa la meta paga según el grupo y el plan (" +
-        b.planes.join(" · ") + ") y " + soles(b.fiberlux) + " más si es Fiberlux. Cada semana empieza de cero y se paga el lunes siguiente por Yape. " +
+      // Luis, 02.01.2027: solo se comunica la semana que está corriendo; las siguientes pueden cambiar
+      alcance: "Terreno, Verticales y Call directo, cada uno en su grupo según su cuota de enero. Semana " + n + ": del " + ddmm(s.desde) + " al " + ddmm(s.hasta) +
+        " por fecha de instalación, con una meta de instaladas; cada instalada que pasa la meta paga según el grupo y el plan (" +
+        b.planes.join(" · ") + ") y " + soles(b.fiberlux) + " más si es Fiberlux. Se paga el " + ddmm(s.pago) + ". " +
         "Al mes 3 se revierte el 100% de lo pagado por cada venta cuyo cliente no pagó 2 recibos; las ventas agrupadas no suman. Es adicional a la comisión. " +
         "Montos por plan: " + montosSemanal(b) + ".",
       filas, kpiGana: "pasan su meta en la semana " + n, kpiCerca: "a 1 o 2 instaladas de pasar su meta",
@@ -165,9 +166,9 @@ const Incentivos = (() => {
     };
   }
   function lineaSemanal(b, v) {   // b = cabecera (fechas de las semanas), v = el vendedor
-    const { i, empezo } = semanaDe(b), r = "Incentivo semanal de enero: ";
+    const { i, empezo } = semanaDe(b), r = "Incentivo de esta semana: ";
     const u = "S/ " + v.unitarios[0] + " a S/ " + v.unitarios[2] + " según el plan (" + soles(b.fiberlux) + " más si es Fiberlux)";
-    if (!empezo) return r + "desde el " + ddmm(b.desde) + ", cada semana tu meta es " + v.meta + " instaladas; cada una que la pase te paga " + u + ".";
+    if (!empezo) return r + "desde el " + ddmm(b.desde) + ", tu meta es " + v.meta + " instaladas; cada una que la pase te paga " + u + ".";
     const [ins, pasan, monto] = v.semanas[i] || [0, 0, 0];
     const antes = v.ganado - monto > 0 ? " En las semanas anteriores ya ganaste " + soles(v.ganado - monto) + "." : "";
     if (pasan > 0) return r + "esta semana llevas " + ins + " instaladas y pasaste tu meta de " + v.meta + ": vas " + soles(monto) + "; cada una más te paga " + u + "." + antes;
@@ -185,9 +186,9 @@ const Incentivos = (() => {
     const [ins, pasan, monto] = empezo ? (x.avance[i] || [0, 0, 0]) : [0, 0, 0];
     const f = x.meta + 1 - ins, inst = k => k + (k === 1 ? " instalada" : " instaladas");
     const caja = bloque("ancha bono-top semanal-v");
-    caja.append(el("div", "bono-cinta", "Incentivo semanal · " + (empezo ? "semana " + n + " · del " + ddmm(s.desde) + " al " + ddmm(s.hasta) : "empieza el " + ddmm(x.desde))));
+    caja.append(el("div", "bono-cinta", "Incentivo de la semana · " + (empezo ? "semana " + n + " · del " + ddmm(s.desde) + " al " + ddmm(s.hasta) : "empieza el " + ddmm(x.desde))));
     const fila = el("div", "xp-cab");
-    const tit = !empezo ? "Tu meta de cada semana: " + inst(x.meta)
+    const tit = !empezo ? "Tu meta de la semana: " + inst(x.meta)
       : pasan > 0 ? "¡Pasaste tu meta! Esta semana vas " + soles(monto)
       : "Con " + f + (f === 1 ? " instalada más" : " instaladas más") + " empiezas a cobrar";
     fila.append(el("div", "xp-titulo", tit), el("div", "xp-cuenta", empezo ? ins + " / " + x.meta : "meta " + x.meta));
@@ -197,7 +198,7 @@ const Incentivos = (() => {
     caja.append(el("div", "xp-nota", "Desde la " + (x.meta + 1) + ".ª instalada de la semana, cada una te paga " + pago.slice(0, -1).join(", ") +
       " o " + pago[pago.length - 1] + ", y " + soles(x.fiberlux) + " más si es Fiberlux."));
     const antes = x.avance.slice(0, empezo ? i : 0).map((a, j) => a[2] ? "semana " + (j + 1) + ": " + soles(a[2]) : null).filter(Boolean);
-    caja.append(el("div", "xp-nota", "Cuentan las instaladas de lunes a domingo y cada semana empieza de cero. Cobras el lunes " +
+    caja.append(el("div", "xp-nota", "Cuentan las instaladas del " + ddmm(s.desde) + " al " + ddmm(s.hasta) + ". Cobras el lunes " +
       ddmm(s.pago) + ", aparte de tu comisión." + (antes.length ? " Ya ganaste " + antes.join(" · ") + "." : "")));
     return caja;
   }
@@ -451,7 +452,7 @@ const Incentivos = (() => {
     const sx = d.semanal;
     if (sx && sx.avance && sx.semanas && !terminado(ddmm(sx.hasta))) {
       const { i, empezo } = semanaDe(sx), [si, sp] = empezo ? (sx.avance[i] || [0, 0]) : [0, 0];
-      tarjetas.push(tarjeta("diana", "Incentivo semanal", lineaSemanal(sx, { ...sx, semanas: sx.avance, ganado: sx.ganado || 0 }), si, empezo ? sx.meta + 1 : 0, sp > 0));
+      tarjetas.push(tarjeta("diana", "Incentivo de esta semana", lineaSemanal(sx, { ...sx, semanas: sx.avance, ganado: sx.ganado || 0 }), si, empezo ? sx.meta + 1 : 0, sp > 0));
     }
     if (d.esquema) {   // desde enero 2027: la comisión del mes en lugar del acelerador de niveles (comision.js)
       const c = v.comision, lc = typeof Comision !== "undefined" ? Comision.lineaComision(d) : null;
@@ -479,7 +480,7 @@ const Incentivos = (() => {
     fondo.append(caja);
     // si hay una invitación abierta, espera a que se cierre
     // si hay una invitación o el aviso de cierre de mes abiertos, espera a que se cierren
-    const mostrarlo = () => { if (document.getElementById("inv-modal") || document.getElementById("inc-cierre")) { setTimeout(mostrarlo, 1500); return; } if (!document.getElementById("inc-hoy")) document.body.append(fondo); };
+    const mostrarlo = () => { if (document.getElementById("inv-modal") || document.getElementById("inc-cierre") || document.getElementById("aviso-mes") || document.body.classList.contains("aviso-espera")) { setTimeout(mostrarlo, 1500); return; } if (!document.getElementById("inc-hoy")) document.body.append(fondo); };
     setTimeout(mostrarlo, 1200);
   }
   const ddmmIso = iso => String(iso).slice(8, 10) + "." + String(iso).slice(5, 7);

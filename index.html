@@ -1448,6 +1448,25 @@
 .mr-calor-ley i, .ac-leyenda i.mr-c-muy { display: inline-block; width: 14px; height: 14px; border-radius: 4px; }
 .mr-c-muy { background: #FF5A1F; }
 .mr-c-cal { background: #FFA94D; }
+  /* aviso de inicio de mes (02.01.2027) */
+  .aviso-caja .aviso-cinta { display: inline-block; margin-top: 6px; padding: 3px 10px; border-radius: 999px; background: var(--amarillo); color: var(--noche); font-weight: 900; font-size: 12px; }
+  .aviso-caja h3 { margin: 8px 0 10px; font-size: 19px; line-height: 1.25; }
+  .aviso-cuota { display: flex; align-items: baseline; gap: 8px; margin-top: 4px; }
+  .aviso-cuota b { font-size: 38px; line-height: 1; color: var(--amarillo); }
+  .aviso-cuota span { color: var(--tenue); font-size: 14px; }
+  .aviso-t p.aviso-grande { font-weight: 800; font-size: 15px; }
+  .aviso-montos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 6px 0 4px; }
+  .aviso-monto { background: rgba(248, 195, 44, .12); border: 1px solid rgba(248, 195, 44, .45); border-radius: 10px; padding: 7px 4px; text-align: center; }
+  .aviso-monto b { display: block; font-size: 19px; color: var(--amarillo); }
+  .aviso-monto span { display: block; font-size: 11.5px; color: var(--tenue); }
+  .aviso-t p.aviso-fiber { margin: 2px 0 8px; font-size: 13px; color: var(--tenue); text-align: center; }
+  .aviso-sem { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 6px; font-size: 13px; padding: 5px 8px; border-radius: 8px; background: rgba(255, 255, 255, .04); }
+  .aviso-sem .aviso-cobro { color: var(--amarillo); font-weight: 700; }
+  .aviso-t p.aviso-nota { font-size: 12.5px; color: var(--tenue); }
+  .aviso-caja .aviso-leido { margin-top: 4px; font-size: 17px; }
+  .aviso-t p.aviso-fechas { margin: 4px 0 2px; color: var(--amarillo); font-weight: 700; font-size: 13.5px; }
+  .aviso-caja .aviso-estado { margin: 6px 2px 0; color: #ff8a8a; font-size: 13px; text-align: center; }
+  .aviso-caja .aviso-pie { margin: 8px 2px 2px; font-size: 12px; color: var(--tenue); text-align: center; }
 </style>
 </head>
 <body>
@@ -1456,9 +1475,10 @@
   <div class="der"><button id="salir" class="salir-top" hidden>Salir</button></div>
 </header>
 <div class="marco"><main id="app"><div class="vacio">Cargando tu partida…</div></main><aside id="lado"></aside></div>
-<script src="incentivos.js?v=48e2443b9e" defer></script>
+<script src="incentivos.js?v=e3e50d4924" defer></script>
+<script src="aviso_mes.js?v=bc5526f65e" defer></script>
 <script src="comision.js?v=06c82394f9" defer></script>
-<script src="app.js?v=9695f09ebc" defer></script>
+<script src="app.js?v=ca1dddab11" defer></script>
 <script src="ruta.js?v=d25a73cfe5" defer></script>
 <script src="acelerador.js?v=83149f1033" defer></script>
 <script src="panel.js?v=fb4f3f6b25" defer></script>

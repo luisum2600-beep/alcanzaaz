@@ -506,13 +506,14 @@ function vistaEquipo(d) {
         const lista = ordenarGrupos(d.supervisores.filter(s => !filtro || s.jefe === filtro), orden.value);
         vista = tarjetasGrupo(d, lista, s => s.supervisor, s => (conJefes && !filtro ? "Jefatura de " + s.jefe + " · " : "") + s.vendedores + " vendedores",
           "Ver su equipo", nombre => pintar("vendedor", nombre));
-      } else if (clave === "adherencia" || clave === "consultas" || clave === "traccar" || clave === "convocatoria" || clave === "senal") {
+      } else if (clave === "adherencia" || clave === "consultas" || clave === "traccar" || clave === "convocatoria" || clave === "senal" || clave === "aviso") {
         vista = el("div", "vacio", "Cargando…");
-        const leer = clave === "traccar" || clave === "senal" ? leerTraccar : clave === "convocatoria" ? leerConvocatoria : leerPanel;
+        const leer = clave === "traccar" || clave === "senal" ? leerTraccar : clave === "convocatoria" ? leerConvocatoria : clave === "aviso" ? AvisoMes.leer : leerPanel;
         const pedir = forzar => leer(d, forzar).then(p => {
           if (actual !== clave) return;
           caja.replaceChildren(!p ? el("div", "vacio", "No pudimos cargar la información. Intenta en un momento.")
             : clave === "convocatoria" ? vistaConvocatoria(d, p, () => pedir(true))
+            : clave === "aviso" ? AvisoMes.vistaEquipo(d, p, () => pedir(true))
             : clave === "senal" ? vistaSenal(d, p, () => pedir(true))
             : clave === "adherencia" ? vistaAdherencia(d, p, () => pedir(true))
             : clave === "traccar" ? vistaAdherencia(d, p, () => pedir(true), true) : vistaConsultas(d, p, () => pedir(true)));
@@ -531,7 +532,8 @@ function vistaEquipo(d) {
     orden.addEventListener("change", () => pintar(actual, filtroActual));
     const opciones = (conJefes ? [["jefe", "Por jefe"]] : []).concat([["supervisor", "Por supervisor"], ["vendedor", "Por vendedor"]])
       .concat(d.lector || d.equipo ? [["senal", "Ubicación por día"], ["adherencia", "Adherencia"], ["traccar", "Traccar"], ["consultas", "Consultas"]] : [])
-      .concat(d.convocatoria ? [["convocatoria", "Convocatoria"]] : []);
+      .concat(d.convocatoria ? [["convocatoria", "Convocatoria"]] : [])
+      .concat(typeof AvisoMes !== "undefined" && AvisoMes.disponible(d) ? [["aviso", "Aviso del mes"]] : []);
     for (const [k, txt] of opciones) {
       const b = el("button", null, txt);
       b.type = "button";
@@ -549,15 +551,18 @@ function vistaEquipo(d) {
       for (const b of pest.children) b.classList.toggle("activa", b.dataset.k === clave);
       if (clave === "vendedor") { caja.replaceChildren(listaJugadores(d)); return; }
       caja.replaceChildren(el("div", "vacio", "Cargando…"));
-      const traccar = clave === "traccar", senal = clave === "senal";
-      const pedir = forzar => (traccar || senal ? leerTraccar(d, forzar) : leerPanel(d, forzar)).then(p => {
+      const traccar = clave === "traccar", senal = clave === "senal", aviso = clave === "aviso";
+      const pedir = forzar => (aviso ? AvisoMes.leer(d) : traccar || senal ? leerTraccar(d, forzar) : leerPanel(d, forzar)).then(p => {
         if (!pest.querySelector(".activa") || pest.querySelector(".activa").dataset.k !== clave) return;
         caja.replaceChildren(!p ? el("div", "vacio", "No pudimos cargar la información. Intenta en un momento.")
+          : aviso ? AvisoMes.vistaEquipo(d, p, () => pedir(true))
           : senal ? vistaSenal(d, p, () => pedir(true)) : vistaAdherencia(d, p, () => pedir(true), traccar));
       });
       pedir(false);
     };
-    for (const [k, txt] of [["vendedor", "Por vendedor"], ["senal", "Ubicación por día"], ["adherencia", "Adherencia"], ["traccar", "Traccar"]]) {
+    const pestSup = [["vendedor", "Por vendedor"], ["senal", "Ubicación por día"], ["adherencia", "Adherencia"], ["traccar", "Traccar"]]
+      .concat(typeof AvisoMes !== "undefined" && AvisoMes.disponible(d) ? [["aviso", "Aviso del mes"]] : []);
+    for (const [k, txt] of pestSup) {
       const b = el("button", null, txt); b.type = "button"; b.dataset.k = k;
       b.addEventListener("click", () => pintarSup(k));
       pest.append(b);
@@ -833,6 +838,7 @@ function mostrar(d, ops) {
   if (d.tipo === "vendedor") (ESQ && typeof Comision !== "undefined" ? Comision.vistaVendedor(d) : vistaVendedor(d)); else vistaEquipo(ESQ ? adaptarEquipo27(d) : d);
   selectorMes(d, ops);
   if (foto) { lado.replaceChildren(panelNiveles(d, d.tipo === "vendedor" ? d.vendedor.nivel : null)); if (d.canal === "Verticales") { aMeta(app); aMeta(lado); } return; }
+  if (d.tipo === "vendedor" && typeof AvisoMes !== "undefined") AvisoMes.mostrar(d);   // aviso del incentivo vigente, hasta que toca Leído (02.01.2027)
   if (d.tipo === "vendedor" && typeof Incentivos !== "undefined" && Incentivos.alertaCierre) Incentivos.alertaCierre(d);   // cierre de mes (31.12.2026), antes del de cada día
   if (d.tipo === "vendedor" && typeof Incentivos !== "undefined") Incentivos.recordatorioVendedor(d);   // una vez al día (29.12.2026)
   if (d.tipo === "vendedor" && typeof MiRuta !== "undefined") {
