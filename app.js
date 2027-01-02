@@ -863,7 +863,7 @@ function mostrar(d, ops) {
   }
   if (opciones.length) app.insertBefore(botones, app.children[1] || null);
   lado.replaceChildren(...(oferta ? [panelOferta(d)] : []), ...(escala ? [Comision.panelEscala(d)] : ESQ ? [] : [panelNiveles(d, nivel)]));
-  if (d.canal === "Verticales") { aMeta(app); aMeta(lado); }
+  if (d.canal === "Verticales" && !ESQ) { aMeta(app); aMeta(lado); }   // desde enero 2027 Verticales también dice "cuota" (Luis, 02.01.2027)
   const der = document.querySelector("header .der");
   const viejo = document.getElementById("actualizado");
   if (viejo) viejo.remove();
